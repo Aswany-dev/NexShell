@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Circle, Lightbulb, RotateCcw, X, Trophy, ShieldAlert } from 'lucide-react';
+import { useI18n } from '../../i18n/context';
 import type { ActiveLab, VerificationReport } from '../../api/types';
 
 interface Props {
@@ -23,6 +24,7 @@ export const LessonDock: React.FC<Props> = ({
   onOpenChallenges,
   onHintRevealed,
 }) => {
+  const { t, translateDifficulty } = useI18n();
   const [hintState, setHintState] = useState<{ itemId: string; count: number }>({
     itemId: lab.item_id,
     count: lab.hints_revealed || 0,
@@ -49,7 +51,7 @@ export const LessonDock: React.FC<Props> = ({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span className="dock-badge">{badgeLabel} · +{lab.xp} XP</span>
-            {lab.difficulty && <span className="tag">{lab.difficulty}</span>}
+            {lab.difficulty && <span className="tag">{translateDifficulty(lab.difficulty)}</span>}
           </div>
           <div style={{ fontWeight: 700, marginTop: 4, fontSize: 13 }}>{lab.title}</div>
         </div>
@@ -62,7 +64,7 @@ export const LessonDock: React.FC<Props> = ({
         {lab.scenario_context && (
           <div className="scenario-callout">
             <div className="dock-section-title" style={{ color: 'var(--amber)', display: 'flex', alignItems: 'center', gap: 4 }}>
-              <ShieldAlert size={11} /> Scenario
+              <ShieldAlert size={11} /> {t('dock.scenario')}
             </div>
             <p style={{ lineHeight: 1.5, color: 'var(--text-secondary)', fontSize: 12 }}>
               {lab.scenario_context}
@@ -71,28 +73,26 @@ export const LessonDock: React.FC<Props> = ({
         )}
 
         <div>
-          <div className="dock-section-title">Task</div>
+          <div className="dock-section-title">{t('dock.task')}</div>
           <p style={{ lineHeight: 1.5, color: 'var(--text-primary)' }}>{lab.prompt}</p>
         </div>
 
         <div>
-          <div className="dock-section-title">Expected Outcome</div>
+          <div className="dock-section-title">{t('dock.expected')}</div>
           <div className="code-block" style={{ color: 'var(--text-secondary)' }}>
             {lab.expected_output}
           </div>
         </div>
 
         <div>
-          <div className="dock-section-title">Live Verification</div>
+          <div className="dock-section-title">{t('dock.verification')}</div>
           {isPassed ? (
             <div className="check-item pass" style={{ fontWeight: 600 }}>
               <Trophy size={15} style={{ flexShrink: 0, marginTop: 1 }} />
               <div>
-                <div>Completed! +{lab.xp} XP earned.</div>
+                <div>{t('dock.completed', { xp: lab.xp })}</div>
                 <div style={{ fontWeight: 400, opacity: 0.85, marginTop: 2 }}>
-                  {lab.is_scenario
-                    ? 'Review the solution walkthrough below or pick another challenge.'
-                    : 'Open the lesson to continue to the next task or assessment.'}
+                  {lab.is_scenario ? t('dock.completedScenarioHint') : t('dock.completedLessonHint')}
                 </div>
               </div>
             </div>
@@ -115,7 +115,7 @@ export const LessonDock: React.FC<Props> = ({
               ))
             ) : (
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Run commands in the terminal — checks verify automatically on every execution.
+                {t('dock.runPrompt')}
               </div>
             )}
           </div>
@@ -125,7 +125,7 @@ export const LessonDock: React.FC<Props> = ({
           (lab.solution_explanation || (lab.solution_commands && lab.solution_commands.length > 0)) && (
             <div className="solution-box">
               <div className="dock-section-title" style={{ color: 'var(--accent)' }}>
-                Solution Walkthrough
+                {t('dock.solution')}
               </div>
               {lab.solution_explanation && (
                 <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)', marginBottom: 6 }}>
@@ -142,11 +142,13 @@ export const LessonDock: React.FC<Props> = ({
 
         {lab.hints.length > 0 && (
           <div>
-            <div className="dock-section-title">Progressive Hints ({revealedHints}/{lab.hints.length})</div>
+            <div className="dock-section-title">
+              {t('dock.hints', { revealed: revealedHints, total: lab.hints.length })}
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {lab.hints.slice(0, revealedHints).map((h, i) => (
                 <div key={i} className="hint-box">
-                  <strong style={{ color: 'var(--cyan)' }}>Hint {i + 1}:</strong> {h}
+                  <strong style={{ color: 'var(--cyan)' }}>#{i + 1}:</strong> {h}
                 </div>
               ))}
               {revealedHints < lab.hints.length && (
@@ -155,7 +157,7 @@ export const LessonDock: React.FC<Props> = ({
                   onClick={handleRevealHint}
                   style={{ alignSelf: 'flex-start' }}
                 >
-                  <Lightbulb size={13} /> Reveal Hint {revealedHints + 1}
+                  <Lightbulb size={13} /> {t('dock.revealHint', { num: revealedHints + 1 })}
                 </button>
               )}
             </div>
@@ -164,15 +166,15 @@ export const LessonDock: React.FC<Props> = ({
 
         <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
           <button className="icon-btn" onClick={onResetLab} title="Re-apply lab setup files">
-            <RotateCcw size={13} /> Reset Lab
+            <RotateCcw size={13} /> {t('dock.resetLab')}
           </button>
           {lab.is_scenario ? (
-            <button className="icon-btn" onClick={onOpenChallenges} style={{ marginLeft: 'auto' }}>
-              All Challenges
+            <button className="icon-btn" onClick={onOpenChallenges} style={{ marginInlineStart: 'auto' }}>
+              {t('dock.allChallenges')}
             </button>
           ) : (
-            <button className="icon-btn" onClick={() => onOpenLesson(lab.lesson_id)} style={{ marginLeft: 'auto' }}>
-              View Lesson
+            <button className="icon-btn" onClick={() => onOpenLesson(lab.lesson_id)} style={{ marginInlineStart: 'auto' }}>
+              {t('dock.viewLesson')}
             </button>
           )}
         </div>

@@ -223,10 +223,13 @@ const RESERVED_TOP_LEVEL: &[&str] = &[
     "update-install.log",
 ];
 
+const PROTECTED_TOP_LEVEL_DIRS: &[&str] = &["snapshots", "plugins"];
+
 fn is_protected_user_data(file_name: &str) -> bool {
     let lower = file_name.to_ascii_lowercase();
     lower == "progress.json"
         || lower == "settings.json"
+        || lower == "custom_challenges.json"
         || (lower.starts_with("vfs_") && lower.ends_with(".json"))
         || (lower.starts_with("pkgs_") && lower.ends_with(".json"))
         || (lower.starts_with("session_") && lower.ends_with(".json"))
@@ -281,6 +284,13 @@ pub fn validate_relative_path(path: &str) -> UpdateResult<()> {
             return Err(UpdateError::InvalidPath {
                 path: path.into(),
                 reason: "targets reserved updater metadata or staging path".into(),
+            });
+        }
+        let first_lower = first.to_ascii_lowercase();
+        if PROTECTED_TOP_LEVEL_DIRS.contains(&first_lower.as_str()) {
+            return Err(UpdateError::InvalidPath {
+                path: path.into(),
+                reason: "cannot overwrite protected user data directory".into(),
             });
         }
     }

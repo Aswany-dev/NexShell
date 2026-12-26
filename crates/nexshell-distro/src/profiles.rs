@@ -68,6 +68,16 @@ pub struct DistroProfile {
     pub simulation_notice: String,
     pub tutorial_lesson_ids: Vec<String>,
     pub kernel_release: String,
+    #[serde(default)]
+    pub repositories: Vec<String>,
+    #[serde(default)]
+    pub config_files: Vec<String>,
+    #[serde(default)]
+    pub default_directories: Vec<String>,
+    #[serde(default)]
+    pub available_tools: Vec<String>,
+    #[serde(default)]
+    pub recommended_scenario_ids: Vec<String>,
 }
 
 impl DistroProfile {
@@ -175,6 +185,28 @@ pub fn get_profile(id: DistroId) -> DistroProfile {
             ascii_art: "        _\n    ---(_)\n_/  ---  \\\n(_) |   |\n  \\  --- _/\n    ---(_)".to_string(),
             simulation_notice: notice,
             tutorial_lesson_ids: vec!["l1-intro".into(), "l1-nav".into(), "l5-packages".into()],
+            repositories: vec![
+                "archive.ubuntu.com noble main/restricted/universe".into(),
+                "security.ubuntu.com noble-security".into(),
+            ],
+            config_files: vec![
+                "/etc/apt/sources.list".into(),
+                "/etc/apt/apt.conf.d/20auto-upgrades".into(),
+                "/etc/ufw/ufw.conf".into(),
+            ],
+            default_directories: vec![
+                "/var/snap".into(),
+                "/etc/apt/sources.list.d".into(),
+                "/etc/apt/apt.conf.d".into(),
+                "/etc/ufw".into(),
+                "/srv/www".into(),
+            ],
+            available_tools: vec![
+                "apt".into(), "apt-get".into(), "dpkg".into(), "bash".into(), "systemctl".into(), "ufw".into(),
+            ],
+            recommended_scenario_ids: vec![
+                "ch-fix-script-perms".into(), "ch-disk-space".into(), "ch-service-troubleshoot".into(),
+            ],
         },
         DistroId::Kali => DistroProfile {
             id,
@@ -203,6 +235,23 @@ pub fn get_profile(id: DistroId) -> DistroProfile {
             ascii_art: "  ,----..\n /   /   \\\n|   :     :\n.   |  ;  /\n \\   \\  -'\n  `----'".to_string(),
             simulation_notice: notice,
             tutorial_lesson_ids: vec!["l5-network".into(), "l6-auth-forensics".into()],
+            repositories: vec!["http.kali.org kali-rolling main/contrib/non-free".into()],
+            config_files: vec![
+                "/etc/apt/sources.list".into(),
+                "/etc/kali-tools.conf".into(),
+                "/etc/ssh/sshd_config".into(),
+            ],
+            default_directories: vec![
+                "/usr/share/wordlists".into(),
+                "/opt/tools".into(),
+                "/etc/apt/sources.list.d".into(),
+            ],
+            available_tools: vec![
+                "apt".into(), "dpkg".into(), "zsh".into(), "nmap".into(), "ss".into(), "dig".into(), "curl".into(),
+            ],
+            recommended_scenario_ids: vec![
+                "ch-network-troubleshoot".into(), "ch-log-investigation".into(), "ch-user-permissions".into(),
+            ],
         },
         DistroId::Arch => DistroProfile {
             id,
@@ -231,6 +280,23 @@ pub fn get_profile(id: DistroId) -> DistroProfile {
             ascii_art: "      /\\\n     /  \\\n    /\\   \\\n   /      \\\n  /   ,,   \\\n /   |  |  -\\\n/_-''    ''-_\\".to_string(),
             simulation_notice: notice,
             tutorial_lesson_ids: vec!["l4-pipes".into(), "l5-packages".into()],
+            repositories: vec!["core".into(), "extra".into(), "multilib".into(), "AUR (via yay)".into()],
+            config_files: vec![
+                "/etc/pacman.conf".into(),
+                "/etc/pacman.d/mirrorlist".into(),
+                "/etc/locale.conf".into(),
+            ],
+            default_directories: vec![
+                "/etc/pacman.d".into(),
+                "/var/cache/pacman/pkg".into(),
+                "/opt/aur".into(),
+            ],
+            available_tools: vec![
+                "pacman".into(), "yay".into(), "bash".into(), "systemctl".into(), "journalctl".into(),
+            ],
+            recommended_scenario_ids: vec![
+                "ch-runaway-process".into(), "ch-bash-log-rotator".into(), "ch-service-troubleshoot".into(),
+            ],
         },
         DistroId::Debian => DistroProfile {
             id,
@@ -259,6 +325,26 @@ pub fn get_profile(id: DistroId) -> DistroProfile {
             ascii_art: "   _____\n ,'  _  `.\n/  .' \\   \\\n|  |  _\\  |\n\\  `._   /\n `.___,-'".to_string(),
             simulation_notice: notice,
             tutorial_lesson_ids: vec!["l3-services".into(), "l6-disk-backup".into()],
+            repositories: vec![
+                "deb.debian.org trixie main/contrib/non-free-firmware".into(),
+                "security.debian.org trixie-security".into(),
+            ],
+            config_files: vec![
+                "/etc/apt/sources.list".into(),
+                "/etc/debian_version".into(),
+                "/etc/apt/preferences.d/stable.pref".into(),
+            ],
+            default_directories: vec![
+                "/etc/apt/sources.list.d".into(),
+                "/etc/apt/preferences.d".into(),
+                "/srv/www".into(),
+            ],
+            available_tools: vec![
+                "apt".into(), "apt-get".into(), "dpkg".into(), "bash".into(), "systemctl".into(), "cron".into(),
+            ],
+            recommended_scenario_ids: vec![
+                "ch-service-troubleshoot".into(), "ch-disk-space".into(), "ch-user-permissions".into(),
+            ],
         },
         DistroId::Fedora => DistroProfile {
             id,
@@ -287,6 +373,23 @@ pub fn get_profile(id: DistroId) -> DistroProfile {
             ascii_art: "        _____\n       /   __)\\\n       |  /  \\ \\\n    ___|  |__/ /\n   /  _   ____/\n  /  / |  |\n  \\__\\_|__|".to_string(),
             simulation_notice: notice,
             tutorial_lesson_ids: vec!["l5-scripting".into(), "l5-packages".into()],
+            repositories: vec!["fedora 42".into(), "fedora-updates 42".into(), "rpmfusion-free".into()],
+            config_files: vec![
+                "/etc/dnf/dnf.conf".into(),
+                "/etc/yum.repos.d/fedora.repo".into(),
+                "/etc/redhat-release".into(),
+            ],
+            default_directories: vec![
+                "/etc/yum.repos.d".into(),
+                "/var/cache/dnf".into(),
+                "/opt/workstation".into(),
+            ],
+            available_tools: vec![
+                "dnf".into(), "bash".into(), "systemctl".into(), "journalctl".into(), "ss".into(),
+            ],
+            recommended_scenario_ids: vec![
+                "ch-bash-log-rotator".into(), "ch-network-troubleshoot".into(), "ch-runaway-process".into(),
+            ],
         },
     }
 }

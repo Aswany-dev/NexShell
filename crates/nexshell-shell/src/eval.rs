@@ -447,6 +447,18 @@ fn eval_simple(
                 true,
             )
         }
+    } else if !crate::registry::is_known_command(&cmd_name) && !cmd_name.contains('/') {
+        if let Some(pcmd) = session.plugin_commands.get(&cmd_name).cloned() {
+            (
+                crate::plugins::execute_plugin_command(session, &pcmd, &args, &effective_stdin),
+                false,
+            )
+        } else {
+            (
+                dispatch_command(session, &cmd_name, &args, &effective_stdin, depth),
+                false,
+            )
+        }
     } else {
         (
             dispatch_command(session, &cmd_name, &args, &effective_stdin, depth),

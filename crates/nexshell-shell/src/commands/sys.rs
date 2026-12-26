@@ -190,6 +190,11 @@ pub fn cmd_type(session: &ShellSession, args: &[String]) -> CommandOutput {
             } else {
                 out.push_str(&format!("{} is /usr/bin/{}\n", a, a));
             }
+        } else if let Some(pcmd) = session.plugin_commands.get(a) {
+            out.push_str(&format!(
+                "{} is a NexShell plugin command ({})\n",
+                a, pcmd.plugin_id
+            ));
         } else {
             out.push_str(&format!("bash: type: {}: not found\n", a));
         }
@@ -234,6 +239,15 @@ pub fn cmd_help(session: &ShellSession) -> CommandOutput {
             ));
         }
     }
+    if !session.plugin_commands.is_empty() {
+        out.push_str("\n\x1b[1mPlugin Commands:\x1b[0m\n");
+        for pcmd in session.plugin_commands.values() {
+            out.push_str(&format!(
+                "  {:<16} {} [{}]\n",
+                pcmd.spec.name, pcmd.spec.summary, pcmd.plugin_id
+            ));
+        }
+    }
     out.push_str(
         "\nTip: Run \x1b[32mman <command>\x1b[0m for full registry documentation or open the \x1b[32mCommand Library\x1b[0m.\n",
     );
@@ -248,6 +262,45 @@ pub fn cmd_man(session: &ShellSession, args: &[String]) -> CommandOutput {
         );
     };
     let Some(spec) = find_command_spec(topic) else {
+        if let Some(pcmd) = session.plugin_commands.get(topic) {
+            let mut page = format!(
+                "NAME\n    {} - {}\n\nPLUGIN\n    {} v{} ({})\n\nSYNOPSIS\n    {}\n",
+                pcmd.spec.name,
+                pcmd.spec.summary,
+                pcmd.plugin_name,
+                pcmd.plugin_version,
+                pcmd.plugin_id,
+                pcmd.spec.syntax
+            );
+            if !pcmd.spec.args.is_empty() {
+                page.push_str("\nARGUMENTS\n");
+                for a in &pcmd.spec.args {
+                    page.push_str(&format!("    {:<16} {}\n", a.name, a.description));
+                }
+            }
+            if !pcmd.spec.flags.is_empty() {
+                page.push_str("\nOPTIONS\n");
+                for f in &pcmd.spec.flags {
+                    page.push_str(&format!("    {:<20} {}\n", f.flag, f.description));
+                }
+            }
+            if !pcmd.spec.examples.is_empty() {
+                page.push_str("\nEXAMPLES\n");
+                for ex in &pcmd.spec.examples {
+                    page.push_str(&format!("    {}\n", ex));
+                }
+            }
+            let perm_list: Vec<&str> = pcmd.permissions.iter().map(|p| p.as_str()).collect();
+            page.push_str(&format!(
+                "\nPERMISSIONS\n    {}\n",
+                if perm_list.is_empty() {
+                    "none (pure template output)".to_string()
+                } else {
+                    perm_list.join(", ")
+                }
+            ));
+            return CommandOutput::ok(page);
+        }
         return CommandOutput::err(format!("No manual entry for {}\n", topic), 16);
     };
 

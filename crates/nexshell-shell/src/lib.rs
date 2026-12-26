@@ -3,9 +3,16 @@ pub mod commands;
 pub mod eval;
 pub mod lexer;
 pub mod parser;
+pub mod plugins;
 pub mod registry;
 pub mod runtime;
 
+pub use plugins::{
+    bundled_sample_plugins, check_plugin_compatibility, execute_plugin_command,
+    validate_plugin_manifest, InstalledPlugin, PluginArgDoc, PluginCommandAction,
+    PluginCommandSpec, PluginEducationalModule, PluginFlagDoc, PluginManifest, PluginPermission,
+    RegisteredPluginCommand, PLUGIN_API_VERSION,
+};
 pub use registry::{
     all_command_specs, all_invocable_names, command_counts, find_command_spec, is_known_command,
     ArgSpec, CommandCategory, CommandCounts, CommandSpec, CommandStatus, FlagSpec,
@@ -82,6 +89,7 @@ pub struct ShellSession {
     pub env: BTreeMap<String, String>,
     pub aliases: BTreeMap<String, String>,
     pub functions: BTreeMap<String, List>,
+    pub plugin_commands: BTreeMap<String, RegisteredPluginCommand>,
     pub return_signal: Option<i32>,
     pub local_scopes: Vec<BTreeMap<String, Option<String>>>,
     pub history: Vec<String>,
@@ -140,6 +148,7 @@ impl ShellSession {
             env,
             aliases,
             functions: BTreeMap::new(),
+            plugin_commands: BTreeMap::new(),
             return_signal: None,
             local_scopes: Vec::new(),
             history: Vec::new(),

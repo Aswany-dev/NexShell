@@ -5,13 +5,16 @@ import type {
   AppSettings,
   AssessmentSubmission,
   BootstrapState,
+  ChallengeScenario,
   CommandDoc,
   ExecuteResponse,
   InputAnalysis,
+  InstalledPlugin,
   Lesson,
   PlaygroundRunResponse,
   ProgressReport,
   ProgressSummary,
+  SnapshotMeta,
   TabSnapshot,
   UpdateCheckResponse,
   VfsDirListing,
@@ -100,6 +103,25 @@ export const api = {
     call<VfsMutationResult>('save_playground_script', { tabId, path, content }),
   runPlaygroundScript: (tabId: string, script: string, args: string[], trace: boolean) =>
     call<PlaygroundRunResponse>('run_playground_script', { tabId, script, args, trace }),
+  listSnapshots: () => call<SnapshotMeta[]>('list_snapshots'),
+  createSnapshot: (tabId: string, name: string, description: string) =>
+    call<SnapshotMeta>('create_snapshot', { tabId, name, description }),
+  restoreSnapshot: (tabId: string, snapshotId: string) =>
+    call<BootstrapState>('restore_snapshot', { tabId, snapshotId }),
+  deleteSnapshot: (snapshotId: string) => call<SnapshotMeta[]>('delete_snapshot', { snapshotId }),
+  saveCustomChallenge: (challenge: ChallengeScenario) =>
+    call<ChallengeScenario[]>('save_custom_challenge', { challenge }),
+  deleteCustomChallenge: (challengeId: string) =>
+    call<ChallengeScenario[]>('delete_custom_challenge', { challengeId }),
+  exportCustomChallenge: (challengeId: string) =>
+    call<string>('export_custom_challenge', { challengeId }),
+  importCustomChallenge: (rawJson: string) =>
+    call<ChallengeScenario>('import_custom_challenge', { rawJson }),
+  listPlugins: () => call<InstalledPlugin[]>('list_plugins'),
+  installPlugin: (rawJson: string) => call<InstalledPlugin[]>('install_plugin', { rawJson }),
+  togglePlugin: (pluginId: string, enabled: boolean) =>
+    call<InstalledPlugin[]>('toggle_plugin', { pluginId, enabled }),
+  uninstallPlugin: (pluginId: string) => call<InstalledPlugin[]>('uninstall_plugin', { pluginId }),
   updateSettings: (settings: AppSettings) => call<AppSettings>('update_settings', { settings }),
   checkForUpdates: () => call<UpdateCheckResponse>('check_for_updates'),
   applyAvailableUpdate: () => call<ApplyReport>('apply_available_update'),

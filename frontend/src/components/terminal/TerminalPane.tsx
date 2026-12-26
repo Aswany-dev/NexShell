@@ -15,6 +15,7 @@ import type {
 } from '../../api/types';
 import { renderAnsi } from '../../utils/ansi';
 import { AssistantBar } from './AssistantBar';
+import { useI18n } from '../../i18n/context';
 
 export interface HistoryEntry {
   id: number;
@@ -71,6 +72,7 @@ interface EntryRowProps {
 
 const TerminalEntryRow = React.memo<EntryRowProps>(
   ({ item, showDiagnosis, onRunSuggested, onPrefill, onOpenLesson, onToggleErrorMode }) => {
+    const { t, isRtl } = useI18n();
     const [expanded, setExpanded] = useState(false);
 
     const lines = item.stdout ? item.stdout.split('\n') : [];
@@ -83,12 +85,12 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
 
     return (
       <div className="term-entry">
-        <div className="term-cmd-line">
+        <div className="term-cmd-line" dir="ltr">
           <span className="term-prompt-prefix">{renderAnsi(item.prompt)}</span>
           <span>{item.command}</span>
         </div>
         {item.stdout && (
-          <div className="term-output">
+          <div className="term-output" dir="ltr">
             {renderAnsi(displayedStdout)}
             {isLarge && (
               <button
@@ -104,13 +106,17 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
             )}
           </div>
         )}
-        {item.stderr && <div className="term-stderr">{renderAnsi(item.stderr)}</div>}
+        {item.stderr && <div className="term-stderr" dir="ltr">{renderAnsi(item.stderr)}</div>}
         {item.diagnosis && showDiagnosis && (
-          <div className="term-diagnosis" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="term-diagnosis"
+            dir={isRtl ? 'rtl' : 'ltr'}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="diag-head-row">
               <div className="diag-head">
                 <AlertTriangle size={13} />
-                <span>Error: {item.diagnosis.headline}</span>
+                <span>{t('err.title')}: {item.diagnosis.headline}</span>
               </div>
               <button
                 type="button"
@@ -118,17 +124,17 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
                 onClick={onToggleErrorMode}
                 title="Switch to standard Linux-style error output only"
               >
-                Standard errors
+                {t('err.standardToggle')}
               </button>
             </div>
             {item.diagnosis.root_cause && (
               <div className="diag-block">
-                <span className="diag-label">Why this happened: </span>
+                <span className="diag-label">{t('err.why')}: </span>
                 <span style={{ color: 'var(--text-secondary)' }}>{item.diagnosis.root_cause}</span>
               </div>
             )}
             <div className="diag-block">
-              <span className="diag-label">Suggested solution: </span>
+              <span className="diag-label">{t('err.fix')}: </span>
               <span style={{ color: 'var(--text-primary)' }}>{item.diagnosis.suggestion}</span>
             </div>
             <div className="diag-actions-row">
@@ -136,20 +142,22 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
                 <button
                   type="button"
                   className="diag-fix-btn"
+                  dir="ltr"
                   onClick={() => onRunSuggested(item.diagnosis!.suggested_command!)}
                 >
-                  <CornerDownLeft size={10} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                  Run: {item.diagnosis.suggested_command}
+                  <CornerDownLeft size={10} style={{ marginInlineEnd: 4, verticalAlign: 'middle' }} />
+                  {item.diagnosis.suggested_command}
                 </button>
               )}
               {item.diagnosis.related_commands.length > 0 && (
                 <div className="diag-pills-inline">
-                  <span className="diag-label">Related:</span>
+                  <span className="diag-label">{t('err.related')}:</span>
                   {item.diagnosis.related_commands.map((rc) => (
                     <button
                       key={rc}
                       type="button"
                       className="asst-related-chip mono"
+                      dir="ltr"
                       onClick={() => onPrefill(`${rc} `)}
                     >
                       {rc}
@@ -160,6 +168,7 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
               {item.diagnosis.learning_resources.length > 0 && (
                 <div className="diag-pills-inline">
                   <BookOpen size={11} color="var(--cyan)" />
+                  <span className="diag-label">{t('err.resources')}:</span>
                   {item.diagnosis.learning_resources.map((res) => (
                     <button
                       key={res.lesson_id}
@@ -199,6 +208,7 @@ export const TerminalPane: React.FC<Props> = ({
   prefillCommand,
   onConsumePrefill,
 }) => {
+  const { t, translateCommandSummary } = useI18n();
   const [input, setInput] = useState('');
   const [cursor, setCursor] = useState(0);
   const [analysis, setAnalysis] = useState<InputAnalysis | null>(null);
@@ -491,10 +501,15 @@ export const TerminalPane: React.FC<Props> = ({
       onMouseDown={onFocus}
       onClick={() => !rSearchOpen && inputRef.current?.focus()}
     >
-      <div className="term-scroll" ref={scrollRef}>
+      <div className="term-scroll" ref={scrollRef} dir="ltr">
         <div className={`term-banner ${terminalMode === 'pro' ? 'pro-minimal' : ''}`}>
           {terminalMode === 'pro' ? (
-            <div style={{ opacity: 0.78 }}>{distro.motd.trim()}</div>
+            <>
+              <div style={{ opacity: 0.78 }}>{distro.motd.trim()}</div>
+              <div style={{ marginTop: 2, fontSize: 10, color: 'var(--text-muted)' }}>
+                {t('term.proBanner')}
+              </div>
+            </>
           ) : (
             <>
               <div>
@@ -521,25 +536,25 @@ export const TerminalPane: React.FC<Props> = ({
         ))}
 
         {/* Live syntax-highlighted input line */}
-        <div className="term-input-row">
+        <div className="term-input-row" dir="ltr">
           <span className="term-prompt-prefix">{renderAnsi(tab.prompt)}</span>
           <div className="term-input-wrap">
             <div className="term-input-mirror" aria-hidden="true">
               {effectiveAnalysis?.tokens.length ? (
-                effectiveAnalysis.tokens.map((t, i) => (
+                effectiveAnalysis.tokens.map((tok, i) => (
                   <span
                     key={i}
-                    className={`tok-${t.kind}`}
-                    onMouseEnter={() => t.kind === 'command' && handleTokenHover(t.text)}
+                    className={`tok-${tok.kind}`}
+                    onMouseEnter={() => tok.kind === 'command' && handleTokenHover(tok.text)}
                     onMouseLeave={() => setHoverDoc(null)}
                     style={{
                       pointerEvents:
-                        t.kind === 'command' && terminalMode === 'learn' && assistantMode !== 'off'
+                        tok.kind === 'command' && terminalMode === 'learn' && assistantMode !== 'off'
                           ? 'auto'
                           : 'none',
                     }}
                   >
-                    {t.text}
+                    {tok.text}
                   </span>
                 ))
               ) : (
@@ -581,8 +596,10 @@ export const TerminalPane: React.FC<Props> = ({
 
       {hoverDoc && terminalMode === 'learn' && assistantMode !== 'off' && (
         <div className="term-hover-tooltip">
-          <div className="mono" style={{ color: 'var(--cyan)', fontWeight: 700 }}>{hoverDoc.syntax}</div>
-          <div style={{ marginTop: 3, color: 'var(--text-secondary)' }}>{hoverDoc.summary}</div>
+          <div className="mono" dir="ltr" style={{ color: 'var(--cyan)', fontWeight: 700 }}>{hoverDoc.syntax}</div>
+          <div style={{ marginTop: 3, color: 'var(--text-secondary)' }}>
+            {translateCommandSummary(hoverDoc.name, hoverDoc.summary)}
+          </div>
         </div>
       )}
 

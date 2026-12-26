@@ -203,3 +203,89 @@ pub enum CheckRule {
     ProcessAbsent { value: String },
     PackageInstalled { value: String },
 }
+
+pub const CUSTOM_CHALLENGE_FORMAT_VERSION: &str = "1.0";
+
+/// Versioned export/import wrapper for user-authored custom challenges.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomChallengeExport {
+    pub format_version: String,
+    pub challenge: ChallengeScenario,
+}
+
+/// Validates a custom challenge definition before persisting or importing.
+pub fn validate_custom_challenge(sc: &ChallengeScenario) -> Result<(), String> {
+    if sc.id.is_empty()
+        || sc.id.len() > 64
+        || !sc
+            .id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+    {
+        return Err(
+            "Challenge id must contain only lowercase ASCII letters, digits, '-' or '_' (max 64 chars)."
+                .into(),
+        );
+    }
+    if sc.title.trim().is_empty() {
+        return Err("Challenge title must not be empty.".into());
+    }
+    if sc.scenario.trim().is_empty() {
+        return Err("Challenge scenario description must not be empty.".into());
+    }
+    if sc.prompt.trim().is_empty() {
+        return Err("Challenge task prompt must not be empty.".into());
+    }
+    if !matches!(
+        sc.difficulty.as_str(),
+        "Beginner" | "Intermediate" | "Advanced" | "Professional"
+    ) {
+        return Err(format!(
+            "Invalid difficulty '{}' (expected Beginner, Intermediate, Advanced, or Professional).",
+            sc.difficulty
+        ));
+    }
+    if !(10..=500).contains(&sc.xp) {
+        return Err("Challenge XP reward must be between 10 and 500.".into());
+    }
+    if sc.checks.is_empty() {
+        return Err("Challenge must define at least one validation check rule.".into());
+    }
+    for action in &sc.setup_vfs {
+        let path_opt = match action {
+            VfsSetupAction::Mkdir { path, .. } | VfsSetupAction::WriteFile { path, .. } => {
+                Some(path.as_str())
+            }
+            _ => None,
+        };
+        if let Some(p) = path_opt {
+            if p.contains('\0') || p.trim().is_empty() {
+                return Err(
+                    "Setup action path must be non-empty and contain no null bytes.".into(),
+                );
+            }
+        }
+    }
+    for rule in &sc.checks {
+        let path_opt = match rule {
+            CheckRule::FileExists { value }
+            | CheckRule::FileNotExists { value }
+            | CheckRule::DirExists { value }
+            | CheckRule::CwdEquals { value } => Some(value.as_str()),
+            CheckRule::FileContains { path, .. }
+            | CheckRule::FileContainsAny { path, .. }
+            | CheckRule::FileMode { path, .. }
+            | CheckRule::FileModeOneOf { path, .. }
+            | CheckRule::FileExecutable { path }
+            | CheckRule::FileOwner { path, .. }
+            | CheckRule::FileGroup { path, .. } => Some(path.as_str()),
+            _ => None,
+        };
+        if let Some(p) = path_opt {
+            if p.contains('\0') || p.trim().is_empty() {
+                return Err("Check rule path must be non-empty and contain no null bytes.".into());
+            }
+        }
+    }
+    Ok(())
+}

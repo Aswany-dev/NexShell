@@ -5,17 +5,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
-    find_command, verify_checks, AchievementDef, AnalysisContext, AssistantMode, ChallengeAttempt,
-    ChallengeScenario, CommandDoc, ErrorDiagnosis, ErrorMode, InputAnalysis,
-    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
-    ProgressSummary, SkillLevel, TerminalMode, UnlockedAchievement, UserProgress,
-    VerificationReport,
+    find_command, validate_custom_challenge, verify_checks, AchievementDef, AnalysisContext,
+    AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc, CustomChallengeExport,
+    ErrorDiagnosis, ErrorMode, InputAnalysis, LearningRecommendation, LearningTrackIndex, Lesson,
+    LessonCatalog, LevelIndex, MasteryTier, ProgressSummary, SkillLevel, TerminalMode,
+    UnlockedAchievement, UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
 };
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
-use nexshell_shell::{ExecResult, ShellSession, TraceStep};
+use nexshell_shell::{
+    bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest, CommandStatus,
+    ExecResult, InstalledPlugin, PluginManifest, RegisteredPluginCommand, ShellSession, TraceStep,
+    PLUGIN_API_VERSION,
+};
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
     FetchedManifest, GitHubUpdateClient, UpdatePlan, UpdaterConfig,
@@ -31,6 +35,7 @@ const MAX_PREVIEW_BYTES: usize = 128 * 1024;
 const MAX_SEARCH_RESULTS: usize = 200;
 const MAX_PERSISTED_HISTORY: usize = 200;
 const MAX_TAB_TITLE_LEN: usize = 48;
+const MAX_AUTO_SNAPSHOTS: usize = 30;
 
 fn now_unix_secs() -> i64 {
     SystemTime::now()
@@ -48,6 +53,14 @@ fn difficulty_for_level(level: u8) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiLanguage {
+    #[default]
+    En,
+    Ar,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
@@ -58,6 +71,8 @@ pub struct AppSettings {
     pub terminal_mode: TerminalMode,
     #[serde(default)]
     pub error_mode: ErrorMode,
+    #[serde(default)]
+    pub language: UiLanguage,
     pub daily_xp_goal: u32,
     pub auto_check_updates: bool,
     pub active_distro: DistroId,
@@ -73,6 +88,7 @@ impl Default for AppSettings {
             assistant_mode: AssistantMode::Guided,
             terminal_mode: TerminalMode::Learn,
             error_mode: ErrorMode::Educational,
+            language: UiLanguage::En,
             daily_xp_goal: 150,
             auto_check_updates: true,
             active_distro: DistroId::Ubuntu,
@@ -167,6 +183,35 @@ pub struct ActiveLab {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotMeta {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub distro: DistroId,
+    pub created_at: i64,
+    #[serde(default)]
+    pub automatic: bool,
+    #[serde(default)]
+    pub trigger_command: Option<String>,
+    pub vfs_nodes: usize,
+    pub installed_packages: usize,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnvironmentSnapshot {
+    pub meta: SnapshotMeta,
+    pub vfs: Vfs,
+    pub packages: PackageDatabase,
+    pub services: ServiceManager,
+    pub processes: ProcessTable,
+    #[serde(default)]
+    pub tab_cwd: String,
+    #[serde(default)]
+    pub tab_env: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BootstrapState {
     pub app_version: String,
     pub repo: String,
@@ -180,6 +225,10 @@ pub struct BootstrapState {
     pub levels: Vec<LevelIndex>,
     pub tracks: Vec<LearningTrackIndex>,
     pub scenarios: Vec<ChallengeScenario>,
+    pub custom_scenarios: Vec<ChallengeScenario>,
+    pub snapshots: Vec<SnapshotMeta>,
+    pub plugins: Vec<InstalledPlugin>,
+    pub plugin_api_version: String,
     pub active_lab: Option<ActiveLab>,
     pub data_dir: String,
 }
@@ -194,6 +243,8 @@ pub struct ExecuteResponse {
     pub lab_completed_now: bool,
     pub xp_gained: u32,
     pub vfs_revision: u64,
+    #[serde(default)]
+    pub auto_snapshot: Option<SnapshotMeta>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -349,6 +400,8 @@ pub struct AppState {
     pub active_lab_checks: Vec<nexshell_academy::CheckRule>,
     pub active_lab_started_at: Option<i64>,
     pub active_lab_hints_used: u32,
+    pub custom_challenges: Vec<ChallengeScenario>,
+    pub plugins: Vec<InstalledPlugin>,
     pub last_fetched_update: Option<(UpdatePlan, FetchedManifest)>,
 }
 
@@ -371,6 +424,28 @@ impl AppState {
         let (shared_vfs, shared_packages, shared_services, shared_processes) =
             load_shared_env(&data_dir, distro);
 
+        let custom_challenges =
+            load_json::<Vec<ChallengeScenario>>(&data_dir.join("custom_challenges.json"))
+                .unwrap_or_default();
+
+        let plugins_path = data_dir.join("plugins").join("plugins.json");
+        let plugins: Vec<InstalledPlugin> = if plugins_path.exists() {
+            let mut loaded = load_json::<Vec<InstalledPlugin>>(&plugins_path).unwrap_or_default();
+            for p in &mut loaded {
+                let (compat, note) = check_plugin_compatibility(&p.manifest, APP_VERSION);
+                p.compatible = compat;
+                p.compatibility_note = note;
+                if !compat {
+                    p.enabled = false;
+                }
+            }
+            loaded
+        } else {
+            let seeded = bundled_sample_plugins(APP_VERSION);
+            save_json(&plugins_path, &seeded);
+            seeded
+        };
+
         let mut state = Self {
             data_dir,
             install_dir,
@@ -392,11 +467,53 @@ impl AppState {
             active_lab_checks: Vec::new(),
             active_lab_started_at: None,
             active_lab_hints_used: 0,
+            custom_challenges,
+            plugins,
             last_fetched_update: None,
         };
 
         state.restore_or_init_tabs(distro);
+        state.sync_plugin_commands();
         state
+    }
+
+    fn custom_challenges_path(&self) -> PathBuf {
+        self.data_dir.join("custom_challenges.json")
+    }
+
+    fn plugins_path(&self) -> PathBuf {
+        self.data_dir.join("plugins").join("plugins.json")
+    }
+
+    fn snapshots_dir(&self, distro: DistroId) -> PathBuf {
+        self.data_dir.join("snapshots").join(distro.as_str())
+    }
+
+    fn enabled_plugin_commands(&self) -> BTreeMap<String, RegisteredPluginCommand> {
+        let mut map = BTreeMap::new();
+        for p in &self.plugins {
+            if !p.enabled || !p.compatible {
+                continue;
+            }
+            for spec in &p.manifest.commands {
+                map.entry(spec.name.clone())
+                    .or_insert_with(|| RegisteredPluginCommand {
+                        plugin_id: p.manifest.id.clone(),
+                        plugin_name: p.manifest.name.clone(),
+                        plugin_version: p.manifest.version.clone(),
+                        permissions: p.manifest.permissions.clone(),
+                        spec: spec.clone(),
+                    });
+            }
+        }
+        map
+    }
+
+    fn sync_plugin_commands(&mut self) {
+        let map = self.enabled_plugin_commands();
+        for session in self.tabs.values_mut() {
+            session.plugin_commands = map.clone();
+        }
     }
 
     fn vfs_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
@@ -421,7 +538,9 @@ impl AppState {
             available: BTreeMap::new(),
             last_updated: None,
         };
-        ShellSession::with_state(profile, placeholder_vfs, placeholder_pkgs)
+        let mut session = ShellSession::with_state(profile, placeholder_vfs, placeholder_pkgs);
+        session.plugin_commands = self.enabled_plugin_commands();
+        session
     }
 
     /// Runs `f` against the specified tab with the canonical shared VFS/packages/services/processes swapped in.
@@ -632,6 +751,10 @@ impl AppState {
             levels,
             tracks,
             scenarios,
+            custom_scenarios: self.custom_challenges.clone(),
+            snapshots: self.list_snapshots(),
+            plugins: self.plugins.clone(),
+            plugin_api_version: PLUGIN_API_VERSION.to_string(),
             active_lab: self.active_lab.clone(),
             data_dir: self.data_dir.to_string_lossy().to_string(),
         })
@@ -719,6 +842,19 @@ impl AppState {
         let active_lab = self.active_lab.clone();
         let active_checks = self.active_lab_checks.clone();
 
+        let auto_snapshot = if let Some(reason) = is_dangerous_command(command) {
+            self.create_snapshot(
+                tab_id,
+                &format!("Auto: {}", reason),
+                &format!("Automatic safety snapshot before `{}`", command.trim()),
+                true,
+                Some(command.trim().to_string()),
+            )
+            .ok()
+        } else {
+            None
+        };
+
         let (exec, diagnosis, verification, lab_passed_flag) =
             self.with_live_session(tab_id, |session| {
                 let exec = session.execute(command);
@@ -796,6 +932,7 @@ impl AppState {
             lab_completed_now: lab_done_now,
             xp_gained,
             vfs_revision: self.vfs_revision,
+            auto_snapshot,
         })
     }
 
@@ -832,11 +969,19 @@ impl AppState {
     }
 
     pub fn get_command_hover(&self, cmd: &str) -> Option<CommandDoc> {
-        find_command(cmd)
+        if let Some(doc) = find_command(cmd) {
+            return Some(doc);
+        }
+        let pcmd = self.enabled_plugin_commands().remove(cmd)?;
+        Some(plugin_cmd_to_doc(&pcmd))
     }
 
     pub fn list_commands(&self) -> Vec<CommandDoc> {
-        all_commands()
+        let mut docs = all_commands();
+        for pcmd in self.enabled_plugin_commands().values() {
+            docs.push(plugin_cmd_to_doc(pcmd));
+        }
+        docs
     }
 
     pub fn switch_distro(&mut self, distro: DistroId) -> Result<BootstrapState, String> {
@@ -854,6 +999,7 @@ impl AppState {
         self.vfs_revision += 1;
 
         self.restore_or_init_tabs(distro);
+        self.sync_plugin_commands();
         self.active_lab = None;
         self.active_lab_checks.clear();
         self.persist_meta();
@@ -861,6 +1007,13 @@ impl AppState {
     }
 
     pub fn reset_vfs(&mut self, tab_id: &str) -> Result<TabSnapshot, String> {
+        let _ = self.create_snapshot(
+            tab_id,
+            "Auto-backup before VFS reset",
+            "Automatic safety snapshot taken before resetting the virtual filesystem.",
+            true,
+            Some("reset_vfs".into()),
+        );
         let distro = self.settings.active_distro;
         let profile = get_profile(distro);
         let home = profile.home_dir(&profile.default_user);
@@ -967,7 +1120,15 @@ impl AppState {
     }
 
     pub fn start_scenario(&mut self, tab_id: &str, scenario_id: &str) -> Result<ActiveLab, String> {
-        let sc = self.catalog.get_scenario(scenario_id)?;
+        let sc = match self.catalog.get_scenario(scenario_id) {
+            Ok(s) => s,
+            Err(_) => self
+                .custom_challenges
+                .iter()
+                .find(|c| c.id == scenario_id)
+                .cloned()
+                .ok_or_else(|| format!("Challenge scenario '{}' not found", scenario_id))?,
+        };
         let lab = ActiveLab {
             lesson_id: sc.track_id.clone(),
             lesson_title: format!("Challenge #{}", sc.number),
@@ -1559,6 +1720,377 @@ impl AppState {
         })
     }
 
+    // --- Snapshots & Restore API (strictly isolated under data_dir/snapshots/<distro>/) ---
+
+    pub fn list_snapshots(&self) -> Vec<SnapshotMeta> {
+        let dir = self.snapshots_dir(self.settings.active_distro);
+        let Ok(rd) = fs::read_dir(&dir) else {
+            return Vec::new();
+        };
+        let mut metas = Vec::new();
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            if let Some(snap) = load_json::<EnvironmentSnapshot>(&path) {
+                metas.push(snap.meta);
+            }
+        }
+        metas.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| b.id.cmp(&a.id))
+        });
+        metas
+    }
+
+    pub fn create_snapshot(
+        &mut self,
+        tab_id: &str,
+        name: &str,
+        description: &str,
+        automatic: bool,
+        trigger_command: Option<String>,
+    ) -> Result<SnapshotMeta, String> {
+        let distro = self.settings.active_distro;
+        let dir = self.snapshots_dir(distro);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+        let now = now_unix_secs();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let prefix = if automatic { "auto" } else { "snap" };
+        let id = format!("{}-{}-{:08x}", prefix, now, nanos);
+        let clean_name = if name.trim().is_empty() {
+            format!("Snapshot {}", now)
+        } else {
+            name.trim().chars().take(80).collect()
+        };
+        let clean_desc: String = description.trim().chars().take(240).collect();
+
+        let (tab_cwd, tab_env) = self
+            .tabs
+            .get(tab_id)
+            .map(|s| (s.cwd.clone(), s.env.clone()))
+            .unwrap_or_else(|| {
+                let p = get_profile(distro);
+                (p.home_dir(&p.default_user), BTreeMap::new())
+            });
+
+        let meta_placeholder = SnapshotMeta {
+            id: id.clone(),
+            name: clean_name,
+            description: clean_desc,
+            distro,
+            created_at: now,
+            automatic,
+            trigger_command,
+            vfs_nodes: self.shared_vfs.node_count(),
+            installed_packages: self.shared_packages.installed.len(),
+            size_bytes: 0,
+        };
+        let mut snap = EnvironmentSnapshot {
+            meta: meta_placeholder,
+            vfs: self.shared_vfs.clone(),
+            packages: self.shared_packages.clone(),
+            services: self.shared_services.clone(),
+            processes: self.shared_processes.clone(),
+            tab_cwd,
+            tab_env,
+        };
+
+        let raw_initial = serde_json::to_vec(&snap).map_err(|e| e.to_string())?;
+        snap.meta.size_bytes = raw_initial.len() as u64;
+        let payload = serde_json::to_vec(&snap).map_err(|e| e.to_string())?;
+        let target = dir.join(format!("{}.json", id));
+        let tmp = dir.join(format!("{}.json.tmp", id));
+        fs::write(&tmp, &payload).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+
+        // Prune excess automatic snapshots to keep local disk usage tidy
+        if automatic {
+            let mut autos: Vec<SnapshotMeta> = self
+                .list_snapshots()
+                .into_iter()
+                .filter(|m| m.automatic)
+                .collect();
+            if autos.len() > MAX_AUTO_SNAPSHOTS {
+                autos.sort_by(|a, b| {
+                    a.created_at
+                        .cmp(&b.created_at)
+                        .then_with(|| a.id.cmp(&b.id))
+                });
+                for old in autos.iter().take(autos.len() - MAX_AUTO_SNAPSHOTS) {
+                    let _ = fs::remove_file(dir.join(format!("{}.json", old.id)));
+                }
+            }
+        }
+
+        Ok(snap.meta)
+    }
+
+    pub fn restore_snapshot(
+        &mut self,
+        tab_id: &str,
+        snapshot_id: &str,
+    ) -> Result<BootstrapState, String> {
+        if !is_valid_snapshot_id(snapshot_id) {
+            return Err(format!("Invalid snapshot id '{}'", snapshot_id));
+        }
+        let path = self
+            .snapshots_dir(self.settings.active_distro)
+            .join(format!("{}.json", snapshot_id));
+        let raw = fs::read(&path).map_err(|_| format!("Snapshot '{}' not found", snapshot_id))?;
+        let snap: EnvironmentSnapshot = serde_json::from_slice(&raw)
+            .map_err(|e| format!("Failed reading snapshot '{}': {}", snapshot_id, e))?;
+
+        self.shared_vfs = snap.vfs;
+        self.shared_packages = snap.packages;
+        self.shared_services = snap.services;
+        self.shared_processes = snap.processes;
+        if let Some(session) = self.tabs.get_mut(tab_id) {
+            if !snap.tab_cwd.is_empty() && self.shared_vfs.is_dir("/", &snap.tab_cwd) {
+                session.cwd = snap.tab_cwd.clone();
+                session.prev_cwd = snap.tab_cwd;
+            }
+            if !snap.tab_env.is_empty() {
+                session.env = snap.tab_env;
+            }
+        }
+        self.ensure_valid_tab_cwds(None, None);
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+        self.get_bootstrap_state()
+    }
+
+    pub fn delete_snapshot(&self, snapshot_id: &str) -> Result<Vec<SnapshotMeta>, String> {
+        if !is_valid_snapshot_id(snapshot_id) {
+            return Err(format!("Invalid snapshot id '{}'", snapshot_id));
+        }
+        let path = self
+            .snapshots_dir(self.settings.active_distro)
+            .join(format!("{}.json", snapshot_id));
+        if !path.exists() {
+            return Err(format!("Snapshot '{}' not found", snapshot_id));
+        }
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
+        Ok(self.list_snapshots())
+    }
+
+    // --- Custom Challenge Creator API (persisted in data_dir/custom_challenges.json) ---
+
+    pub fn save_custom_challenge(
+        &mut self,
+        mut challenge: ChallengeScenario,
+    ) -> Result<Vec<ChallengeScenario>, String> {
+        let raw_id = challenge.id.trim().to_ascii_lowercase();
+        let slug: String = if raw_id.is_empty() {
+            challenge
+                .title
+                .to_ascii_lowercase()
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+                .trim_matches('-')
+                .to_string()
+        } else {
+            raw_id
+        };
+        let normalized_id = if slug.starts_with("custom-") {
+            slug
+        } else if slug.is_empty() {
+            format!("custom-{}", now_unix_secs())
+        } else {
+            format!("custom-{}", slug)
+        };
+        challenge.id = normalized_id;
+        if challenge.track_id.trim().is_empty() {
+            challenge.track_id = "custom".into();
+        }
+        if challenge.number == 0 {
+            challenge.number = (self.custom_challenges.len() + 1) as u8;
+        }
+        validate_custom_challenge(&challenge)?;
+
+        if let Some(existing) = self
+            .custom_challenges
+            .iter_mut()
+            .find(|c| c.id == challenge.id)
+        {
+            *existing = challenge;
+        } else {
+            self.custom_challenges.push(challenge);
+        }
+        save_json(&self.custom_challenges_path(), &self.custom_challenges);
+        Ok(self.custom_challenges.clone())
+    }
+
+    pub fn delete_custom_challenge(&mut self, id: &str) -> Result<Vec<ChallengeScenario>, String> {
+        let before = self.custom_challenges.len();
+        self.custom_challenges.retain(|c| c.id != id);
+        if self.custom_challenges.len() == before {
+            return Err(format!("Custom challenge '{}' not found", id));
+        }
+        save_json(&self.custom_challenges_path(), &self.custom_challenges);
+        Ok(self.custom_challenges.clone())
+    }
+
+    pub fn export_custom_challenge(&self, id: &str) -> Result<String, String> {
+        let challenge = self
+            .custom_challenges
+            .iter()
+            .find(|c| c.id == id)
+            .cloned()
+            .ok_or_else(|| format!("Custom challenge '{}' not found", id))?;
+        let wrapped = CustomChallengeExport {
+            format_version: CUSTOM_CHALLENGE_FORMAT_VERSION.to_string(),
+            challenge,
+        };
+        serde_json::to_string_pretty(&wrapped).map_err(|e| e.to_string())
+    }
+
+    pub fn import_custom_challenge(&mut self, raw_json: &str) -> Result<ChallengeScenario, String> {
+        let challenge = if let Ok(wrapped) = serde_json::from_str::<CustomChallengeExport>(raw_json)
+        {
+            let major = wrapped
+                .format_version
+                .trim()
+                .split('.')
+                .next()
+                .unwrap_or("");
+            if major != "1" {
+                return Err(format!(
+                    "Unsupported custom challenge format_version '{}' (expected 1.x)",
+                    wrapped.format_version
+                ));
+            }
+            wrapped.challenge
+        } else {
+            serde_json::from_str::<ChallengeScenario>(raw_json)
+                .map_err(|e| format!("Invalid custom challenge JSON: {}", e))?
+        };
+        let expected_id = if challenge.id.trim().starts_with("custom-") {
+            challenge.id.trim().to_ascii_lowercase()
+        } else {
+            format!("custom-{}", challenge.id.trim().to_ascii_lowercase())
+        };
+        let saved_list = self.save_custom_challenge(challenge)?;
+        saved_list
+            .into_iter()
+            .find(|c| c.id == expected_id)
+            .or_else(|| self.custom_challenges.last().cloned())
+            .ok_or_else(|| "Failed to save imported custom challenge".into())
+    }
+
+    // --- Sandboxed Plugin Architecture API (Plugin API v1.0) ---
+
+    pub fn list_plugins(&self) -> Vec<InstalledPlugin> {
+        self.plugins.clone()
+    }
+
+    pub fn install_plugin(&mut self, raw_json: &str) -> Result<Vec<InstalledPlugin>, String> {
+        let manifest: PluginManifest =
+            serde_json::from_str(raw_json).map_err(|e| format!("Invalid plugin JSON: {}", e))?;
+        validate_plugin_manifest(&manifest, APP_VERSION)?;
+
+        // Check command collisions against already-enabled other plugins
+        for existing in &self.plugins {
+            if !existing.enabled || existing.manifest.id == manifest.id {
+                continue;
+            }
+            for cmd in &manifest.commands {
+                if existing
+                    .manifest
+                    .commands
+                    .iter()
+                    .any(|c| c.name == cmd.name)
+                {
+                    return Err(format!(
+                        "Plugin command '{}' collides with enabled plugin '{}'.",
+                        cmd.name, existing.manifest.id
+                    ));
+                }
+            }
+        }
+
+        let (compatible, compatibility_note) = check_plugin_compatibility(&manifest, APP_VERSION);
+        let entry = InstalledPlugin {
+            manifest,
+            enabled: true,
+            built_in_sample: false,
+            compatible,
+            compatibility_note,
+        };
+        if let Some(slot) = self
+            .plugins
+            .iter_mut()
+            .find(|p| p.manifest.id == entry.manifest.id)
+        {
+            *slot = entry;
+        } else {
+            self.plugins.push(entry);
+        }
+        save_json(&self.plugins_path(), &self.plugins);
+        self.sync_plugin_commands();
+        Ok(self.plugins.clone())
+    }
+
+    pub fn toggle_plugin(
+        &mut self,
+        plugin_id: &str,
+        enabled: bool,
+    ) -> Result<Vec<InstalledPlugin>, String> {
+        let idx = self
+            .plugins
+            .iter()
+            .position(|p| p.manifest.id == plugin_id)
+            .ok_or_else(|| format!("Plugin '{}' not found", plugin_id))?;
+
+        if enabled {
+            let candidate = self.plugins[idx].manifest.clone();
+            validate_plugin_manifest(&candidate, APP_VERSION)?;
+            for (i, other) in self.plugins.iter().enumerate() {
+                if i == idx || !other.enabled {
+                    continue;
+                }
+                for cmd in &candidate.commands {
+                    if other.manifest.commands.iter().any(|c| c.name == cmd.name) {
+                        return Err(format!(
+                            "Cannot enable '{}': command '{}' collides with enabled plugin '{}'.",
+                            plugin_id, cmd.name, other.manifest.id
+                        ));
+                    }
+                }
+            }
+        }
+
+        self.plugins[idx].enabled = enabled;
+        save_json(&self.plugins_path(), &self.plugins);
+        self.sync_plugin_commands();
+        Ok(self.plugins.clone())
+    }
+
+    pub fn uninstall_plugin(&mut self, plugin_id: &str) -> Result<Vec<InstalledPlugin>, String> {
+        let before = self.plugins.len();
+        self.plugins.retain(|p| p.manifest.id != plugin_id);
+        if self.plugins.len() == before {
+            return Err(format!("Plugin '{}' not found", plugin_id));
+        }
+        save_json(&self.plugins_path(), &self.plugins);
+        self.sync_plugin_commands();
+        Ok(self.plugins.clone())
+    }
+
     pub fn update_settings(&mut self, settings: AppSettings) -> AppSettings {
         self.progress.daily_xp_goal = settings.daily_xp_goal;
         self.settings = settings;
@@ -1649,6 +2181,100 @@ impl AppState {
         )
         .await
         .map_err(|e| e.to_string())
+    }
+}
+
+fn is_valid_snapshot_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Detects potentially destructive simulated commands so an automatic rollback snapshot is saved beforehand.
+fn is_dangerous_command(cmd: &str) -> Option<&'static str> {
+    let trimmed = cmd.trim();
+    if trimmed.contains("> /etc/") || trimmed.contains(">/etc/") || trimmed.contains(">> /etc/") {
+        return Some("redirect to /etc");
+    }
+    for segment in trimmed.split([';', '|', '&']) {
+        let mut toks = segment.split_whitespace();
+        let Some(first) = toks.next() else { continue };
+        let prog = if first == "sudo" {
+            match toks.next() {
+                Some(p) => p,
+                None => continue,
+            }
+        } else {
+            first
+        };
+        let rest: Vec<&str> = toks.collect();
+        match prog {
+            "rm" => {
+                if rest.iter().any(|t| {
+                    *t == "--recursive"
+                        || (t.starts_with('-')
+                            && !t.starts_with("--")
+                            && (t.contains('r') || t.contains('R')))
+                }) {
+                    return Some("rm -r");
+                }
+            }
+            "chmod" => {
+                if rest.iter().any(|t| *t == "-R" || *t == "--recursive") {
+                    return Some("chmod -R");
+                }
+            }
+            "chown" | "chgrp" if rest.iter().any(|t| *t == "-R" || *t == "--recursive") => {
+                return Some("recursive ownership change");
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn plugin_cmd_to_doc(pcmd: &RegisteredPluginCommand) -> CommandDoc {
+    let perms: Vec<&str> = pcmd.permissions.iter().map(|p| p.as_str()).collect();
+    CommandDoc {
+        name: pcmd.spec.name.clone(),
+        aliases: Vec::new(),
+        category: "Plugin".into(),
+        status: CommandStatus::Simulated,
+        status_note: format!(
+            "Sandboxed plugin command ({} v{}) · Permissions: {}",
+            pcmd.plugin_name,
+            pcmd.plugin_version,
+            if perms.is_empty() {
+                "none".into()
+            } else {
+                perms.join(", ")
+            }
+        ),
+        summary: pcmd.spec.summary.clone(),
+        syntax: pcmd.spec.syntax.clone(),
+        args: pcmd
+            .spec
+            .args
+            .iter()
+            .map(|a| nexshell_academy::command_db::ArgDoc {
+                name: a.name.clone(),
+                description: a.description.clone(),
+            })
+            .collect(),
+        flags: pcmd
+            .spec
+            .flags
+            .iter()
+            .map(|f| nexshell_academy::FlagDoc {
+                flag: f.flag.clone(),
+                description: f.description.clone(),
+            })
+            .collect(),
+        examples: pcmd.spec.examples.clone(),
+        distros: vec!["all".into()],
+        related: Vec::new(),
     }
 }
 
@@ -1966,5 +2592,173 @@ add_ten "$1"
         let term_res = state.execute_command(&tab, "~/scripts/demo.sh 32").unwrap();
         assert_eq!(term_res.exec.exit_code, 0);
         assert_eq!(term_res.exec.stdout.trim(), "RESULT=42");
+    }
+
+    #[test]
+    fn snapshot_manual_auto_dangerous_restore_and_delete() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        state.vfs_mkdir(&tab, "/tmp/keep_dir").unwrap();
+        state
+            .vfs_create_file(&tab, "/tmp/keep_dir/secret.conf", "token=abc\n")
+            .unwrap();
+        let chmod_res = state
+            .execute_command(&tab, "chmod 640 /tmp/keep_dir/secret.conf")
+            .unwrap();
+        assert_eq!(chmod_res.exec.exit_code, 0);
+
+        let snap = state
+            .create_snapshot(&tab, "Before wipe", "Safe state", false, None)
+            .unwrap();
+        assert!(!snap.automatic);
+
+        // Dangerous recursive delete triggers auto-snapshot beforehand
+        let del_res = state.execute_command(&tab, "rm -rf /tmp/keep_dir").unwrap();
+        assert!(del_res.auto_snapshot.is_some());
+        assert!(!state.shared_vfs.exists("/", "/tmp/keep_dir/secret.conf"));
+
+        // Path traversal snapshot id must be rejected
+        assert!(state.restore_snapshot(&tab, "../etc/passwd").is_err());
+        assert!(state.delete_snapshot("../etc/passwd").is_err());
+
+        // Restore manual snapshot recovers file contents AND exact POSIX mode 0640
+        let _boot = state.restore_snapshot(&tab, &snap.id).unwrap();
+        let info = state
+            .shared_vfs
+            .stat("/", "/tmp/keep_dir/secret.conf")
+            .unwrap();
+        assert_eq!(info.meta.mode.format_octal(), "0640");
+        let content = state
+            .vfs_read_preview(&tab, "/tmp/keep_dir/secret.conf")
+            .unwrap();
+        assert_eq!(content.content, "token=abc\n");
+
+        // Delete snapshot removes it from listing
+        let remaining = state.delete_snapshot(&snap.id).unwrap();
+        assert!(!remaining.iter().any(|m| m.id == snap.id));
+    }
+
+    #[test]
+    fn custom_challenge_crud_export_import_and_launch() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        let custom = ChallengeScenario {
+            id: "my-custom-chmod".into(),
+            number: 1,
+            title: "Enable Backup Script".into(),
+            track_id: "custom".into(),
+            difficulty: "Beginner".into(),
+            estimated_min: 5,
+            xp: 80,
+            scenario: "Backup script lacks execute bit.".into(),
+            prompt: "Make /tmp/backup.sh executable.".into(),
+            expected_output: "-rwxr-xr-x".into(),
+            commands_covered: vec!["chmod".into()],
+            hints: vec!["chmod 755 /tmp/backup.sh".into()],
+            solution_explanation: "Add execute bit.".into(),
+            solution_commands: vec!["chmod 755 /tmp/backup.sh".into()],
+            setup_vfs: vec![nexshell_academy::VfsSetupAction::WriteFile {
+                path: "/tmp/backup.sh".into(),
+                content: "#!/bin/bash\necho ok\n".into(),
+                mode: Some("644".into()),
+                owner: None,
+                group: None,
+            }],
+            checks: vec![nexshell_academy::CheckRule::FileExecutable {
+                path: "/tmp/backup.sh".into(),
+            }],
+        };
+
+        let list = state.save_custom_challenge(custom).unwrap();
+        assert_eq!(list.len(), 1);
+        let saved_id = list[0].id.clone();
+        assert!(saved_id.starts_with("custom-"));
+
+        let exported = state.export_custom_challenge(&saved_id).unwrap();
+        assert!(exported.contains("\"format_version\": \"1.0\""));
+
+        let after_del = state.delete_custom_challenge(&saved_id).unwrap();
+        assert!(after_del.is_empty());
+
+        let imported = state.import_custom_challenge(&exported).unwrap();
+        assert_eq!(imported.id, saved_id);
+
+        let lab = state.start_scenario(&tab, &saved_id).unwrap();
+        assert!(lab.is_scenario);
+        let solved = state
+            .execute_command(&tab, "chmod 755 /tmp/backup.sh")
+            .unwrap();
+        assert!(solved.lab_completed_now);
+    }
+
+    #[test]
+    fn plugin_install_toggle_execute_collision_and_uninstall() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        // Bundled enabled plugin runs cleanly
+        let sys_res = state.execute_command(&tab, "syscheck").unwrap();
+        assert_eq!(sys_res.exec.exit_code, 0);
+        assert!(sys_res.exec.stdout.contains("Services"));
+
+        // Install custom plugin and run its command
+        let custom_json = r#"{
+          "api_version": "1.0",
+          "id": "hello-ext",
+          "name": "Hello Extension",
+          "version": "1.0.0",
+          "min_app_version": "1.0.0",
+          "author": "Tester",
+          "description": "Adds hellocmd.",
+          "permissions": ["read_env"],
+          "commands": [{
+            "name": "hellocmd",
+            "summary": "Print hello",
+            "syntax": "hellocmd [NAME]",
+            "action": { "kind": "print_template", "template": "Hi {{arg1}}!" }
+          }]
+        }"#;
+        state.install_plugin(custom_json).unwrap();
+        let run = state.execute_command(&tab, "hellocmd NexShell").unwrap();
+        assert_eq!(run.exec.exit_code, 0);
+        assert_eq!(run.exec.stdout.trim(), "Hi NexShell!");
+
+        // Built-in collision rejected
+        let collision_json = r#"{
+          "api_version": "1.0",
+          "id": "evil-ls",
+          "name": "Evil",
+          "version": "1.0.0",
+          "author": "Tester",
+          "description": "Tries to shadow ls.",
+          "commands": [{
+            "name": "ls",
+            "summary": "Shadow",
+            "syntax": "ls",
+            "action": { "kind": "print_template", "template": "nope" }
+          }]
+        }"#;
+        assert!(state.install_plugin(collision_json).is_err());
+
+        // Toggle off -> command no longer found
+        state.toggle_plugin("hello-ext", false).unwrap();
+        let disabled = state.execute_command(&tab, "hellocmd NexShell").unwrap();
+        assert_ne!(disabled.exec.exit_code, 0);
+
+        // Uninstall removes plugin cleanly
+        let after_uninstall = state.uninstall_plugin("hello-ext").unwrap();
+        assert!(!after_uninstall.iter().any(|p| p.manifest.id == "hello-ext"));
+
+        // Arabic UI language persists across restart
+        let mut settings = state.settings.clone();
+        settings.language = UiLanguage::Ar;
+        state.update_settings(settings);
+        let reloaded = AppState::initialize(dir.path().to_path_buf(), None);
+        assert_eq!(reloaded.settings.language, UiLanguage::Ar);
     }
 }

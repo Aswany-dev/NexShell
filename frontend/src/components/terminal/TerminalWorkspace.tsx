@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Columns2, FolderTree, Pencil, Plus, RotateCcw, Rows2, X } from 'lucide-react';
+import { Camera, Columns2, FolderTree, Pencil, Plus, RotateCcw, Rows2, X } from 'lucide-react';
 import type {
   ActiveLab,
   AssistantMode,
@@ -10,6 +10,7 @@ import type {
   TerminalMode,
   VerificationReport,
 } from '../../api/types';
+import { useI18n } from '../../i18n/context';
 import { FileExplorerPanel } from './FileExplorerPanel';
 import { LessonDock } from './LessonDock';
 import { HistoryEntry, TerminalPane } from './TerminalPane';
@@ -47,6 +48,7 @@ interface Props {
   onVfsMutated: (rev: number) => void;
   onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
   onClearTab: (tabId: string) => void;
+  onQuickSnapshot: () => void;
   onResetVfs: () => void;
   onResetLab: () => void;
   onCloseLab: () => void;
@@ -90,6 +92,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onVfsMutated,
   onExecute,
   onClearTab,
+  onQuickSnapshot,
   onResetVfs,
   onResetLab,
   onCloseLab,
@@ -99,6 +102,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onToggleErrorMode,
   notify,
 }) => {
+  const { t } = useI18n();
   const [renameDraft, setRenameDraft] = useState('');
   const [lastRenameId, setLastRenameId] = useState<string | null>(null);
 
@@ -146,18 +150,18 @@ export const TerminalWorkspace: React.FC<Props> = ({
       <div className="term-column">
         <div className="tab-bar">
           <div className="tabs-list" role="tablist" aria-label="Terminal tabs">
-            {tabs.map((t) => {
-              const isActive = t.id === activeTab?.id;
-              const isRenaming = renamingTabId === t.id;
+            {tabs.map((tabItem) => {
+              const isActive = tabItem.id === activeTab?.id;
+              const isRenaming = renamingTabId === tabItem.id;
               return (
                 <div
-                  key={t.id}
+                  key={tabItem.id}
                   className={`term-tab ${isActive ? 'active' : ''}`}
                   onClick={() => {
-                    onSelectTab(t.id);
+                    onSelectTab(tabItem.id);
                     onFocusPane('primary');
                   }}
-                  onDoubleClick={() => onStartRenameTab(t.id)}
+                  onDoubleClick={() => onStartRenameTab(tabItem.id)}
                   role="tab"
                   aria-selected={isActive}
                   title="Double-click or press F2 to rename tab"
@@ -171,15 +175,15 @@ export const TerminalWorkspace: React.FC<Props> = ({
                       onChange={(e) => setRenameDraft(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
-                          commitRename(t.id);
+                          commitRename(tabItem.id);
                         } else if (e.key === 'Escape') {
                           onCancelRenameTab();
                         }
                       }}
-                      onBlur={() => commitRename(t.id)}
+                      onBlur={() => commitRename(tabItem.id)}
                     />
                   ) : (
-                    <span className="mono" style={{ fontSize: 11 }}>{t.title}</span>
+                    <span className="mono" style={{ fontSize: 11 }}>{tabItem.title}</span>
                   )}
                   {isActive && !isRenaming && (
                     <button
@@ -187,7 +191,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
                       className="tab-close"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onStartRenameTab(t.id);
+                        onStartRenameTab(tabItem.id);
                       }}
                       title="Rename tab (F2)"
                     >
@@ -200,7 +204,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
                       className="tab-close"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onCloseTab(t.id);
+                        onCloseTab(tabItem.id);
                       }}
                       title="Close tab (Ctrl+Shift+W)"
                     >
@@ -242,8 +246,11 @@ export const TerminalWorkspace: React.FC<Props> = ({
             >
               <Rows2 size={13} />
             </button>
+            <button type="button" className="icon-btn" onClick={onQuickSnapshot} title="Save virtual environment snapshot">
+              <Camera size={13} /> {t('term.snapshot')}
+            </button>
             <button type="button" className="icon-btn danger" onClick={onResetVfs} title="Reset virtual filesystem to clean defaults">
-              <RotateCcw size={13} /> Reset FS
+              <RotateCcw size={13} /> {t('term.resetFs')}
             </button>
           </div>
         </div>

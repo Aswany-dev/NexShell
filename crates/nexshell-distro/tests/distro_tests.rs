@@ -54,3 +54,52 @@ fn distinct_package_managers_and_catalogs() {
         "Kali should render a two-line prompt"
     );
 }
+
+#[test]
+fn distro_profiles_populate_p3_metadata_and_vfs_layout() {
+    for profile in all_profiles() {
+        assert!(
+            !profile.repositories.is_empty(),
+            "{} missing repositories",
+            profile.id.as_str()
+        );
+        assert!(
+            !profile.config_files.is_empty(),
+            "{} missing config_files",
+            profile.id.as_str()
+        );
+        assert!(
+            !profile.default_directories.is_empty(),
+            "{} missing default_directories",
+            profile.id.as_str()
+        );
+        assert!(
+            !profile.available_tools.is_empty(),
+            "{} missing available_tools",
+            profile.id.as_str()
+        );
+        assert!(
+            !profile.recommended_scenario_ids.is_empty(),
+            "{} missing recommended_scenario_ids",
+            profile.id.as_str()
+        );
+
+        let vfs = build_initial_vfs(&profile);
+        for dir in &profile.default_directories {
+            assert!(
+                vfs.is_dir("/", dir),
+                "{} missing bootstrapped default dir '{}'",
+                profile.id.as_str(),
+                dir
+            );
+        }
+        for cfg in &profile.config_files {
+            assert!(
+                vfs.exists("/", cfg),
+                "{} missing bootstrapped config file '{}'",
+                profile.id.as_str(),
+                cfg
+            );
+        }
+    }
+}

@@ -1,10 +1,12 @@
 import React from 'react';
-import { Flame, RefreshCw, Download, GraduationCap, TerminalSquare } from 'lucide-react';
+import { Flame, RefreshCw, Download, GraduationCap, TerminalSquare, Globe } from 'lucide-react';
+import { useI18n } from '../i18n/context';
 import type {
   AssistantMode,
   DistroProfile,
   ProgressSummary,
   TerminalMode,
+  UiLanguage,
   UpdateCheckResponse,
 } from '../api/types';
 
@@ -14,8 +16,10 @@ interface Props {
   progress: ProgressSummary;
   terminalMode: TerminalMode;
   assistantMode: AssistantMode;
+  language: UiLanguage;
   onTerminalModeChange: (mode: TerminalMode) => void;
   onModeChange: (mode: AssistantMode) => void;
+  onLanguageChange: (lang: UiLanguage) => void;
   onOpenDistros: () => void;
   onOpenProgress: () => void;
   updateState: UpdateCheckResponse | null;
@@ -29,14 +33,17 @@ export const TitleBar: React.FC<Props> = ({
   progress,
   terminalMode,
   assistantMode,
+  language,
   onTerminalModeChange,
   onModeChange,
+  onLanguageChange,
   onOpenDistros,
   onOpenProgress,
   updateState,
   onOpenUpdate,
   checkingUpdate,
 }) => {
+  const { t } = useI18n();
   const hasUpdate =
     updateState &&
     (updateState.plan.status === 'incremental' ||
@@ -58,8 +65,8 @@ export const TitleBar: React.FC<Props> = ({
           <span className="distro-dot" style={{ background: activeDistro.accent_color }} />
           <span>{activeDistro.name} {activeDistro.version}</span>
         </button>
-        <span className="sim-pill" title={activeDistro.simulation_notice}>Simulated</span>
-        <span className="cwd-pill" title={cwd}>{cwd}</span>
+        <span className="sim-pill" title={activeDistro.simulation_notice}>{t('tb.simulated')}</span>
+        <span className="cwd-pill" dir="ltr" title={cwd}>{cwd}</span>
       </div>
 
       <div className="tb-right">
@@ -81,7 +88,7 @@ export const TitleBar: React.FC<Props> = ({
             title="Learn Mode: contextual hints, breakdowns, and smart errors (Ctrl+Shift+M)"
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <GraduationCap size={11} /> Learn
+              <GraduationCap size={11} /> {t('tb.learn')}
             </span>
           </button>
           <button
@@ -90,7 +97,7 @@ export const TitleBar: React.FC<Props> = ({
             title="Pro Mode: minimal authentic terminal, standard errors, full autocomplete (Ctrl+Shift+M)"
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <TerminalSquare size={11} /> Pro
+              <TerminalSquare size={11} /> {t('tb.pro')}
             </span>
           </button>
         </div>
@@ -104,11 +111,21 @@ export const TitleBar: React.FC<Props> = ({
                 onClick={() => onModeChange(m)}
                 title={`Assistance level: ${m}`}
               >
-                {m[0].toUpperCase() + m.slice(1)}
+                {t(m === 'guided' ? 'tb.guided' : m === 'subtle' ? 'tb.subtle' : 'tb.off')}
               </button>
             ))}
           </div>
         )}
+
+        <button
+          className="icon-btn"
+          onClick={() => onLanguageChange(language === 'en' ? 'ar' : 'en')}
+          title={t('tb.switchLang')}
+          aria-label={t('tb.switchLang')}
+        >
+          <Globe size={13} />
+          <span>{language === 'en' ? 'عربي' : 'EN'}</span>
+        </button>
 
         <button className="icon-btn" onClick={onOpenUpdate} title="Check or install GitHub incremental updates">
           {checkingUpdate ? (
@@ -116,7 +133,7 @@ export const TitleBar: React.FC<Props> = ({
           ) : (
             <Download size={13} />
           )}
-          <span>{hasUpdate ? 'Update' : 'Updates'}</span>
+          <span>{hasUpdate ? t('tb.update') : t('tb.updates')}</span>
           {hasUpdate && <span className="update-dot" />}
         </button>
       </div>

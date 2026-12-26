@@ -686,3 +686,58 @@ fn skill_level_requires_practical_proof_and_analytics_work() {
     let recs = p.generate_recommendations(&tracks, &scenarios);
     assert!(!recs.is_empty());
 }
+
+#[test]
+fn custom_challenge_validation_rules() {
+    use nexshell_academy::{
+        validate_custom_challenge, ChallengeScenario, CheckRule, VfsSetupAction,
+    };
+
+    let valid = ChallengeScenario {
+        id: "custom-perm-lab".into(),
+        number: 1,
+        title: "Fix Script".into(),
+        track_id: "custom".into(),
+        difficulty: "Beginner".into(),
+        estimated_min: 5,
+        xp: 100,
+        scenario: "Script cannot execute.".into(),
+        prompt: "Make /tmp/run.sh executable.".into(),
+        expected_output: "-rwxr-xr-x".into(),
+        commands_covered: vec!["chmod".into()],
+        hints: vec!["Use chmod 755".into()],
+        solution_explanation: "Add execute bit.".into(),
+        solution_commands: vec!["chmod 755 /tmp/run.sh".into()],
+        setup_vfs: vec![VfsSetupAction::WriteFile {
+            path: "/tmp/run.sh".into(),
+            content: "echo hi\n".into(),
+            mode: Some("644".into()),
+            owner: None,
+            group: None,
+        }],
+        checks: vec![CheckRule::FileExecutable {
+            path: "/tmp/run.sh".into(),
+        }],
+    };
+    assert!(validate_custom_challenge(&valid).is_ok());
+
+    let mut bad_id = valid.clone();
+    bad_id.id = "BAD ID/traversal".into();
+    assert!(validate_custom_challenge(&bad_id).is_err());
+
+    let mut empty_checks = valid.clone();
+    empty_checks.checks.clear();
+    assert!(validate_custom_challenge(&empty_checks).is_err());
+
+    let mut bad_diff = valid.clone();
+    bad_diff.difficulty = "Impossible".into();
+    assert!(validate_custom_challenge(&bad_diff).is_err());
+
+    let mut low_xp = valid.clone();
+    low_xp.xp = 5;
+    assert!(validate_custom_challenge(&low_xp).is_err());
+
+    let mut high_xp = valid;
+    high_xp.xp = 999;
+    assert!(validate_custom_challenge(&high_xp).is_err());
+}

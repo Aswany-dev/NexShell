@@ -6,14 +6,19 @@ import type {
   AssessmentSubmission,
   AssistantMode,
   BootstrapState,
+  ChallengeScenario,
   DistroId,
+  InstalledPlugin,
   ProgressReport,
+  SnapshotMeta,
   SplitMode,
   TabSnapshot,
   TerminalMode,
+  UiLanguage,
   UpdateCheckResponse,
   VerificationReport,
 } from './api/types';
+import { I18nProvider } from './i18n/context';
 import { Sidebar, type NavView } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
@@ -42,6 +47,11 @@ export default function App() {
   const [histories, setHistories] = useState<Record<string, HistoryEntry[]>>({});
   const [entrySeq, setEntrySeq] = useState(1);
 
+  const [customScenarios, setCustomScenarios] = useState<ChallengeScenario[]>([]);
+  const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
+  const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
+  const [docsRefreshKey, setDocsRefreshKey] = useState(0);
+
   const [activeLab, setActiveLab] = useState<ActiveLab | null>(null);
   const [verification, setVerification] = useState<VerificationReport | null>(null);
   const [labCompletedNow, setLabCompletedNow] = useState(false);
@@ -64,6 +74,9 @@ export default function App() {
 
   const applyThemeTokens = (settings: AppSettings, distroAccent: string) => {
     document.body.setAttribute('data-theme', settings.theme);
+    const lang = settings.language || 'en';
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.style.setProperty('--distro-accent', distroAccent);
     document.documentElement.style.setProperty('--term-font-size', `${settings.font_size}px`);
     document.documentElement.style.setProperty('--term-line-height', String(settings.line_height));
@@ -91,6 +104,9 @@ export default function App() {
       .then((state) => {
         setBoot(state);
         setTabs(state.tabs);
+        setCustomScenarios(state.custom_scenarios || []);
+        setSnapshots(state.snapshots || []);
+        setPlugins(state.plugins || []);
         const layout = state.workspace_layout;
         setActiveTabId(layout?.active_tab_id || state.tabs[0]?.id || 'tab-1');
         setSplitMode(layout?.split_mode || 'none');
@@ -228,6 +244,15 @@ export default function App() {
     notify(next === 'standard' ? 'Standard Linux errors enabled' : 'Educational error explanations enabled');
   }, [boot, handleSaveSettings, notify]);
 
+  const handleLanguageChange = useCallback(
+    (language: UiLanguage) => {
+      if (!boot) return;
+      void handleSaveSettings({ ...boot.settings, language });
+      notify(language === 'ar' ? 'تم تبديل لغة الواجهة إلى العربية.' : 'Interface language switched to English.');
+    },
+    [boot, handleSaveSettings, notify],
+  );
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -363,6 +388,16 @@ export default function App() {
 
     setVfsRevision(res.vfs_revision);
     setBoot((b) => (b ? { ...b, progress: res.progress } : b));
+    if (res.auto_snapshot) {
+      const snap = res.auto_snapshot;
+      setSnapshots((prev) => [snap, ...prev.filter((s) => s.id !== snap.id)]);
+      const cmdLabel = snap.trigger_command || command.trim().slice(0, 32);
+      notify(
+        boot?.settings.language === 'ar'
+          ? `تم إنشاء لقطة أمان تلقائية قبل \`${cmdLabel}\``
+          : `Auto-snapshot created before \`${cmdLabel}\``,
+      );
+    }
     if (res.verification) setVerification(res.verification);
     if (res.lab_completed_now) {
       setLabCompletedNow(true);
@@ -379,6 +414,10 @@ export default function App() {
     const state = await api.switchDistro(distro);
     setBoot(state);
     setTabs(state.tabs);
+    setCustomScenarios(state.custom_scenarios || []);
+    setSnapshots(state.snapshots || []);
+    setPlugins(state.plugins || []);
+    setDocsRefreshKey((k) => k + 1);
     const layout = state.workspace_layout;
     setActiveTabId(layout?.active_tab_id || state.tabs[0]?.id || 'tab-1');
     setSplitMode(layout?.split_mode || 'none');
@@ -400,7 +439,119 @@ export default function App() {
     setTabs((prev) => prev.map((t) => (t.id === focusedTabId ? snap : t)));
     setHistories((h) => ({ ...h, [focusedTabId]: [] }));
     setVfsRevision((r) => r + 1);
-    notify('Virtual filesystem reset to clean initial state.');
+    api.listSnapshots().then(setSnapshots).catch(() => {});
+    notify(
+      boot?.settings.language === 'ar'
+        ? 'تمت إعادة ضبط نظام الملفات الافتراضي إلى الحالة النظيفة.'
+        : 'Virtual filesystem reset to clean initial state.',
+    );
+  };
+
+  const handleCreateSnapshot = async (name: string, description: string) => {
+    const created = await api.createSnapshot(focusedTabId, name, description);
+    setSnapshots((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+    notify(
+      boot?.settings.language === 'ar'
+        ? `تم حفظ اللقطة: ${created.name}`
+        : `Snapshot saved: ${created.name}`,
+    );
+  };
+
+  const handleQuickSnapshot = async () => {
+    try {
+      const label = `Quick ${new Date().toLocaleTimeString()}`;
+      await handleCreateSnapshot(label, 'Saved from terminal toolbar');
+    } catch (e) {
+      notify(String(e));
+    }
+  };
+
+  const handleRestoreSnapshot = async (snapshotId: string, label: string) => {
+    const state = await api.restoreSnapshot(focusedTabId, snapshotId);
+    setBoot(state);
+    setTabs(state.tabs);
+    setSnapshots(state.snapshots || []);
+    setCustomScenarios(state.custom_scenarios || []);
+    setPlugins(state.plugins || []);
+    setVfsRevision(state.vfs_revision || 1);
+    setVerification(null);
+    setLabCompletedNow(false);
+    applyThemeTokens(state.settings, state.active_distro.accent_color);
+    notify(
+      boot?.settings.language === 'ar'
+        ? `تمت استعادة اللقطة: ${label}`
+        : `Restored snapshot: ${label}`,
+    );
+    setView('terminal');
+  };
+
+  const handleDeleteSnapshot = async (snapshotId: string) => {
+    const updated = await api.deleteSnapshot(snapshotId);
+    setSnapshots(updated);
+    notify('Snapshot deleted.');
+  };
+
+  const handleSaveCustomChallenge = async (challenge: ChallengeScenario) => {
+    const list = await api.saveCustomChallenge(challenge);
+    setCustomScenarios(list);
+    notify(`Custom challenge saved: ${challenge.title}`);
+    return list;
+  };
+
+  const handleDeleteCustomChallenge = async (challengeId: string) => {
+    const list = await api.deleteCustomChallenge(challengeId);
+    setCustomScenarios(list);
+    if (activeLab?.is_scenario && activeLab.item_id === challengeId) {
+      setActiveLab(null);
+      void api.clearActiveLab();
+    }
+    notify('Custom challenge deleted.');
+  };
+
+  const handleExportCustomChallenge = async (challengeId: string) => {
+    const raw = await api.exportCustomChallenge(challengeId);
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${challengeId}.nexshell-challenge.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(`Exported ${challengeId}.nexshell-challenge.json`);
+  };
+
+  const handleImportCustomChallenge = async (rawJson: string) => {
+    const imported = await api.importCustomChallenge(rawJson);
+    setCustomScenarios((prev) => {
+      const exists = prev.some((c) => c.id === imported.id);
+      return exists ? prev.map((c) => (c.id === imported.id ? imported : c)) : [...prev, imported];
+    });
+    notify(`Imported custom challenge: ${imported.title}`);
+    return imported;
+  };
+
+  const handleInstallPlugin = async (rawJson: string) => {
+    const updated = await api.installPlugin(rawJson);
+    setPlugins(updated);
+    setDocsRefreshKey((k) => k + 1);
+    notify('Plugin installed and activated.');
+    return updated;
+  };
+
+  const handleTogglePlugin = async (pluginId: string, enabled: boolean) => {
+    const updated = await api.togglePlugin(pluginId, enabled);
+    setPlugins(updated);
+    setDocsRefreshKey((k) => k + 1);
+    notify(`Plugin ${enabled ? 'enabled' : 'disabled'}.`);
+    return updated;
+  };
+
+  const handleUninstallPlugin = async (pluginId: string) => {
+    const updated = await api.uninstallPlugin(pluginId);
+    setPlugins(updated);
+    setDocsRefreshKey((k) => k + 1);
+    notify('Plugin uninstalled.');
+    return updated;
   };
 
   const handleStartExercise = async (lessonId: string, idx: number) => {
@@ -486,189 +637,228 @@ export default function App() {
   const passedAssessments = new Set(progressReport?.passed_assessments || []);
 
   return (
-    <div className="app-shell">
-      <TitleBar
-        activeDistro={boot.active_distro}
-        cwd={focusedTab?.cwd || '/'}
-        progress={boot.progress}
-        terminalMode={boot.settings.terminal_mode}
-        assistantMode={boot.settings.assistant_mode}
-        onTerminalModeChange={handleTerminalModeChange}
-        onModeChange={handleModeChange}
-        onOpenDistros={() => setView('distros')}
-        onOpenProgress={() => setView('progress')}
-        updateState={updateState}
-        onOpenUpdate={() => void handleCheckUpdates(true)}
-        checkingUpdate={checkingUpdate}
-      />
+    <I18nProvider language={boot.settings.language || 'en'}>
+      <div className="app-shell">
+        <TitleBar
+          activeDistro={boot.active_distro}
+          cwd={focusedTab?.cwd || '/'}
+          progress={boot.progress}
+          terminalMode={boot.settings.terminal_mode}
+          assistantMode={boot.settings.assistant_mode}
+          language={boot.settings.language || 'en'}
+          onTerminalModeChange={handleTerminalModeChange}
+          onModeChange={handleModeChange}
+          onLanguageChange={handleLanguageChange}
+          onOpenDistros={() => setView('distros')}
+          onOpenProgress={() => setView('progress')}
+          updateState={updateState}
+          onOpenUpdate={() => void handleCheckUpdates(true)}
+          checkingUpdate={checkingUpdate}
+        />
 
-      <div className="app-body">
-        <Sidebar active={view} onSelect={setView} />
+        <div className="app-body">
+          <Sidebar active={view} onSelect={setView} />
 
-        <main className="main-stage">
-          {view === 'terminal' && (
-            <TerminalWorkspace
-              tabs={tabs}
-              activeTabId={activeTabId}
-              focusedPane={focusedPane}
-              splitMode={splitMode}
-              secondaryTabId={secondaryTabId}
-              explorerOpen={explorerOpen}
-              vfsRevision={vfsRevision}
-              renamingTabId={renamingTabId}
-              histories={histories}
-              distro={boot.active_distro}
-              terminalMode={boot.settings.terminal_mode}
-              assistantMode={boot.settings.assistant_mode}
-              errorMode={boot.settings.error_mode}
-              activeLab={activeLab}
-              verification={verification}
-              labCompletedNow={labCompletedNow}
-              prefillCommand={prefillCommand}
-              onConsumePrefill={() => setPrefillCommand(null)}
-              onSelectTab={setActiveTabId}
-              onSelectSecondaryTab={setSecondaryTabId}
-              onFocusPane={setFocusedPane}
-              onCreateTab={() => void handleCreateTab()}
-              onCloseTab={(id) => void handleCloseTab(id)}
-              onStartRenameTab={setRenamingTabId}
-              onCancelRenameTab={() => setRenamingTabId(null)}
-              onRenameTab={(id, title) => void handleRenameTab(id, title)}
-              onToggleSplit={(mode) => void handleToggleSplit(mode)}
-              onCloseSplit={() => {
-                setSplitMode('none');
-                setFocusedPane('primary');
-              }}
-              onToggleExplorer={() => setExplorerOpen((v) => !v)}
-              onVfsMutated={(rev) => setVfsRevision(rev)}
-              onExecute={handleExecute}
-              onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
-              onResetVfs={() => void handleResetVfs()}
-              onResetLab={() => void handleResetLab()}
-              onCloseLab={() => {
-                setActiveLab(null);
-                void api.clearActiveLab();
-              }}
-              onOpenLesson={(lid) => {
-                setSelectedLessonId(lid);
-                setAcademyMode('tracks');
-                setView('academy');
-              }}
-              onOpenChallenges={() => {
-                setAcademyMode('challenges');
-                setView('academy');
-              }}
-              onHintRevealed={() => void handleLabHintRevealed()}
-              onToggleErrorMode={handleToggleErrorMode}
-              notify={notify}
-            />
-          )}
+          <main className="main-stage">
+            {view === 'terminal' && (
+              <TerminalWorkspace
+                tabs={tabs}
+                activeTabId={activeTabId}
+                focusedPane={focusedPane}
+                splitMode={splitMode}
+                secondaryTabId={secondaryTabId}
+                explorerOpen={explorerOpen}
+                vfsRevision={vfsRevision}
+                renamingTabId={renamingTabId}
+                histories={histories}
+                distro={boot.active_distro}
+                terminalMode={boot.settings.terminal_mode}
+                assistantMode={boot.settings.assistant_mode}
+                errorMode={boot.settings.error_mode}
+                activeLab={activeLab}
+                verification={verification}
+                labCompletedNow={labCompletedNow}
+                prefillCommand={prefillCommand}
+                onConsumePrefill={() => setPrefillCommand(null)}
+                onSelectTab={setActiveTabId}
+                onSelectSecondaryTab={setSecondaryTabId}
+                onFocusPane={setFocusedPane}
+                onCreateTab={() => void handleCreateTab()}
+                onCloseTab={(id) => void handleCloseTab(id)}
+                onStartRenameTab={setRenamingTabId}
+                onCancelRenameTab={() => setRenamingTabId(null)}
+                onRenameTab={(id, title) => void handleRenameTab(id, title)}
+                onToggleSplit={(mode) => void handleToggleSplit(mode)}
+                onCloseSplit={() => {
+                  setSplitMode('none');
+                  setFocusedPane('primary');
+                }}
+                onToggleExplorer={() => setExplorerOpen((v) => !v)}
+                onVfsMutated={(rev) => setVfsRevision(rev)}
+                onExecute={handleExecute}
+                onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
+                onQuickSnapshot={() => void handleQuickSnapshot()}
+                onResetVfs={() => void handleResetVfs()}
+                onResetLab={() => void handleResetLab()}
+                onCloseLab={() => {
+                  setActiveLab(null);
+                  void api.clearActiveLab();
+                }}
+                onOpenLesson={(lid) => {
+                  setSelectedLessonId(lid);
+                  setAcademyMode('tracks');
+                  setView('academy');
+                }}
+                onOpenChallenges={() => {
+                  setAcademyMode('challenges');
+                  setView('academy');
+                }}
+                onHintRevealed={() => void handleLabHintRevealed()}
+                onToggleErrorMode={handleToggleErrorMode}
+                notify={notify}
+              />
+            )}
 
-          {view === 'academy' && (
-            <AcademyView
-              levels={boot.levels}
-              tracks={boot.tracks}
-              scenarios={boot.scenarios}
-              initialLessonId={selectedLessonId}
-              initialMode={academyMode}
-              completedLessons={completedLessons}
-              completedExercises={completedExercises}
-              completedChallenges={completedChallenges}
-              passedAssessments={passedAssessments}
-              onStartExercise={(lid, idx) => void handleStartExercise(lid, idx)}
-              onStartChallenge={(lid) => void handleStartChallenge(lid)}
-              onStartScenario={(sid) => void handleStartScenario(sid)}
-              onAssessmentSubmitted={handleAssessmentSubmitted}
-            />
-          )}
+            {view === 'academy' && (
+              <AcademyView
+                levels={boot.levels}
+                tracks={boot.tracks}
+                scenarios={boot.scenarios}
+                customScenarios={customScenarios}
+                initialLessonId={selectedLessonId}
+                initialMode={academyMode}
+                completedLessons={completedLessons}
+                completedExercises={completedExercises}
+                completedChallenges={completedChallenges}
+                passedAssessments={passedAssessments}
+                onStartExercise={(lid, idx) => void handleStartExercise(lid, idx)}
+                onStartChallenge={(lid) => void handleStartChallenge(lid)}
+                onStartScenario={(sid) => void handleStartScenario(sid)}
+                onSaveCustomChallenge={handleSaveCustomChallenge}
+                onDeleteCustomChallenge={handleDeleteCustomChallenge}
+                onExportCustomChallenge={handleExportCustomChallenge}
+                onImportCustomChallenge={handleImportCustomChallenge}
+                onAssessmentSubmitted={handleAssessmentSubmitted}
+                notify={notify}
+              />
+            )}
 
-          {view === 'commands' && (
-            <CommandLibrary
-              mastery={progressReport?.mastery || []}
-              onTryCommand={(cmd) => {
-                setPrefillCommand(cmd);
-                setView('terminal');
-              }}
-            />
-          )}
+            {view === 'commands' && (
+              <CommandLibrary
+                mastery={progressReport?.mastery || []}
+                tracks={boot.tracks}
+                plugins={plugins}
+                refreshKey={docsRefreshKey}
+                onTryCommand={(cmd) => {
+                  setPrefillCommand(cmd);
+                  setView('terminal');
+                }}
+                onOpenLesson={(lid) => {
+                  setSelectedLessonId(lid);
+                  setAcademyMode('tracks');
+                  setView('academy');
+                }}
+              />
+            )}
 
-          {view === 'progress' && (
-            <ProgressView
-              report={progressReport}
-              onOpenLesson={(lid) => {
-                setSelectedLessonId(lid);
-                setAcademyMode('tracks');
-                setView('academy');
-              }}
-              onLaunchScenario={(sid) => void handleStartScenario(sid)}
-              onTryCommand={(cmd) => {
-                setPrefillCommand(cmd);
-                setView('terminal');
-              }}
-              onOpenPlayground={() => setView('playground')}
-            />
-          )}
+            {view === 'progress' && (
+              <ProgressView
+                report={progressReport}
+                onOpenLesson={(lid) => {
+                  setSelectedLessonId(lid);
+                  setAcademyMode('tracks');
+                  setView('academy');
+                }}
+                onLaunchScenario={(sid) => void handleStartScenario(sid)}
+                onTryCommand={(cmd) => {
+                  setPrefillCommand(cmd);
+                  setView('terminal');
+                }}
+                onOpenPlayground={() => setView('playground')}
+              />
+            )}
 
-          {view === 'playground' && focusedTab && (
-            <BashPlaygroundView
-              tabId={focusedTab.id}
-              homeDir={`/home/${focusedTab.user || boot.active_distro.default_user}`}
-              vfsRevision={vfsRevision}
-              onVfsMutated={(rev) => setVfsRevision(rev)}
-              onProgressUpdated={(p, unlocked) => {
-                setBoot((b) => (b ? { ...b, progress: p } : b));
-                for (const ach of unlocked) {
-                  notify(`Achievement unlocked: ${ach.title}`);
-                }
-                void refreshProgress();
-              }}
-              onOpenInTerminal={(cmd) => {
-                setPrefillCommand(cmd);
-                setView('terminal');
-              }}
-              notify={notify}
-            />
-          )}
+            {view === 'playground' && focusedTab && (
+              <BashPlaygroundView
+                tabId={focusedTab.id}
+                homeDir={`/home/${focusedTab.user || boot.active_distro.default_user}`}
+                vfsRevision={vfsRevision}
+                onVfsMutated={(rev) => setVfsRevision(rev)}
+                onProgressUpdated={(p, unlocked) => {
+                  setBoot((b) => (b ? { ...b, progress: p } : b));
+                  for (const ach of unlocked) {
+                    notify(`Achievement unlocked: ${ach.title}`);
+                  }
+                  void refreshProgress();
+                }}
+                onOpenInTerminal={(cmd) => {
+                  setPrefillCommand(cmd);
+                  setView('terminal');
+                }}
+                notify={notify}
+              />
+            )}
 
-          {view === 'distros' && (
-            <DistroSelector
-              distros={boot.all_distros}
-              activeId={boot.active_distro.id}
-              onSwitch={(id) => void handleSwitchDistro(id)}
-              onResetVfs={() => void handleResetVfs()}
-            />
-          )}
+            {view === 'distros' && (
+              <DistroSelector
+                distros={boot.all_distros}
+                activeId={boot.active_distro.id}
+                snapshots={snapshots}
+                onSwitch={(id) => void handleSwitchDistro(id)}
+                onResetVfs={() => void handleResetVfs()}
+                onCreateSnapshot={handleCreateSnapshot}
+                onRestoreSnapshot={handleRestoreSnapshot}
+                onDeleteSnapshot={handleDeleteSnapshot}
+                onOpenLesson={(lid) => {
+                  setSelectedLessonId(lid);
+                  setAcademyMode('tracks');
+                  setView('academy');
+                }}
+                onStartScenario={(sid) => void handleStartScenario(sid)}
+                notify={notify}
+              />
+            )}
 
-          {view === 'settings' && (
-            <SettingsView
-              settings={boot.settings}
-              appVersion={boot.app_version}
-              repo={boot.repo}
-              dataDir={boot.data_dir}
-              onSaveSettings={(s) => void handleSaveSettings(s)}
-              onResetVfs={() => void handleResetVfs()}
-              onCheckUpdates={() => void handleCheckUpdates(true)}
-              onProgressImported={() => void refreshProgress()}
-              notify={notify}
-            />
-          )}
-        </main>
+            {view === 'settings' && (
+              <SettingsView
+                settings={boot.settings}
+                appVersion={boot.app_version}
+                repo={boot.repo}
+                dataDir={boot.data_dir}
+                plugins={plugins}
+                pluginApiVersion={boot.plugin_api_version || '1.0'}
+                onSaveSettings={(s) => void handleSaveSettings(s)}
+                onResetVfs={() => void handleResetVfs()}
+                onCheckUpdates={() => void handleCheckUpdates(true)}
+                onProgressImported={() => void refreshProgress()}
+                onInstallPlugin={handleInstallPlugin}
+                onTogglePlugin={handleTogglePlugin}
+                onUninstallPlugin={handleUninstallPlugin}
+                onTryCommand={(cmd) => {
+                  setPrefillCommand(cmd);
+                  setView('terminal');
+                }}
+                notify={notify}
+              />
+            )}
+          </main>
+        </div>
+
+        <UpdateModal
+          open={updateModalOpen}
+          checking={checkingUpdate}
+          updateState={updateState}
+          onClose={() => setUpdateModalOpen(false)}
+          onRecheck={() => void handleCheckUpdates(true)}
+          onApply={() => api.applyAvailableUpdate()}
+        />
+
+        <div className="toast-stack">
+          {toasts.map((t) => (
+            <div key={t.id} className="toast">{t.text}</div>
+          ))}
+        </div>
       </div>
-
-      <UpdateModal
-        open={updateModalOpen}
-        checking={checkingUpdate}
-        updateState={updateState}
-        onClose={() => setUpdateModalOpen(false)}
-        onRecheck={() => void handleCheckUpdates(true)}
-        onApply={() => api.applyAvailableUpdate()}
-      />
-
-      <div className="toast-stack">
-        {toasts.map((t) => (
-          <div key={t.id} className="toast">{t.text}</div>
-        ))}
-      </div>
-    </div>
+    </I18nProvider>
   );
 }

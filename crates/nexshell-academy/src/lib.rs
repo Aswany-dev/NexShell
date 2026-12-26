@@ -19,8 +19,8 @@ pub use progress::{
     MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress,
 };
 pub use schema::{
-    AssessmentQuestion, Challenge, ChallengeScenario, CheckRule, CommonMistake, Exercise,
-    LearningTrackIndex, Lesson, LessonExample, LessonSummary, LevelIndex, LevelPack,
-    VfsSetupAction,
+    validate_custom_challenge, AssessmentQuestion, Challenge, ChallengeScenario, CheckRule,
+    CommonMistake, CustomChallengeExport, Exercise, LearningTrackIndex, Lesson, LessonExample,
+    LessonSummary, LevelIndex, LevelPack, VfsSetupAction, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 pub use verifier::{apply_setup, strip_ansi, verify_checks, CheckResult, VerificationReport};

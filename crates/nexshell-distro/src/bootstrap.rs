@@ -383,6 +383,11 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         1000,
     );
 
+    // Populate distro-specific default directories
+    for dir in &profile.default_directories {
+        let _ = vfs.mkdir_all("/", dir, Mode::new(0o755), &root);
+    }
+
     // Populate simulated /usr/bin placeholders for `which` & `ls /usr/bin`
     for cmd in [
         "ls",
@@ -435,9 +440,64 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         );
     }
 
-    // Add distro-specific welcome artifacts
+    for tool in &profile.supported_pkg_tools {
+        let _ = vfs.write_file_as(
+            &format!("/usr/bin/{}", tool),
+            format!(
+                "#!/bin/sh\n# NexShell simulated {} package tool: {}\n",
+                profile.name, tool
+            )
+            .as_bytes(),
+            Mode::new(0o755),
+            "root",
+            "root",
+            0,
+            0,
+        );
+    }
+
+    // Add distro-specific welcome artifacts and configuration files
     match profile.id {
+        DistroId::Ubuntu => {
+            let _ = vfs.write_file_as(
+                "/etc/apt/apt.conf.d/20auto-upgrades",
+                b"APT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";\n",
+                Mode::new(0o644), "root", "root", 0, 0,
+            );
+            let _ = vfs.write_file_as(
+                "/etc/ufw/ufw.conf",
+                b"ENABLED=yes\nLOGLEVEL=low\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+            let _ = vfs.write_file_as(
+                "/var/snap/README",
+                b"Simulated snap directory placeholder for Ubuntu 24.04 LTS profile.\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+        }
         DistroId::Kali => {
+            let _ = vfs.write_file_as(
+                "/etc/kali-tools.conf",
+                b"# Kali NexShell Safe Lab Profile\nLAB_ONLY=true\nALLOW_EXTERNAL_SOCKETS=false\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+            let _ = vfs.write_file_as(
+                "/usr/share/wordlists/rockyou-sim.txt",
+                b"# Tiny simulated lab wordlist (safe demo entries only)\nadmin\npassword123\nnexshell\nletmein\n",
+                Mode::new(0o644), "root", "root", 0, 0,
+            );
             let _ = vfs.write_file_as(
                 &format!("{}/Documents/lab-targets.txt", home),
                 b"Authorized NexShell Simulated Lab Targets:\n10.10.0.5  web-prod.local (HTTP/SSH)\n10.10.0.10 db-internal.local (SSH/PostgreSQL)\n",
@@ -446,19 +506,66 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         }
         DistroId::Arch => {
             let _ = vfs.write_file_as(
+                "/etc/pacman.d/mirrorlist",
+                b"## Arch Linux Simulated Mirrorlist\nServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n",
+                Mode::new(0o644), "root", "root", 0, 0,
+            );
+            let _ = vfs.write_file_as(
+                "/etc/locale.conf",
+                b"LANG=en_US.UTF-8\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+            let _ = vfs.write_file_as(
                 &format!("{}/Documents/arch-guide.txt", home),
                 b"Arch Linux Quick Sheet:\npacman -Sy      Sync package database\npacman -S pkg   Install package\npacman -R pkg   Remove package\npacman -Q       List installed packages\nyay -Ss term    Search AUR packages\n",
                 Mode::new(0o644), user, user, 1000, 1000,
             );
         }
+        DistroId::Debian => {
+            let _ = vfs.write_file_as(
+                "/etc/debian_version",
+                b"13.0 (trixie/simulated)\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+            let _ = vfs.write_file_as(
+                "/etc/apt/preferences.d/stable.pref",
+                b"Package: *\nPin: release a=stable\nPin-Priority: 500\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
+        }
         DistroId::Fedora => {
+            let _ = vfs.write_file_as(
+                "/etc/yum.repos.d/fedora.repo",
+                b"[fedora]\nname=Fedora 42 - x86_64 (Simulated)\nenabled=1\ngpgcheck=1\n\n[updates]\nname=Fedora 42 - Updates (Simulated)\nenabled=1\n",
+                Mode::new(0o644), "root", "root", 0, 0,
+            );
+            let _ = vfs.write_file_as(
+                "/etc/redhat-release",
+                b"Fedora release 42 (Simulated Workstation)\n",
+                Mode::new(0o644),
+                "root",
+                "root",
+                0,
+                0,
+            );
             let _ = vfs.write_file_as(
                 &format!("{}/Documents/dnf-guide.txt", home),
                 b"Fedora DNF Quick Sheet:\ndnf check-update   Check updates\ndnf install pkg    Install package\ndnf remove pkg     Remove package\ndnf search term    Search repos\n",
                 Mode::new(0o644), user, user, 1000, 1000,
             );
         }
-        _ => {}
     }
 
     // Fix ownership of root's secret note

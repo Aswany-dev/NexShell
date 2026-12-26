@@ -272,6 +272,80 @@ async fn main() {
                 app.run_playground_script(tid, script, script_args, trace)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "list_snapshots" => {
+                serde_json::to_value(app.list_snapshots()).map_err(|e| e.to_string())
+            }
+            "create_snapshot" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let name = args.get("name").and_then(Value::as_str).unwrap_or("");
+                let desc = args
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                app.create_snapshot(tid, name, desc, false, None)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "restore_snapshot" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let sid = args.get("snapshotId").and_then(Value::as_str).unwrap_or("");
+                app.restore_snapshot(tid, sid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "delete_snapshot" => {
+                let sid = args.get("snapshotId").and_then(Value::as_str).unwrap_or("");
+                app.delete_snapshot(sid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "save_custom_challenge" => {
+                let parsed: Result<nexshell_academy::ChallengeScenario, _> = args
+                    .get("challenge")
+                    .cloned()
+                    .ok_or_else(|| "missing challenge".into())
+                    .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+                parsed
+                    .and_then(|c| app.save_custom_challenge(c))
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "delete_custom_challenge" => {
+                let cid = args
+                    .get("challengeId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                app.delete_custom_challenge(cid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "export_custom_challenge" => {
+                let cid = args
+                    .get("challengeId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                app.export_custom_challenge(cid).map(|s| json!(s))
+            }
+            "import_custom_challenge" => {
+                let raw = args.get("rawJson").and_then(Value::as_str).unwrap_or("");
+                app.import_custom_challenge(raw)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "list_plugins" => serde_json::to_value(app.list_plugins()).map_err(|e| e.to_string()),
+            "install_plugin" => {
+                let raw = args.get("rawJson").and_then(Value::as_str).unwrap_or("");
+                app.install_plugin(raw)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "toggle_plugin" => {
+                let pid = args.get("pluginId").and_then(Value::as_str).unwrap_or("");
+                let enabled = args
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.toggle_plugin(pid, enabled)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "uninstall_plugin" => {
+                let pid = args.get("pluginId").and_then(Value::as_str).unwrap_or("");
+                app.uninstall_plugin(pid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             "update_settings" => {
                 let parsed: Result<AppSettings, _> = args
                     .get("settings")

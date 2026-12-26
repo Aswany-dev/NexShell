@@ -3,6 +3,7 @@ export type AssistantMode = 'guided' | 'subtle' | 'off';
 export type TerminalMode = 'learn' | 'pro';
 export type ErrorMode = 'educational' | 'standard';
 export type SplitMode = 'none' | 'vertical' | 'horizontal';
+export type UiLanguage = 'en' | 'ar';
 
 export interface WorkspaceLayout {
   active_tab_id: string;
@@ -33,6 +34,11 @@ export interface DistroProfile {
   simulation_notice: string;
   tutorial_lesson_ids: string[];
   kernel_release: string;
+  repositories?: string[];
+  config_files?: string[];
+  default_directories?: string[];
+  available_tools?: string[];
+  recommended_scenario_ids?: string[];
 }
 
 export interface AppSettings {
@@ -42,6 +48,7 @@ export interface AppSettings {
   assistant_mode: AssistantMode;
   terminal_mode: TerminalMode;
   error_mode: ErrorMode;
+  language: UiLanguage;
   daily_xp_goal: number;
   auto_check_updates: boolean;
   active_distro: DistroId;
@@ -110,6 +117,88 @@ export interface CommonMistake {
 
 export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'mastered';
 
+export type VfsSetupAction =
+  | { kind: 'mkdir'; path: string; mode?: string }
+  | { kind: 'write_file'; path: string; content: string; mode?: string; owner?: string; group?: string }
+  | { kind: 'stop_service'; service: string }
+  | { kind: 'start_service'; service: string }
+  | { kind: 'spawn_process'; user: string; command: string }
+  | { kind: 'add_journal_log'; unit: string; priority: string; message: string };
+
+export type CheckRule =
+  | { kind: 'command_used'; value: string }
+  | { kind: 'exit_code'; value: string }
+  | { kind: 'stdout_contains'; value: string }
+  | { kind: 'stdout_regex'; value: string }
+  | { kind: 'cwd_equals'; value: string }
+  | { kind: 'file_exists'; value: string }
+  | { kind: 'file_not_exists'; value: string }
+  | { kind: 'dir_exists'; value: string }
+  | { kind: 'file_contains'; path: string; value: string }
+  | { kind: 'file_contains_any'; path: string; values: string[] }
+  | { kind: 'file_mode'; path: string; value: string }
+  | { kind: 'file_mode_one_of'; path: string; values: string[] }
+  | { kind: 'file_executable'; path: string }
+  | { kind: 'file_owner'; path: string; value: string }
+  | { kind: 'file_group'; path: string; value: string }
+  | { kind: 'service_active'; value: string }
+  | { kind: 'process_absent'; value: string }
+  | { kind: 'package_installed'; value: string };
+
+export interface SnapshotMeta {
+  id: string;
+  name: string;
+  description: string;
+  distro: DistroId;
+  created_at: number;
+  automatic: boolean;
+  trigger_command: string | null;
+  vfs_nodes: number;
+  installed_packages: number;
+  size_bytes: number;
+}
+
+export type PluginPermission = 'read_vfs' | 'write_vfs' | 'read_env' | 'read_runtime';
+
+export interface PluginCommandSpec {
+  name: string;
+  summary: string;
+  syntax: string;
+  args: ArgDoc[];
+  flags: FlagDoc[];
+  examples: string[];
+  action: Record<string, unknown>;
+}
+
+export interface PluginEducationalModule {
+  title: string;
+  summary: string;
+  content: string;
+  tips: string[];
+  example_commands: string[];
+}
+
+export interface PluginManifest {
+  api_version: string;
+  id: string;
+  name: string;
+  version: string;
+  min_app_version: string;
+  author: string;
+  description: string;
+  permissions: PluginPermission[];
+  commands: PluginCommandSpec[];
+  modules: PluginEducationalModule[];
+}
+
+export interface InstalledPlugin {
+  manifest: PluginManifest;
+  enabled: boolean;
+  built_in_sample: boolean;
+  compatible: boolean;
+  compatibility_note: string;
+}
+
 export interface LearningTrackIndex {
   id: string;
   order: number;
@@ -135,6 +224,8 @@ export interface ChallengeScenario {
   hints: string[];
   solution_explanation: string;
   solution_commands: string[];
+  setup_vfs?: VfsSetupAction[];
+  checks?: CheckRule[];
 }
 
 export interface ChallengeAttempt {
@@ -262,6 +353,10 @@ export interface BootstrapState {
   levels: LevelIndex[];
   tracks: LearningTrackIndex[];
   scenarios: ChallengeScenario[];
+  custom_scenarios: ChallengeScenario[];
+  snapshots: SnapshotMeta[];
+  plugins: InstalledPlugin[];
+  plugin_api_version: string;
   active_lab: ActiveLab | null;
   data_dir: string;
 }
@@ -323,6 +418,7 @@ export interface ExecuteResponse {
   lab_completed_now: boolean;
   xp_gained: number;
   vfs_revision: number;
+  auto_snapshot?: SnapshotMeta | null;
 }
 
 export interface HighlightedToken {

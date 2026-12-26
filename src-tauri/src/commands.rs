@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
-use nexshell_academy::{CommandDoc, InputAnalysis, Lesson, ProgressSummary};
+use nexshell_academy::{ChallengeScenario, CommandDoc, InputAnalysis, Lesson, ProgressSummary};
 use nexshell_distro::DistroId;
+use nexshell_shell::InstalledPlugin;
 use nexshell_updater::ApplyReport;
 use tauri::State;
 use tokio::sync::Mutex;
 
 use crate::state::{
     ActiveLab, AppSettings, AppState, AssessmentSubmission, BootstrapState, ExecuteResponse,
-    PlaygroundRunResponse, ProgressReport, TabSnapshot, UpdateCheckResponse, VfsDirListing,
-    VfsFilePreview, VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
+    PlaygroundRunResponse, ProgressReport, SnapshotMeta, TabSnapshot, UpdateCheckResponse,
+    VfsDirListing, VfsFilePreview, VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
 };
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -301,6 +302,103 @@ pub async fn run_playground_script(
         .lock()
         .await
         .run_playground_script(&tab_id, &script, args, trace)
+}
+
+#[tauri::command]
+pub async fn list_snapshots(state: State<'_, SharedState>) -> Result<Vec<SnapshotMeta>, String> {
+    Ok(state.lock().await.list_snapshots())
+}
+
+#[tauri::command]
+pub async fn create_snapshot(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    name: String,
+    description: String,
+) -> Result<SnapshotMeta, String> {
+    state
+        .lock()
+        .await
+        .create_snapshot(&tab_id, &name, &description, false, None)
+}
+
+#[tauri::command]
+pub async fn restore_snapshot(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    snapshot_id: String,
+) -> Result<BootstrapState, String> {
+    state.lock().await.restore_snapshot(&tab_id, &snapshot_id)
+}
+
+#[tauri::command]
+pub async fn delete_snapshot(
+    state: State<'_, SharedState>,
+    snapshot_id: String,
+) -> Result<Vec<SnapshotMeta>, String> {
+    state.lock().await.delete_snapshot(&snapshot_id)
+}
+
+#[tauri::command]
+pub async fn save_custom_challenge(
+    state: State<'_, SharedState>,
+    challenge: ChallengeScenario,
+) -> Result<Vec<ChallengeScenario>, String> {
+    state.lock().await.save_custom_challenge(challenge)
+}
+
+#[tauri::command]
+pub async fn delete_custom_challenge(
+    state: State<'_, SharedState>,
+    challenge_id: String,
+) -> Result<Vec<ChallengeScenario>, String> {
+    state.lock().await.delete_custom_challenge(&challenge_id)
+}
+
+#[tauri::command]
+pub async fn export_custom_challenge(
+    state: State<'_, SharedState>,
+    challenge_id: String,
+) -> Result<String, String> {
+    state.lock().await.export_custom_challenge(&challenge_id)
+}
+
+#[tauri::command]
+pub async fn import_custom_challenge(
+    state: State<'_, SharedState>,
+    raw_json: String,
+) -> Result<ChallengeScenario, String> {
+    state.lock().await.import_custom_challenge(&raw_json)
+}
+
+#[tauri::command]
+pub async fn list_plugins(state: State<'_, SharedState>) -> Result<Vec<InstalledPlugin>, String> {
+    Ok(state.lock().await.list_plugins())
+}
+
+#[tauri::command]
+pub async fn install_plugin(
+    state: State<'_, SharedState>,
+    raw_json: String,
+) -> Result<Vec<InstalledPlugin>, String> {
+    state.lock().await.install_plugin(&raw_json)
+}
+
+#[tauri::command]
+pub async fn toggle_plugin(
+    state: State<'_, SharedState>,
+    plugin_id: String,
+    enabled: bool,
+) -> Result<Vec<InstalledPlugin>, String> {
+    state.lock().await.toggle_plugin(&plugin_id, enabled)
+}
+
+#[tauri::command]
+pub async fn uninstall_plugin(
+    state: State<'_, SharedState>,
+    plugin_id: String,
+) -> Result<Vec<InstalledPlugin>, String> {
+    state.lock().await.uninstall_plugin(&plugin_id)
 }
 
 #[tauri::command]
