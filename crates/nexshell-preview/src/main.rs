@@ -68,6 +68,22 @@ async fn main() {
                 app.close_tab(id)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "rename_tab" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let title = args.get("title").and_then(Value::as_str).unwrap_or("");
+                app.rename_tab(id, title)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "save_workspace_layout" => {
+                let parsed: Result<state::WorkspaceLayout, _> = args
+                    .get("layout")
+                    .cloned()
+                    .ok_or_else(|| "missing layout".into())
+                    .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+                parsed
+                    .map(|l| app.save_workspace_layout(l))
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             "execute_command" => {
                 let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
                 let c = args.get("command").and_then(Value::as_str).unwrap_or("");
@@ -97,6 +113,76 @@ async fn main() {
             "reset_vfs" => {
                 let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
                 app.reset_vfs(id)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_list_dir" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("/");
+                let show_hidden = args
+                    .get("showHidden")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_list_dir(id, path, show_hidden)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_stat" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("/");
+                app.vfs_stat(id, path)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_read_preview" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("/");
+                app.vfs_read_preview(id, path)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_create_file" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+                app.vfs_create_file(id, path, content)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_write_file" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+                app.vfs_write_file(id, path, content)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_mkdir" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                app.vfs_mkdir(id, path)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_rename" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let old_path = args.get("oldPath").and_then(Value::as_str).unwrap_or("");
+                let new_path = args.get("newPath").and_then(Value::as_str).unwrap_or("");
+                app.vfs_rename(id, old_path, new_path)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_delete" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let recursive = args
+                    .get("recursive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_delete(id, path, recursive)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_search" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let root_path = args.get("rootPath").and_then(Value::as_str).unwrap_or("/");
+                let query = args.get("query").and_then(Value::as_str).unwrap_or("");
+                let show_hidden = args
+                    .get("showHidden")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_search(id, root_path, query, show_hidden)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
             "get_lesson_detail" => {

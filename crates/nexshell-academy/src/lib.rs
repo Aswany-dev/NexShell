@@ -6,8 +6,9 @@ pub mod schema;
 pub mod verifier;
 
 pub use assistant::{
-    analyze_input, diagnose_error, AssistantMode, CompletionItem, ContextualHint, ErrorDiagnosis,
-    HighlightedToken, InputAnalysis,
+    analyze_input, analyze_with_context, diagnose_error, AnalysisContext, AssistantMode,
+    CompletionItem, ContextualHint, ErrorDiagnosis, ErrorMode, HighlightedToken, InputAnalysis,
+    LearningResource, TerminalMode, TokenBreakdown,
 };
 pub use command_db::{
     all_commands, all_commands_ref, find_command, find_command_ref, CommandDoc, FlagDoc,

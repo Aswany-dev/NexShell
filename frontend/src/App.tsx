@@ -8,7 +8,9 @@ import type {
   BootstrapState,
   DistroId,
   ProgressReport,
+  SplitMode,
   TabSnapshot,
+  TerminalMode,
   UpdateCheckResponse,
   VerificationReport,
 } from './api/types';
@@ -29,8 +31,12 @@ export default function App() {
   const [view, setView] = useState<NavView>('terminal');
   const [tabs, setTabs] = useState<TabSnapshot[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('tab-1');
-  const [splitEnabled, setSplitEnabled] = useState(false);
+  const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
+  const [splitMode, setSplitMode] = useState<SplitMode>('none');
   const [secondaryTabId, setSecondaryTabId] = useState<string | null>(null);
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [vfsRevision, setVfsRevision] = useState(1);
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [histories, setHistories] = useState<Record<string, HistoryEntry[]>>({});
   const [entrySeq, setEntrySeq] = useState(1);
 
@@ -83,7 +89,12 @@ export default function App() {
       .then((state) => {
         setBoot(state);
         setTabs(state.tabs);
-        setActiveTabId(state.tabs[0]?.id || 'tab-1');
+        const layout = state.workspace_layout;
+        setActiveTabId(layout?.active_tab_id || state.tabs[0]?.id || 'tab-1');
+        setSplitMode(layout?.split_mode || 'none');
+        setSecondaryTabId(layout?.secondary_tab_id || null);
+        setExplorerOpen(Boolean(layout?.explorer_open));
+        setVfsRevision(state.vfs_revision || 1);
         setActiveLab(state.active_lab);
         applyThemeTokens(state.settings, state.active_distro.accent_color);
         void refreshProgress();
@@ -94,25 +105,49 @@ export default function App() {
       .catch((e) => setBootErr(String(e)));
   }, [refreshProgress, handleCheckUpdates]);
 
+  // Persist workspace layout changes after bootstrap completes
+  useEffect(() => {
+    if (!boot) return;
+    void api
+      .saveWorkspaceLayout({
+        active_tab_id: activeTabId,
+        split_mode: splitMode,
+        secondary_tab_id: secondaryTabId,
+        explorer_open: explorerOpen,
+      })
+      .catch(() => {});
+  }, [boot, activeTabId, splitMode, secondaryTabId, explorerOpen]);
+
+  const focusedTabId =
+    focusedPane === 'secondary' && splitMode !== 'none' && secondaryTabId
+      ? secondaryTabId
+      : activeTabId;
+
   const handleCreateTab = useCallback(async () => {
     const newTab = await api.createTab();
     setTabs((prev) => [...prev, newTab]);
-    if (splitEnabled && !secondaryTabId) {
+    if (splitMode !== 'none' && !secondaryTabId) {
       setSecondaryTabId(newTab.id);
+      setFocusedPane('secondary');
     } else {
       setActiveTabId(newTab.id);
+      setFocusedPane('primary');
     }
-  }, [splitEnabled, secondaryTabId]);
+  }, [splitMode, secondaryTabId]);
 
   const handleCloseTab = useCallback(
     async (tabId: string) => {
       try {
         const remaining = await api.closeTab(tabId);
         setTabs(remaining);
-        if (activeTabId === tabId) setActiveTabId(remaining[0]?.id || 'tab-1');
+        if (activeTabId === tabId) {
+          setActiveTabId(remaining[0]?.id || 'tab-1');
+          setFocusedPane('primary');
+        }
         if (secondaryTabId === tabId) {
           setSecondaryTabId(null);
-          setSplitEnabled(false);
+          setSplitMode('none');
+          setFocusedPane('primary');
         }
       } catch (e) {
         notify(String(e));
@@ -121,27 +156,84 @@ export default function App() {
     [activeTabId, secondaryTabId, notify],
   );
 
-  const handleToggleSplit = useCallback(async () => {
-    if (splitEnabled) {
-      setSplitEnabled(false);
-      return;
-    }
-    const other = tabs.find((t) => t.id !== activeTabId);
-    if (other) {
-      setSecondaryTabId(other.id);
-      setSplitEnabled(true);
-    } else {
-      const nt = await api.createTab();
-      setTabs((prev) => [...prev, nt]);
-      setSecondaryTabId(nt.id);
-      setSplitEnabled(true);
-    }
-  }, [splitEnabled, tabs, activeTabId]);
+  const handleRenameTab = useCallback(
+    async (tabId: string, title: string) => {
+      try {
+        const updated = await api.renameTab(tabId, title);
+        setTabs((prev) => prev.map((t) => (t.id === tabId ? updated : t)));
+      } catch (e) {
+        notify(String(e));
+      }
+    },
+    [notify],
+  );
+
+  const handleToggleSplit = useCallback(
+    async (mode: 'vertical' | 'horizontal') => {
+      if (splitMode === mode) {
+        setSplitMode('none');
+        setFocusedPane('primary');
+        return;
+      }
+      const other = tabs.find((t) => t.id !== activeTabId);
+      if (other) {
+        setSecondaryTabId(secondaryTabId && secondaryTabId !== activeTabId ? secondaryTabId : other.id);
+        setSplitMode(mode);
+      } else {
+        const nt = await api.createTab();
+        setTabs((prev) => [...prev, nt]);
+        setSecondaryTabId(nt.id);
+        setSplitMode(mode);
+      }
+    },
+    [splitMode, tabs, activeTabId, secondaryTabId],
+  );
+
+  const handleSaveSettings = useCallback(
+    async (next: AppSettings) => {
+      const saved = await api.updateSettings(next);
+      setBoot((b) => {
+        if (!b) return b;
+        applyThemeTokens(saved, b.active_distro.accent_color);
+        return { ...b, settings: saved };
+      });
+      void refreshProgress();
+    },
+    [refreshProgress],
+  );
+
+  const handleModeChange = useCallback(
+    (mode: AssistantMode) => {
+      if (!boot) return;
+      void handleSaveSettings({ ...boot.settings, assistant_mode: mode });
+    },
+    [boot, handleSaveSettings],
+  );
+
+  const handleTerminalModeChange = useCallback(
+    (mode: TerminalMode) => {
+      if (!boot) return;
+      void handleSaveSettings({ ...boot.settings, terminal_mode: mode });
+      notify(mode === 'pro' ? 'Pro Mode enabled (minimal terminal, full autocomplete)' : 'Learn Mode enabled');
+    },
+    [boot, handleSaveSettings, notify],
+  );
+
+  const handleToggleErrorMode = useCallback(() => {
+    if (!boot) return;
+    const next = boot.settings.error_mode === 'educational' ? 'standard' : 'educational';
+    void handleSaveSettings({ ...boot.settings, error_mode: next });
+    notify(next === 'standard' ? 'Standard Linux errors enabled' : 'Educational error explanations enabled');
+  }, [boot, handleSaveSettings, notify]);
 
   // Global keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey) {
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      if (e.ctrlKey && !e.shiftKey && !e.altKey) {
         const map: Record<string, NavView> = {
           '1': 'terminal',
           '2': 'academy',
@@ -153,24 +245,72 @@ export default function App() {
         if (map[e.key]) {
           e.preventDefault();
           setView(map[e.key]);
+          return;
+        }
+        if (e.key === 'b' || e.key === 'B') {
+          e.preventDefault();
+          setExplorerOpen((v) => !v);
+          return;
         }
       }
       if (e.ctrlKey && e.shiftKey) {
-        if (e.key === 'T' || e.key === 't') {
+        const k = e.key.toLowerCase();
+        if (k === 't') {
           e.preventDefault();
           void handleCreateTab();
-        } else if (e.key === 'W' || e.key === 'w') {
+        } else if (k === 'w') {
           e.preventDefault();
-          void handleCloseTab(activeTabId);
-        } else if (e.key === 'D' || e.key === 'd') {
+          void handleCloseTab(focusedTabId);
+        } else if (k === 'd') {
           e.preventDefault();
-          void handleToggleSplit();
+          void handleToggleSplit('vertical');
+        } else if (k === 'h') {
+          e.preventDefault();
+          void handleToggleSplit('horizontal');
+        } else if (k === 'e') {
+          e.preventDefault();
+          setExplorerOpen((v) => !v);
+        } else if (k === 'm') {
+          e.preventDefault();
+          if (boot) {
+            handleTerminalModeChange(boot.settings.terminal_mode === 'learn' ? 'pro' : 'learn');
+          }
+        } else if (k === 'o') {
+          e.preventDefault();
+          if (splitMode !== 'none' && secondaryTabId) {
+            setFocusedPane((p) => (p === 'primary' ? 'secondary' : 'primary'));
+          }
         }
+      } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tabs.length > 1) {
+        e.preventDefault();
+        const curIdx = tabs.findIndex((t) => t.id === activeTabId);
+        const nextIdx =
+          e.key === 'ArrowRight'
+            ? (curIdx + 1) % tabs.length
+            : (curIdx - 1 + tabs.length) % tabs.length;
+        setActiveTabId(tabs[nextIdx].id);
+        setFocusedPane('primary');
+      } else if (e.key === 'F2' && view === 'terminal' && !renamingTabId && !inEditable) {
+        e.preventDefault();
+        setRenamingTabId(focusedTabId);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeTabId, handleCreateTab, handleCloseTab, handleToggleSplit]);
+  }, [
+    activeTabId,
+    focusedTabId,
+    splitMode,
+    secondaryTabId,
+    tabs,
+    view,
+    renamingTabId,
+    boot,
+    handleCreateTab,
+    handleCloseTab,
+    handleToggleSplit,
+    handleTerminalModeChange,
+  ]);
 
   const handleExecute = async (tabId: string, command: string) => {
     const currentTab = tabs.find((t) => t.id === tabId);
@@ -204,20 +344,21 @@ export default function App() {
     }
 
     setTabs((prev) =>
-      prev.map((t) =>
-        t.id === tabId
-          ? {
-              ...t,
-              cwd: res.exec.cwd,
-              prompt: res.exec.prompt,
-              user: res.exec.user,
-              history: t.history[t.history.length - 1] === command ? t.history : [...t.history, command],
-              title: `${boot?.active_distro.name || 'Linux'} — ${res.exec.cwd.split('/').filter(Boolean).pop() || '/'}`,
-            }
-          : t,
-      ),
+      prev.map((t) => {
+        if (t.id !== tabId) return t;
+        const autoTitle = `${boot?.active_distro.name || 'Linux'} — ${res.exec.cwd.split('/').filter(Boolean).pop() || '/'}`;
+        return {
+          ...t,
+          cwd: res.exec.cwd,
+          prompt: res.exec.prompt,
+          user: res.exec.user,
+          history: t.history[t.history.length - 1] === command ? t.history : [...t.history, command],
+          title: t.custom_title || autoTitle,
+        };
+      }),
     );
 
+    setVfsRevision(res.vfs_revision);
     setBoot((b) => (b ? { ...b, progress: res.progress } : b));
     if (res.verification) setVerification(res.verification);
     if (res.lab_completed_now) {
@@ -231,28 +372,17 @@ export default function App() {
     return { verification: res.verification };
   };
 
-  const handleSaveSettings = async (next: AppSettings) => {
-    const saved = await api.updateSettings(next);
-    setBoot((b) => {
-      if (!b) return b;
-      applyThemeTokens(saved, b.active_distro.accent_color);
-      return { ...b, settings: saved };
-    });
-    void refreshProgress();
-  };
-
-  const handleModeChange = (mode: AssistantMode) => {
-    if (!boot) return;
-    void handleSaveSettings({ ...boot.settings, assistant_mode: mode });
-  };
-
   const handleSwitchDistro = async (distro: DistroId) => {
     const state = await api.switchDistro(distro);
     setBoot(state);
     setTabs(state.tabs);
-    setActiveTabId(state.tabs[0]?.id || 'tab-1');
-    setSplitEnabled(false);
-    setSecondaryTabId(null);
+    const layout = state.workspace_layout;
+    setActiveTabId(layout?.active_tab_id || state.tabs[0]?.id || 'tab-1');
+    setSplitMode(layout?.split_mode || 'none');
+    setSecondaryTabId(layout?.secondary_tab_id || null);
+    setExplorerOpen(Boolean(layout?.explorer_open));
+    setFocusedPane('primary');
+    setVfsRevision(state.vfs_revision || 1);
     setHistories({});
     setActiveLab(null);
     setVerification(null);
@@ -263,25 +393,28 @@ export default function App() {
   };
 
   const handleResetVfs = async () => {
-    const snap = await api.resetVfs(activeTabId);
-    setTabs((prev) => prev.map((t) => (t.id === activeTabId ? snap : t)));
-    setHistories((h) => ({ ...h, [activeTabId]: [] }));
+    const snap = await api.resetVfs(focusedTabId);
+    setTabs((prev) => prev.map((t) => (t.id === focusedTabId ? snap : t)));
+    setHistories((h) => ({ ...h, [focusedTabId]: [] }));
+    setVfsRevision((r) => r + 1);
     notify('Virtual filesystem reset to clean initial state.');
   };
 
   const handleStartExercise = async (lessonId: string, idx: number) => {
-    const lab = await api.startLessonExercise(activeTabId, lessonId, idx);
+    const lab = await api.startLessonExercise(focusedTabId, lessonId, idx);
     setActiveLab(lab);
     setVerification(null);
     setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
     setView('terminal');
   };
 
   const handleStartChallenge = async (lessonId: string) => {
-    const lab = await api.startLessonChallenge(activeTabId, lessonId);
+    const lab = await api.startLessonChallenge(focusedTabId, lessonId);
     setActiveLab(lab);
     setVerification(null);
     setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
     setView('terminal');
   };
 
@@ -323,7 +456,7 @@ export default function App() {
     );
   }
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const focusedTab = tabs.find((t) => t.id === focusedTabId) || tabs[0];
   const completedLessons = new Set(progressReport?.completed_lessons || []);
   const completedExercises = new Set(progressReport?.completed_exercises || []);
   const completedChallenges = new Set(progressReport?.completed_challenges || []);
@@ -333,9 +466,11 @@ export default function App() {
     <div className="app-shell">
       <TitleBar
         activeDistro={boot.active_distro}
-        cwd={activeTab?.cwd || '/'}
+        cwd={focusedTab?.cwd || '/'}
         progress={boot.progress}
+        terminalMode={boot.settings.terminal_mode}
         assistantMode={boot.settings.assistant_mode}
+        onTerminalModeChange={handleTerminalModeChange}
         onModeChange={handleModeChange}
         onOpenDistros={() => setView('distros')}
         onOpenProgress={() => setView('progress')}
@@ -352,20 +487,37 @@ export default function App() {
             <TerminalWorkspace
               tabs={tabs}
               activeTabId={activeTabId}
-              splitEnabled={splitEnabled}
+              focusedPane={focusedPane}
+              splitMode={splitMode}
               secondaryTabId={secondaryTabId}
+              explorerOpen={explorerOpen}
+              vfsRevision={vfsRevision}
+              renamingTabId={renamingTabId}
               histories={histories}
               distro={boot.active_distro}
+              terminalMode={boot.settings.terminal_mode}
               assistantMode={boot.settings.assistant_mode}
+              errorMode={boot.settings.error_mode}
               activeLab={activeLab}
               verification={verification}
               labCompletedNow={labCompletedNow}
               prefillCommand={prefillCommand}
               onConsumePrefill={() => setPrefillCommand(null)}
               onSelectTab={setActiveTabId}
+              onSelectSecondaryTab={setSecondaryTabId}
+              onFocusPane={setFocusedPane}
               onCreateTab={() => void handleCreateTab()}
               onCloseTab={(id) => void handleCloseTab(id)}
-              onToggleSplit={() => void handleToggleSplit()}
+              onStartRenameTab={setRenamingTabId}
+              onCancelRenameTab={() => setRenamingTabId(null)}
+              onRenameTab={(id, title) => void handleRenameTab(id, title)}
+              onToggleSplit={(mode) => void handleToggleSplit(mode)}
+              onCloseSplit={() => {
+                setSplitMode('none');
+                setFocusedPane('primary');
+              }}
+              onToggleExplorer={() => setExplorerOpen((v) => !v)}
+              onVfsMutated={(rev) => setVfsRevision(rev)}
               onExecute={handleExecute}
               onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
               onResetVfs={() => void handleResetVfs()}
@@ -378,6 +530,8 @@ export default function App() {
                 setSelectedLessonId(lid);
                 setView('academy');
               }}
+              onToggleErrorMode={handleToggleErrorMode}
+              notify={notify}
             />
           )}
 

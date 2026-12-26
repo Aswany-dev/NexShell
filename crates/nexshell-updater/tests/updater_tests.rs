@@ -151,6 +151,7 @@ fn path_traversal_reserved_and_user_data_paths_are_blocked() {
     assert!(validate_relative_path("data/settings.json").is_err());
     assert!(validate_relative_path("vfs_ubuntu.json").is_err());
     assert!(validate_relative_path("pkgs_arch.json").is_err());
+    assert!(validate_relative_path("session_ubuntu.json").is_err());
 }
 
 #[test]

@@ -1,5 +1,15 @@
 export type DistroId = 'ubuntu' | 'kali' | 'arch' | 'debian' | 'fedora';
 export type AssistantMode = 'guided' | 'subtle' | 'off';
+export type TerminalMode = 'learn' | 'pro';
+export type ErrorMode = 'educational' | 'standard';
+export type SplitMode = 'none' | 'vertical' | 'horizontal';
+
+export interface WorkspaceLayout {
+  active_tab_id: string;
+  split_mode: SplitMode;
+  secondary_tab_id: string | null;
+  explorer_open: boolean;
+}
 
 export interface DistroProfile {
   id: DistroId;
@@ -30,6 +40,8 @@ export interface AppSettings {
   font_size: number;
   font_family: string;
   assistant_mode: AssistantMode;
+  terminal_mode: TerminalMode;
+  error_mode: ErrorMode;
   daily_xp_goal: number;
   auto_check_updates: boolean;
   active_distro: DistroId;
@@ -39,6 +51,7 @@ export interface AppSettings {
 export interface TabSnapshot {
   id: string;
   title: string;
+  custom_title: string | null;
   cwd: string;
   prompt: string;
   user: string;
@@ -153,6 +166,8 @@ export interface BootstrapState {
   settings: AppSettings;
   progress: ProgressSummary;
   tabs: TabSnapshot[];
+  workspace_layout: WorkspaceLayout;
+  vfs_revision: number;
   levels: LevelIndex[];
   active_lab: ActiveLab | null;
   data_dir: string;
@@ -171,11 +186,19 @@ export interface ExecResult {
   user: string;
 }
 
+export interface LearningResource {
+  lesson_id: string;
+  title: string;
+}
+
 export interface ErrorDiagnosis {
   headline: string;
+  root_cause: string;
   explanation: string;
   suggestion: string;
   suggested_command: string | null;
+  related_commands: string[];
+  learning_resources: LearningResource[];
 }
 
 export interface CheckResult {
@@ -206,6 +229,7 @@ export interface ExecuteResponse {
   progress: ProgressSummary;
   lab_completed_now: boolean;
   xp_gained: number;
+  vfs_revision: number;
 }
 
 export interface HighlightedToken {
@@ -223,12 +247,29 @@ export interface FlagDoc {
   description: string;
 }
 
+export interface TokenBreakdown {
+  token: string;
+  role: string;
+  title: string;
+  explanation: string;
+  details: string[];
+}
+
 export interface ContextualHint {
   command: string;
+  invoked_as: string;
+  category: string;
+  status: string;
   syntax: string;
   summary: string;
   args: ArgDoc[];
   active_flags: FlagDoc[];
+  suggested_flags: FlagDoc[];
+  active_arg_index: number | null;
+  breakdown: TokenBreakdown[];
+  examples: string[];
+  next_step: string | null;
+  related: string[];
   note: string | null;
 }
 
@@ -237,6 +278,7 @@ export interface CompletionItem {
   insert_text: string;
   kind: string;
   detail: string;
+  replaces_full_line: boolean;
 }
 
 export interface InputAnalysis {
@@ -244,6 +286,50 @@ export interface InputAnalysis {
   hint: ContextualHint | null;
   ghost_completion: string | null;
   completions: CompletionItem[];
+  replace_start: number;
+  replace_end: number;
+  active_token_index: number | null;
+}
+
+export interface VfsNodeEntry {
+  name: string;
+  path: string;
+  kind: string;
+  is_dir: boolean;
+  is_symlink: boolean;
+  is_hidden: boolean;
+  is_executable: boolean;
+  mode_rwx: string;
+  mode_octal: string;
+  owner: string;
+  group: string;
+  uid: number;
+  gid: number;
+  size_bytes: number;
+  modified_at: number;
+  symlink_target: string | null;
+  child_count: number | null;
+}
+
+export interface VfsDirListing {
+  path: string;
+  entries: VfsNodeEntry[];
+  revision: number;
+}
+
+export interface VfsFilePreview {
+  meta: VfsNodeEntry;
+  content: string;
+  is_binary: boolean;
+  truncated: boolean;
+  editable: boolean;
+  total_bytes: number;
+  line_count: number;
+}
+
+export interface VfsMutationResult {
+  path: string;
+  revision: number;
 }
 
 export type CommandStatus = 'implemented' | 'partial' | 'simulated';

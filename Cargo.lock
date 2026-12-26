@@ -2024,6 +2024,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "tokio",
 ]
 
@@ -2047,6 +2048,7 @@ dependencies = [
  "nexshell-vfs",
  "serde",
  "serde_json",
+ "tempfile",
  "tiny_http",
  "tokio",
 ]

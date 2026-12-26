@@ -229,6 +229,7 @@ fn is_protected_user_data(file_name: &str) -> bool {
         || lower == "settings.json"
         || (lower.starts_with("vfs_") && lower.ends_with(".json"))
         || (lower.starts_with("pkgs_") && lower.ends_with(".json"))
+        || (lower.starts_with("session_") && lower.ends_with(".json"))
 }
 
 /// Strictly validates a manifest relative path, blocking traversal, absolutes, backslashes,

@@ -1,12 +1,20 @@
 import React from 'react';
-import { Flame, RefreshCw, Download } from 'lucide-react';
-import type { AssistantMode, DistroProfile, ProgressSummary, UpdateCheckResponse } from '../api/types';
+import { Flame, RefreshCw, Download, GraduationCap, TerminalSquare } from 'lucide-react';
+import type {
+  AssistantMode,
+  DistroProfile,
+  ProgressSummary,
+  TerminalMode,
+  UpdateCheckResponse,
+} from '../api/types';
 
 interface Props {
   activeDistro: DistroProfile;
   cwd: string;
   progress: ProgressSummary;
+  terminalMode: TerminalMode;
   assistantMode: AssistantMode;
+  onTerminalModeChange: (mode: TerminalMode) => void;
   onModeChange: (mode: AssistantMode) => void;
   onOpenDistros: () => void;
   onOpenProgress: () => void;
@@ -19,7 +27,9 @@ export const TitleBar: React.FC<Props> = ({
   activeDistro,
   cwd,
   progress,
+  terminalMode,
   assistantMode,
+  onTerminalModeChange,
   onModeChange,
   onOpenDistros,
   onOpenProgress,
@@ -64,18 +74,41 @@ export const TitleBar: React.FC<Props> = ({
           </span>
         </button>
 
-        <div className="mode-toggle" role="group" aria-label="Terminal assistant mode">
-          {(['guided', 'subtle', 'off'] as AssistantMode[]).map((m) => (
-            <button
-              key={m}
-              className={assistantMode === m ? 'active' : ''}
-              onClick={() => onModeChange(m)}
-              title={`Assistant mode: ${m}`}
-            >
-              {m[0].toUpperCase() + m.slice(1)}
-            </button>
-          ))}
+        <div className="mode-toggle" role="group" aria-label="Experience mode (Ctrl+Shift+M)">
+          <button
+            className={terminalMode === 'learn' ? 'active' : ''}
+            onClick={() => onTerminalModeChange('learn')}
+            title="Learn Mode: contextual hints, breakdowns, and smart errors (Ctrl+Shift+M)"
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <GraduationCap size={11} /> Learn
+            </span>
+          </button>
+          <button
+            className={terminalMode === 'pro' ? 'active pro' : ''}
+            onClick={() => onTerminalModeChange('pro')}
+            title="Pro Mode: minimal authentic terminal, standard errors, full autocomplete (Ctrl+Shift+M)"
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <TerminalSquare size={11} /> Pro
+            </span>
+          </button>
         </div>
+
+        {terminalMode === 'learn' && (
+          <div className="mode-toggle" role="group" aria-label="Assistance level">
+            {(['guided', 'subtle', 'off'] as AssistantMode[]).map((m) => (
+              <button
+                key={m}
+                className={assistantMode === m ? 'active' : ''}
+                onClick={() => onModeChange(m)}
+                title={`Assistance level: ${m}`}
+              >
+                {m[0].toUpperCase() + m.slice(1)}
+              </button>
+            ))}
+          </div>
+        )}
 
         <button className="icon-btn" onClick={onOpenUpdate} title="Check or install GitHub incremental updates">
           {checkingUpdate ? (

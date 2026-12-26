@@ -242,3 +242,248 @@ fn progress_xp_streaks_reset_mastery_dedup_and_persistence() {
     std::fs::write(&bad_file, b"{not json").unwrap();
     assert!(UserProgress::load_from_file(&bad_file).is_err());
 }
+
+#[test]
+fn learn_while_typing_breakdowns_and_vfs_awareness() {
+    use nexshell_academy::{analyze_with_context, AnalysisContext};
+    use nexshell_vfs::UserContext;
+
+    let mut s = ShellSession::new(DistroId::Ubuntu);
+    let root = UserContext::root();
+    s.vfs
+        .write_file(
+            "/",
+            "/home/learner/script.sh",
+            b"#!/bin/bash\necho hi\n",
+            &root,
+        )
+        .unwrap();
+
+    let ctx = AnalysisContext {
+        cwd: &s.cwd,
+        distro: DistroId::Ubuntu,
+        vfs: &s.vfs,
+        env: &s.env,
+        aliases: &s.aliases,
+        history: &s.history,
+        packages: Some(&s.packages),
+        services: Some(&s.services),
+        processes: Some(&s.processes),
+        user: &s.user,
+    };
+
+    // chmod 755 script.sh octal + VFS breakdown
+    let a = analyze_with_context("chmod 755 script.sh", 19, &ctx, AssistantMode::Guided);
+    let hint = a.hint.expect("chmod hint");
+    let mode_bd = hint
+        .breakdown
+        .iter()
+        .find(|b| b.token == "755")
+        .expect("755 breakdown");
+    assert!(mode_bd
+        .details
+        .iter()
+        .any(|d| d.contains("Owner (7)") && d.contains("Read + Write + Execute")));
+    assert!(mode_bd
+        .details
+        .iter()
+        .any(|d| d.contains("Group (5)") && d.contains("Read + Execute")));
+    assert!(mode_bd
+        .details
+        .iter()
+        .any(|d| d.contains("Other (5)") && d.contains("Read + Execute")));
+    let file_bd = hint
+        .breakdown
+        .iter()
+        .find(|b| b.token == "script.sh")
+        .expect("script.sh VFS breakdown");
+    assert_eq!(file_bd.role, "file");
+    assert!(file_bd.details.iter().any(|d| d.contains("Permissions:")));
+
+    // chmod symbolic + warning for missing file
+    let sym = analyze_with_context("chmod u+x,go-w missing.sh", 25, &ctx, AssistantMode::Guided);
+    let sym_hint = sym.hint.unwrap();
+    let sym_bd = sym_hint
+        .breakdown
+        .iter()
+        .find(|b| b.token == "u+x,go-w")
+        .unwrap();
+    assert!(sym_bd
+        .details
+        .iter()
+        .any(|d| d.contains("Owner (u)") && d.contains("Execute")));
+    assert!(sym_hint
+        .breakdown
+        .iter()
+        .any(|b| b.token == "missing.sh" && b.role == "warning"));
+
+    // chown owner:group breakdown
+    let ch = analyze_with_context(
+        "chown www-data:dev script.sh",
+        28,
+        &ctx,
+        AssistantMode::Guided,
+    );
+    let ch_bd = ch
+        .hint
+        .unwrap()
+        .breakdown
+        .into_iter()
+        .find(|b| b.token == "www-data:dev")
+        .unwrap();
+    assert!(ch_bd.details.iter().any(|d| d.contains("www-data")));
+    assert!(ch_bd.details.iter().any(|d| d.contains("dev")));
+
+    // Combined short flags decomposition (tar -xzvf, ls -la)
+    let tar_a = analyze_with_context("tar -xzvf backup.tar.gz", 23, &ctx, AssistantMode::Guided);
+    let tar_flags = tar_a.hint.unwrap().active_flags;
+    assert!(
+        tar_flags.len() >= 3,
+        "expected decomposed flags, got {:?}",
+        tar_flags
+    );
+
+    // Pipe & redirection explanation
+    let pipe_a = analyze_with_context(
+        "ls -la | grep txt > out.txt",
+        27,
+        &ctx,
+        AssistantMode::Guided,
+    );
+    let ops: Vec<_> = pipe_a
+        .hint
+        .unwrap()
+        .breakdown
+        .into_iter()
+        .filter(|b| b.role == "operator")
+        .map(|b| b.token)
+        .collect();
+    assert!(ops.contains(&"|".to_string()));
+    assert!(ops.contains(&">".to_string()));
+}
+
+#[test]
+fn context_aware_autocomplete_works_even_in_off_mode() {
+    use nexshell_academy::{analyze_with_context, AnalysisContext};
+
+    let mut s = ShellSession::new(DistroId::Ubuntu);
+    s.history.push("grep -in error /var/log/syslog".into());
+    s.vfs
+        .write_file("/", "/home/learner/plain.txt", b"hi", &s.user)
+        .unwrap();
+    s.vfs
+        .mkdir(
+            "/",
+            "/home/learner/mydir",
+            nexshell_vfs::Mode::new(0o755),
+            &s.user,
+        )
+        .unwrap();
+
+    let ctx = AnalysisContext {
+        cwd: &s.cwd,
+        distro: DistroId::Ubuntu,
+        vfs: &s.vfs,
+        env: &s.env,
+        aliases: &s.aliases,
+        history: &s.history,
+        packages: Some(&s.packages),
+        services: Some(&s.services),
+        processes: Some(&s.processes),
+        user: &s.user,
+    };
+
+    // `cd ` completes directories only (excludes plain.txt)
+    let cd_a = analyze_with_context("cd ", 3, &ctx, AssistantMode::Off);
+    assert!(cd_a.hint.is_none());
+    assert!(cd_a.completions.iter().any(|c| c.label == "mydir/"));
+    assert!(!cd_a.completions.iter().any(|c| c.label == "plain.txt"));
+
+    // `sudo chm` completes command after sudo
+    let sudo_a = analyze_with_context("sudo chm", 8, &ctx, AssistantMode::Off);
+    assert_eq!(sudo_a.replace_start, 5);
+    assert_eq!(sudo_a.replace_end, 8);
+    assert!(sudo_a.completions.iter().any(|c| c.insert_text == "chmod"));
+
+    // systemctl live units
+    let svc_a = analyze_with_context("systemctl status ng", 19, &ctx, AssistantMode::Guided);
+    assert!(svc_a
+        .completions
+        .iter()
+        .any(|c| c.kind == "service" && c.insert_text.contains("nginx")));
+
+    // apt live packages
+    let pkg_a = analyze_with_context("apt install ht", 14, &ctx, AssistantMode::Guided);
+    assert!(pkg_a
+        .completions
+        .iter()
+        .any(|c| c.kind == "package" && c.insert_text == "htop"));
+
+    // kill live PIDs
+    let kill_a = analyze_with_context("kill 5", 6, &ctx, AssistantMode::Guided);
+    assert!(kill_a.completions.iter().any(|c| c.kind == "pid"));
+
+    // ${VAR} env completion
+    let env_a = analyze_with_context("echo ${HO", 9, &ctx, AssistantMode::Guided);
+    assert!(env_a.completions.iter().any(|c| c.insert_text == "${HOME}"));
+
+    // History prefix suggestion with replaces_full_line = true
+    let hist_a = analyze_with_context("grep -in", 8, &ctx, AssistantMode::Off);
+    assert!(hist_a.completions.iter().any(|c| c.kind == "history"
+        && c.replaces_full_line
+        && c.insert_text.contains("/var/log/syslog")));
+    assert_eq!(
+        hist_a.ghost_completion.as_deref(),
+        Some(" error /var/log/syslog")
+    );
+}
+
+#[test]
+fn smart_error_explanations_include_parent_check_root_cause_and_resources() {
+    let mut s = ShellSession::new(DistroId::Ubuntu);
+
+    // Exact roadmap example: cd /home/nonexistent
+    let res = s.execute("cd /home/nonexistent");
+    let diag = diagnose_error(
+        "cd /home/nonexistent",
+        &res,
+        &s.cwd,
+        DistroId::Ubuntu,
+        &s.vfs,
+    )
+    .expect("diagnosis expected");
+    assert!(diag.headline.contains("Directory does not exist"));
+    assert!(diag.root_cause.contains("/home/nonexistent"));
+    assert_eq!(diag.suggested_command.as_deref(), Some("ls /home"));
+    assert!(!diag.related_commands.is_empty());
+    assert!(!diag.learning_resources.is_empty());
+
+    // Not a directory
+    s.execute("touch file.txt");
+    let res_nd = s.execute("cd file.txt");
+    let diag_nd = diagnose_error("cd file.txt", &res_nd, &s.cwd, DistroId::Ubuntu, &s.vfs).unwrap();
+    assert!(diag_nd.headline.contains("not a directory"));
+
+    // Directory not empty
+    s.execute("mkdir non_empty && touch non_empty/a");
+    let res_ne = s.execute("rmdir non_empty");
+    let diag_ne =
+        diagnose_error("rmdir non_empty", &res_ne, &s.cwd, DistroId::Ubuntu, &s.vfs).unwrap();
+    assert!(diag_ne.headline.contains("not empty"));
+    assert_eq!(
+        diag_ne.suggested_command.as_deref(),
+        Some("rm -r non_empty")
+    );
+
+    // Invalid chmod mode
+    let res_im = s.execute("chmod 999 file.txt");
+    let diag_im = diagnose_error(
+        "chmod 999 file.txt",
+        &res_im,
+        &s.cwd,
+        DistroId::Ubuntu,
+        &s.vfs,
+    )
+    .unwrap();
+    assert!(diag_im.headline.contains("Invalid `chmod`"));
+}

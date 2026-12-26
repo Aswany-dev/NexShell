@@ -1,25 +1,33 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nexshell_academy::{
-    achievement_catalog, all_commands, analyze_input, apply_setup, diagnose_error, find_command,
-    verify_checks, AchievementDef, AssistantMode, CommandDoc, ErrorDiagnosis, InputAnalysis,
-    Lesson, LessonCatalog, LevelIndex, MasteryTier, ProgressSummary, UnlockedAchievement,
-    UserProgress, VerificationReport,
+    achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
+    find_command, verify_checks, AchievementDef, AnalysisContext, AssistantMode, CommandDoc,
+    ErrorDiagnosis, ErrorMode, InputAnalysis, Lesson, LessonCatalog, LevelIndex, MasteryTier,
+    ProgressSummary, TerminalMode, UnlockedAchievement, UserProgress, VerificationReport,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
 };
+use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{ExecResult, ShellSession};
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
     FetchedManifest, GitHubUpdateClient, UpdatePlan, UpdaterConfig,
 };
-use nexshell_vfs::Vfs;
+use nexshell_vfs::{
+    can_write, expand_tilde, format_mode, normalize_path, split_parent_name, Mode, NodeKind,
+    UserContext, Vfs,
+};
 use serde::{Deserialize, Serialize};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_PREVIEW_BYTES: usize = 128 * 1024;
+const MAX_SEARCH_RESULTS: usize = 200;
+const MAX_PERSISTED_HISTORY: usize = 200;
+const MAX_TAB_TITLE_LEN: usize = 48;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -27,6 +35,10 @@ pub struct AppSettings {
     pub font_size: u32,
     pub font_family: String,
     pub assistant_mode: AssistantMode,
+    #[serde(default)]
+    pub terminal_mode: TerminalMode,
+    #[serde(default)]
+    pub error_mode: ErrorMode,
     pub daily_xp_goal: u32,
     pub auto_check_updates: bool,
     pub active_distro: DistroId,
@@ -40,6 +52,8 @@ impl Default for AppSettings {
             font_size: 14,
             font_family: "JetBrains Mono, Cascadia Code, Fira Code, monospace".into(),
             assistant_mode: AssistantMode::Guided,
+            terminal_mode: TerminalMode::Learn,
+            error_mode: ErrorMode::Educational,
             daily_xp_goal: 150,
             auto_check_updates: true,
             active_distro: DistroId::Ubuntu,
@@ -48,10 +62,57 @@ impl Default for AppSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SplitMode {
+    #[default]
+    None,
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceLayout {
+    pub active_tab_id: String,
+    #[serde(default)]
+    pub split_mode: SplitMode,
+    #[serde(default)]
+    pub secondary_tab_id: Option<String>,
+    #[serde(default)]
+    pub explorer_open: bool,
+}
+
+impl Default for WorkspaceLayout {
+    fn default() -> Self {
+        Self {
+            active_tab_id: "tab-1".into(),
+            split_mode: SplitMode::None,
+            secondary_tab_id: None,
+            explorer_open: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedTab {
+    id: String,
+    custom_title: Option<String>,
+    cwd: String,
+    history: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedSession {
+    next_tab_num: usize,
+    layout: WorkspaceLayout,
+    tabs: Vec<PersistedTab>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabSnapshot {
     pub id: String,
     pub title: String,
+    pub custom_title: Option<String>,
     pub cwd: String,
     pub prompt: String,
     pub user: String,
@@ -81,6 +142,8 @@ pub struct BootstrapState {
     pub settings: AppSettings,
     pub progress: ProgressSummary,
     pub tabs: Vec<TabSnapshot>,
+    pub workspace_layout: WorkspaceLayout,
+    pub vfs_revision: u64,
     pub levels: Vec<LevelIndex>,
     pub active_lab: Option<ActiveLab>,
     pub data_dir: String,
@@ -95,6 +158,52 @@ pub struct ExecuteResponse {
     pub progress: ProgressSummary,
     pub lab_completed_now: bool,
     pub xp_gained: u32,
+    pub vfs_revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VfsNodeEntry {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub is_dir: bool,
+    pub is_symlink: bool,
+    pub is_hidden: bool,
+    pub is_executable: bool,
+    pub mode_rwx: String,
+    pub mode_octal: String,
+    pub owner: String,
+    pub group: String,
+    pub uid: u32,
+    pub gid: u32,
+    pub size_bytes: u64,
+    pub modified_at: i64,
+    pub symlink_target: Option<String>,
+    pub child_count: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VfsDirListing {
+    pub path: String,
+    pub entries: Vec<VfsNodeEntry>,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VfsFilePreview {
+    pub meta: VfsNodeEntry,
+    pub content: String,
+    pub is_binary: bool,
+    pub truncated: bool,
+    pub editable: bool,
+    pub total_bytes: u64,
+    pub line_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VfsMutationResult {
+    pub path: String,
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -150,9 +259,17 @@ pub struct AppState {
     pub progress: UserProgress,
     pub catalog: LessonCatalog,
     pub updater_config: UpdaterConfig,
+    /// Canonical live virtual environment shared across every terminal tab and the Visual Explorer.
+    pub shared_vfs: Vfs,
+    pub shared_packages: PackageDatabase,
+    pub shared_services: ServiceManager,
+    pub shared_processes: ProcessTable,
+    pub vfs_revision: u64,
     pub tabs: BTreeMap<String, ShellSession>,
+    pub tab_titles: BTreeMap<String, String>,
     pub tab_order: Vec<String>,
     pub next_tab_num: usize,
+    pub workspace_layout: WorkspaceLayout,
     pub active_lab: Option<ActiveLab>,
     pub active_lab_checks: Vec<nexshell_academy::CheckRule>,
     pub last_fetched_update: Option<(UpdatePlan, FetchedManifest)>,
@@ -173,6 +290,10 @@ impl AppState {
         progress.daily_xp_goal = settings.daily_xp_goal;
 
         let catalog = LessonCatalog::new(resources_dir);
+        let distro = settings.active_distro;
+        let (shared_vfs, shared_packages, shared_services, shared_processes) =
+            load_shared_env(&data_dir, distro);
+
         let mut state = Self {
             data_dir,
             install_dir,
@@ -180,39 +301,170 @@ impl AppState {
             progress,
             catalog,
             updater_config: UpdaterConfig::default(),
+            shared_vfs,
+            shared_packages,
+            shared_services,
+            shared_processes,
+            vfs_revision: 1,
             tabs: BTreeMap::new(),
+            tab_titles: BTreeMap::new(),
             tab_order: Vec::new(),
             next_tab_num: 1,
+            workspace_layout: WorkspaceLayout::default(),
             active_lab: None,
             active_lab_checks: Vec::new(),
             last_fetched_update: None,
         };
 
-        let _ = state.create_tab_internal(state.settings.active_distro);
+        state.restore_or_init_tabs(distro);
         state
     }
 
-    fn vfs_path(&self, distro: DistroId) -> PathBuf {
-        self.data_dir.join(format!("vfs_{}.json", distro.as_str()))
+    fn vfs_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("vfs_{}.json", distro.as_str()))
     }
 
-    fn pkg_path(&self, distro: DistroId) -> PathBuf {
-        self.data_dir.join(format!("pkgs_{}.json", distro.as_str()))
+    fn pkg_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("pkgs_{}.json", distro.as_str()))
     }
 
-    fn load_session_for(&self, distro: DistroId) -> ShellSession {
+    fn session_path(&self, distro: DistroId) -> PathBuf {
+        self.data_dir
+            .join(format!("session_{}.json", distro.as_str()))
+    }
+
+    fn make_tab_shell(&self, distro: DistroId) -> ShellSession {
         let profile = get_profile(distro);
-        let vfs = Vfs::load_from_file(&self.vfs_path(distro))
-            .unwrap_or_else(|_| build_initial_vfs(&profile));
-        let packages = load_json::<PackageDatabase>(&self.pkg_path(distro))
-            .unwrap_or_else(|| PackageDatabase::for_distro(distro));
-        ShellSession::with_state(profile, vfs, packages)
+        let placeholder_vfs = Vfs::new(distro.as_str(), &profile.name, &profile.hostname);
+        let placeholder_pkgs = PackageDatabase {
+            distro,
+            installed: BTreeMap::new(),
+            available: BTreeMap::new(),
+            last_updated: None,
+        };
+        ShellSession::with_state(profile, placeholder_vfs, placeholder_pkgs)
     }
 
-    fn persist_session(&self, session: &ShellSession) {
-        let distro = session.profile.id;
-        let _ = session.vfs.save_to_file(&self.vfs_path(distro));
-        save_json(&self.pkg_path(distro), &session.packages);
+    /// Runs `f` against the specified tab with the canonical shared VFS/packages/services/processes swapped in.
+    fn with_live_session<F, R>(&mut self, tab_id: &str, f: F) -> Result<R, String>
+    where
+        F: FnOnce(&mut ShellSession) -> R,
+    {
+        let session = self
+            .tabs
+            .get_mut(tab_id)
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+
+        std::mem::swap(&mut session.vfs, &mut self.shared_vfs);
+        std::mem::swap(&mut session.packages, &mut self.shared_packages);
+        std::mem::swap(&mut session.services, &mut self.shared_services);
+        std::mem::swap(&mut session.processes, &mut self.shared_processes);
+
+        let result = f(session);
+
+        std::mem::swap(&mut session.vfs, &mut self.shared_vfs);
+        std::mem::swap(&mut session.packages, &mut self.shared_packages);
+        std::mem::swap(&mut session.services, &mut self.shared_services);
+        std::mem::swap(&mut session.processes, &mut self.shared_processes);
+
+        Ok(result)
+    }
+
+    fn restore_or_init_tabs(&mut self, distro: DistroId) {
+        self.tabs.clear();
+        self.tab_titles.clear();
+        self.tab_order.clear();
+        self.next_tab_num = 1;
+
+        let profile = get_profile(distro);
+        let home = profile.home_dir(&profile.default_user);
+
+        if let Some(saved) = load_json::<PersistedSession>(&self.session_path(distro)) {
+            if !saved.tabs.is_empty() {
+                let mut max_num = 0usize;
+                for pt in saved.tabs {
+                    if let Some(n) = pt
+                        .id
+                        .strip_prefix("tab-")
+                        .and_then(|s| s.parse::<usize>().ok())
+                    {
+                        max_num = max_num.max(n);
+                    }
+                    let mut shell = self.make_tab_shell(distro);
+                    if self.shared_vfs.is_dir("/", &pt.cwd) {
+                        shell.cwd = pt.cwd;
+                    } else {
+                        shell.cwd = home.clone();
+                    }
+                    shell.prev_cwd = shell.cwd.clone();
+                    shell.history = pt.history;
+                    if let Some(ct) = pt.custom_title.filter(|t| !t.trim().is_empty()) {
+                        self.tab_titles.insert(pt.id.clone(), ct);
+                    }
+                    self.tabs.insert(pt.id.clone(), shell);
+                    self.tab_order.push(pt.id);
+                }
+                self.next_tab_num = saved.next_tab_num.max(max_num + 1);
+                let mut layout = saved.layout;
+                if !self.tabs.contains_key(&layout.active_tab_id) {
+                    layout.active_tab_id = self.tab_order[0].clone();
+                }
+                if let Some(sec) = &layout.secondary_tab_id {
+                    if !self.tabs.contains_key(sec) || sec == &layout.active_tab_id {
+                        layout.secondary_tab_id = None;
+                        layout.split_mode = SplitMode::None;
+                    }
+                } else {
+                    layout.split_mode = SplitMode::None;
+                }
+                self.workspace_layout = layout;
+                return;
+            }
+        }
+
+        let snap = self.create_tab_internal(distro);
+        self.workspace_layout = WorkspaceLayout {
+            active_tab_id: snap.id,
+            split_mode: SplitMode::None,
+            secondary_tab_id: None,
+            explorer_open: false,
+        };
+    }
+
+    fn persist_shared_env(&self) {
+        let distro = self.settings.active_distro;
+        let _ = self
+            .shared_vfs
+            .save_to_file(&Self::vfs_path_for(&self.data_dir, distro));
+        save_json(
+            &Self::pkg_path_for(&self.data_dir, distro),
+            &self.shared_packages,
+        );
+    }
+
+    fn persist_session_layout(&self) {
+        let distro = self.settings.active_distro;
+        let tabs: Vec<PersistedTab> = self
+            .tab_order
+            .iter()
+            .filter_map(|id| {
+                let s = self.tabs.get(id)?;
+                let hist_len = s.history.len();
+                let start = hist_len.saturating_sub(MAX_PERSISTED_HISTORY);
+                Some(PersistedTab {
+                    id: id.clone(),
+                    custom_title: self.tab_titles.get(id).cloned(),
+                    cwd: s.cwd.clone(),
+                    history: s.history[start..].to_vec(),
+                })
+            })
+            .collect();
+        let persisted = PersistedSession {
+            next_tab_num: self.next_tab_num,
+            layout: self.workspace_layout.clone(),
+            tabs,
+        };
+        save_json(&self.session_path(distro), &persisted);
     }
 
     fn persist_meta(&self) {
@@ -222,24 +474,61 @@ impl AppState {
             .save_to_file(&self.data_dir.join("progress.json"));
     }
 
+    fn ensure_valid_tab_cwds(
+        &mut self,
+        deleted_or_moved_from: Option<&str>,
+        new_target: Option<&str>,
+    ) {
+        let home = get_profile(self.settings.active_distro)
+            .home_dir(&get_profile(self.settings.active_distro).default_user);
+        for session in self.tabs.values_mut() {
+            if let (Some(old), Some(newp)) = (deleted_or_moved_from, new_target) {
+                let prefix = format!("{}/", old.trim_end_matches('/'));
+                if session.cwd == old {
+                    session.cwd = newp.to_string();
+                } else if let Some(rest) = session.cwd.strip_prefix(&prefix) {
+                    session.cwd = format!("{}/{}", newp.trim_end_matches('/'), rest);
+                }
+            }
+            if !self.shared_vfs.is_dir("/", &session.cwd) {
+                let (parent, _) = split_parent_name(&session.cwd);
+                if self.shared_vfs.is_dir("/", &parent) {
+                    session.cwd = parent;
+                } else {
+                    session.cwd = home.clone();
+                }
+            }
+        }
+    }
+
     fn tab_snapshot(&self, id: &str, s: &ShellSession) -> TabSnapshot {
+        let custom_title = self.tab_titles.get(id).cloned();
+        let auto_title = format!(
+            "{} — {}",
+            s.profile.name,
+            s.cwd
+                .rsplit('/')
+                .next()
+                .filter(|x| !x.is_empty())
+                .unwrap_or("/")
+        );
         TabSnapshot {
             id: id.to_string(),
-            title: format!(
-                "{} — {}",
-                s.profile.name,
-                s.cwd
-                    .rsplit('/')
-                    .next()
-                    .filter(|x| !x.is_empty())
-                    .unwrap_or("/")
-            ),
+            title: custom_title.clone().unwrap_or(auto_title),
+            custom_title,
             cwd: s.cwd.clone(),
             prompt: s.prompt(),
             user: s.user.username.clone(),
             distro: s.profile.id,
             history: s.history.clone(),
         }
+    }
+
+    fn tab_user(&self, tab_id: &str) -> Result<UserContext, String> {
+        self.tabs
+            .get(tab_id)
+            .map(|s| s.user.clone())
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))
     }
 
     pub fn get_bootstrap_state(&mut self) -> Result<BootstrapState, String> {
@@ -257,6 +546,8 @@ impl AppState {
             settings: self.settings.clone(),
             progress: self.progress.summary(),
             tabs,
+            workspace_layout: self.workspace_layout.clone(),
+            vfs_revision: self.vfs_revision,
             levels,
             active_lab: self.active_lab.clone(),
             data_dir: self.data_dir.to_string_lossy().to_string(),
@@ -266,26 +557,11 @@ impl AppState {
     pub fn create_tab_internal(&mut self, distro: DistroId) -> TabSnapshot {
         let id = format!("tab-{}", self.next_tab_num);
         self.next_tab_num += 1;
-        let session = if let Some(existing_id) = self.tab_order.first() {
-            if let Some(existing) = self.tabs.get(existing_id) {
-                if existing.profile.id == distro {
-                    ShellSession::with_state(
-                        existing.profile.clone(),
-                        existing.vfs.clone(),
-                        existing.packages.clone(),
-                    )
-                } else {
-                    self.load_session_for(distro)
-                }
-            } else {
-                self.load_session_for(distro)
-            }
-        } else {
-            self.load_session_for(distro)
-        };
+        let session = self.make_tab_shell(distro);
         let snap = self.tab_snapshot(&id, &session);
         self.tabs.insert(id.clone(), session);
         self.tab_order.push(id);
+        self.persist_session_layout();
         snap
     }
 
@@ -293,15 +569,57 @@ impl AppState {
         if self.tab_order.len() <= 1 {
             return Err("At least one terminal tab must remain open.".into());
         }
-        if let Some(s) = self.tabs.remove(tab_id) {
-            self.persist_session(&s);
-        }
+        self.tabs.remove(tab_id);
+        self.tab_titles.remove(tab_id);
         self.tab_order.retain(|id| id != tab_id);
+        if self.workspace_layout.active_tab_id == tab_id {
+            self.workspace_layout.active_tab_id = self.tab_order[0].clone();
+        }
+        if self.workspace_layout.secondary_tab_id.as_deref() == Some(tab_id) {
+            self.workspace_layout.secondary_tab_id = None;
+            self.workspace_layout.split_mode = SplitMode::None;
+        }
+        self.persist_shared_env();
+        self.persist_session_layout();
         Ok(self
             .tab_order
             .iter()
             .filter_map(|id| self.tabs.get(id).map(|s| self.tab_snapshot(id, s)))
             .collect())
+    }
+
+    pub fn rename_tab(&mut self, tab_id: &str, title: &str) -> Result<TabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        let clean: String = title.trim().chars().take(MAX_TAB_TITLE_LEN).collect();
+        if clean.is_empty() {
+            self.tab_titles.remove(tab_id);
+        } else {
+            self.tab_titles.insert(tab_id.to_string(), clean);
+        }
+        self.persist_session_layout();
+        Ok(self.tab_snapshot(tab_id, &self.tabs[tab_id]))
+    }
+
+    pub fn save_workspace_layout(&mut self, layout: WorkspaceLayout) -> WorkspaceLayout {
+        let mut clean = layout;
+        if !self.tabs.contains_key(&clean.active_tab_id) {
+            if let Some(first) = self.tab_order.first() {
+                clean.active_tab_id = first.clone();
+            }
+        }
+        if let Some(sec) = &clean.secondary_tab_id {
+            if !self.tabs.contains_key(sec) || sec == &clean.active_tab_id {
+                clean.secondary_tab_id = None;
+                clean.split_mode = SplitMode::None;
+            }
+        } else {
+            clean.split_mode = SplitMode::None;
+        }
+        self.workspace_layout = clean.clone();
+        self.persist_session_layout();
+        clean
     }
 
     pub fn execute_command(
@@ -312,51 +630,61 @@ impl AppState {
         let prev_xp = self.progress.xp;
         let distro = self.settings.active_distro;
         let assistant_mode = self.settings.assistant_mode;
+        let terminal_mode = self.settings.terminal_mode;
+        let error_mode = self.settings.error_mode;
 
-        let (exec, diagnosis, verification, unlocked_extra, lab_done_now) = {
-            let session = self
-                .tabs
-                .get_mut(tab_id)
-                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+        let active_lab = self.active_lab.clone();
+        let active_checks = self.active_lab_checks.clone();
 
-            let exec = session.execute(command);
-            let diagnosis = if assistant_mode == AssistantMode::Off {
-                None
-            } else {
-                diagnose_error(command, &exec, &session.cwd, distro, &session.vfs)
-            };
+        let (exec, diagnosis, verification, lab_passed_flag) =
+            self.with_live_session(tab_id, |session| {
+                let exec = session.execute(command);
+                let diagnosis = if terminal_mode == TerminalMode::Learn
+                    && error_mode == ErrorMode::Educational
+                    && assistant_mode != AssistantMode::Off
+                {
+                    diagnose_error(command, &exec, &session.cwd, distro, &session.vfs)
+                } else {
+                    None
+                };
 
-            let mut verification = None;
-            let mut extra_ach = Vec::new();
-            let mut lab_done_now = false;
-
-            if let Some(lab) = &self.active_lab {
-                let rep = verify_checks(session, &exec, &self.active_lab_checks);
-                if rep.passed {
-                    if lab.is_challenge {
-                        let (is_new, ach) = self.progress.mark_challenge_done(&lab.item_id, lab.xp);
-                        lab_done_now = is_new;
-                        extra_ach = ach;
-                    } else {
-                        let (is_new, ach) = self.progress.mark_exercise_done(&lab.item_id, lab.xp);
-                        lab_done_now = is_new;
-                        extra_ach = ach;
-                    }
+                let mut verification = None;
+                let mut passed = false;
+                if active_lab.is_some() {
+                    let rep = verify_checks(session, &exec, &active_checks);
+                    passed = rep.passed;
+                    verification = Some(rep);
                 }
-                verification = Some(rep);
-            }
 
-            (exec, diagnosis, verification, extra_ach, lab_done_now)
-        };
+                (exec, diagnosis, verification, passed)
+            })?;
+
+        let mut unlocked_extra = Vec::new();
+        let mut lab_done_now = false;
+        if lab_passed_flag {
+            if let Some(lab) = &self.active_lab {
+                if lab.is_challenge {
+                    let (is_new, ach) = self.progress.mark_challenge_done(&lab.item_id, lab.xp);
+                    lab_done_now = is_new;
+                    unlocked_extra = ach;
+                } else {
+                    let (is_new, ach) = self.progress.mark_exercise_done(&lab.item_id, lab.xp);
+                    lab_done_now = is_new;
+                    unlocked_extra = ach;
+                }
+            }
+        }
+
+        self.ensure_valid_tab_cwds(None, None);
+        self.vfs_revision += 1;
 
         let mut unlocked =
             self.progress
                 .record_command(command, &exec.parsed_commands, exec.exit_code);
         unlocked.extend(unlocked_extra);
 
-        if let Some(session) = self.tabs.get(tab_id) {
-            self.persist_session(session);
-        }
+        self.persist_shared_env();
+        self.persist_session_layout();
         self.persist_meta();
 
         let xp_gained = self.progress.xp.saturating_sub(prev_xp);
@@ -368,6 +696,7 @@ impl AppState {
             progress: self.progress.summary(),
             lab_completed_now: lab_done_now,
             xp_gained,
+            vfs_revision: self.vfs_revision,
         })
     }
 
@@ -378,17 +707,29 @@ impl AppState {
                 hint: None,
                 ghost_completion: None,
                 completions: Vec::new(),
+                replace_start: cursor,
+                replace_end: cursor,
+                active_token_index: None,
             };
         };
-        analyze_input(
-            line,
-            cursor,
-            &s.cwd,
-            s.profile.id,
-            &s.vfs,
-            &s.env,
-            self.settings.assistant_mode,
-        )
+        let effective_mode = if self.settings.terminal_mode == TerminalMode::Pro {
+            AssistantMode::Off
+        } else {
+            self.settings.assistant_mode
+        };
+        let ctx = AnalysisContext {
+            cwd: &s.cwd,
+            distro: s.profile.id,
+            vfs: &self.shared_vfs,
+            env: &s.env,
+            aliases: &s.aliases,
+            history: &s.history,
+            packages: Some(&self.shared_packages),
+            services: Some(&self.shared_services),
+            processes: Some(&self.shared_processes),
+            user: &s.user,
+        };
+        analyze_with_context(line, cursor, &ctx, effective_mode)
     }
 
     pub fn get_command_hover(&self, cmd: &str) -> Option<CommandDoc> {
@@ -400,17 +741,20 @@ impl AppState {
     }
 
     pub fn switch_distro(&mut self, distro: DistroId) -> Result<BootstrapState, String> {
-        // Save current active sessions first
-        if let Some(first_id) = self.tab_order.first().cloned() {
-            if let Some(s) = self.tabs.get(&first_id) {
-                self.persist_session(s);
-            }
-        }
+        // Persist current distro's environment and tab session layout before switching
+        self.persist_shared_env();
+        self.persist_session_layout();
+
         self.settings.active_distro = distro;
         self.progress.record_distro_visit(distro.as_str());
-        self.tabs.clear();
-        self.tab_order.clear();
-        let _ = self.create_tab_internal(distro);
+        let (vfs, pkgs, svcs, procs) = load_shared_env(&self.data_dir, distro);
+        self.shared_vfs = vfs;
+        self.shared_packages = pkgs;
+        self.shared_services = svcs;
+        self.shared_processes = procs;
+        self.vfs_revision += 1;
+
+        self.restore_or_init_tabs(distro);
         self.active_lab = None;
         self.active_lab_checks.clear();
         self.persist_meta();
@@ -420,19 +764,28 @@ impl AppState {
     pub fn reset_vfs(&mut self, tab_id: &str) -> Result<TabSnapshot, String> {
         let distro = self.settings.active_distro;
         let profile = get_profile(distro);
-        let fresh_vfs = build_initial_vfs(&profile);
-        let fresh_pkgs = PackageDatabase::for_distro(distro);
-        let fresh_session = ShellSession::with_state(profile, fresh_vfs, fresh_pkgs);
-        self.persist_session(&fresh_session);
-        self.tabs.insert(tab_id.to_string(), fresh_session);
-        // Also reset any other open tabs to clean state
-        for id in &self.tab_order {
-            if id != tab_id {
-                let s = self.load_session_for(distro);
-                self.tabs.insert(id.clone(), s);
-            }
+        let home = profile.home_dir(&profile.default_user);
+        self.shared_vfs = build_initial_vfs(&profile);
+        self.shared_packages = PackageDatabase::for_distro(distro);
+        self.shared_services = ServiceManager::default_for(&profile.hostname);
+        self.shared_processes =
+            ProcessTable::default_for(&profile.default_user, &profile.shell_name);
+        self.vfs_revision += 1;
+
+        for id in self.tab_order.clone() {
+            let mut fresh = self.make_tab_shell(distro);
+            fresh.cwd = home.clone();
+            fresh.prev_cwd = home.clone();
+            self.tabs.insert(id, fresh);
         }
-        Ok(self.tab_snapshot(tab_id, &self.tabs[tab_id]))
+        self.persist_shared_env();
+        self.persist_session_layout();
+        let target = if self.tabs.contains_key(tab_id) {
+            tab_id
+        } else {
+            &self.tab_order[0]
+        };
+        Ok(self.tab_snapshot(target, &self.tabs[target]))
     }
 
     pub fn get_lesson_detail(&mut self, lesson_id: &str) -> Result<Lesson, String> {
@@ -485,12 +838,12 @@ impl AppState {
             ),
         };
 
-        if let Some(session) = self.tabs.get_mut(tab_id) {
+        self.with_live_session(tab_id, |session| {
             apply_setup(session, &setup);
-        }
-        if let Some(session) = self.tabs.get(tab_id) {
-            self.persist_session(session);
-        }
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
 
         self.active_lab = Some(lab.clone());
         self.active_lab_checks = checks;
@@ -500,6 +853,319 @@ impl AppState {
     pub fn clear_active_lab(&mut self) {
         self.active_lab = None;
         self.active_lab_checks.clear();
+    }
+
+    // --- Live Visual Filesystem Explorer API (directly backed by `self.shared_vfs`) ---
+
+    fn build_node_entry(&self, abs_path: &str, name: &str) -> Result<VfsNodeEntry, String> {
+        let info = self
+            .shared_vfs
+            .lstat("/", abs_path)
+            .map_err(|e| e.to_string())?;
+        let (kind_str, symlink_target, child_count) = match &info.kind {
+            NodeKind::Directory { children } => ("dir", None, Some(children.len())),
+            NodeKind::File { .. } => ("file", None, None),
+            NodeKind::Symlink { target } => ("symlink", Some(target.clone()), None),
+            NodeKind::Device(_) => ("device", None, None),
+            NodeKind::ProcVirtual(_) => ("proc", None, None),
+            NodeKind::SysVirtual(_) => ("sys", None, None),
+        };
+        let is_executable = !info.kind.is_dir() && (info.meta.mode.bits() & 0o111 != 0);
+        Ok(VfsNodeEntry {
+            name: name.to_string(),
+            path: info.path,
+            kind: kind_str.into(),
+            is_dir: info.kind.is_dir(),
+            is_symlink: info.kind.is_symlink(),
+            is_hidden: name.starts_with('.'),
+            is_executable,
+            mode_rwx: format_mode(&info.kind, info.meta.mode),
+            mode_octal: info.meta.mode.format_octal(),
+            owner: info.meta.owner,
+            group: info.meta.group,
+            uid: info.meta.uid,
+            gid: info.meta.gid,
+            size_bytes: info.kind.size_bytes() as u64,
+            modified_at: info.meta.modified_at,
+            symlink_target,
+            child_count,
+        })
+    }
+
+    fn resolve_explorer_path(&self, tab_id: &str, path: &str) -> Result<String, String> {
+        let session = self
+            .tabs
+            .get(tab_id)
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+        let home = session.home();
+        let expanded = expand_tilde(path, &home);
+        Ok(normalize_path(&session.cwd, &expanded))
+    }
+
+    pub fn vfs_list_dir(
+        &self,
+        tab_id: &str,
+        path: &str,
+        show_hidden: bool,
+    ) -> Result<VfsDirListing, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let dir_entries = self
+            .shared_vfs
+            .list_dir("/", &abs, &user)
+            .map_err(|e| e.to_string())?;
+        let mut entries = Vec::with_capacity(dir_entries.len());
+        for de in dir_entries {
+            if !show_hidden && de.name.starts_with('.') {
+                continue;
+            }
+            let child_path = if abs == "/" {
+                format!("/{}", de.name)
+            } else {
+                format!("{}/{}", abs.trim_end_matches('/'), de.name)
+            };
+            if let Ok(entry) = self.build_node_entry(&child_path, &de.name) {
+                entries.push(entry);
+            }
+        }
+        entries.sort_by(|a, b| {
+            b.is_dir.cmp(&a.is_dir).then_with(|| {
+                a.name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase())
+            })
+        });
+        Ok(VfsDirListing {
+            path: abs,
+            entries,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_stat(&self, tab_id: &str, path: &str) -> Result<VfsNodeEntry, String> {
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let (_, name) = split_parent_name(&abs);
+        let display_name = if abs == "/" { "/" } else { &name };
+        self.build_node_entry(&abs, display_name)
+    }
+
+    pub fn vfs_read_preview(&self, tab_id: &str, path: &str) -> Result<VfsFilePreview, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let (_, name) = split_parent_name(&abs);
+        let meta = self.build_node_entry(&abs, if abs == "/" { "/" } else { &name })?;
+        let bytes = self
+            .shared_vfs
+            .read_file("/", &abs, &user)
+            .map_err(|e| e.to_string())?;
+        let total_bytes = bytes.len() as u64;
+        let truncated = bytes.len() > MAX_PREVIEW_BYTES;
+        let slice = if truncated {
+            &bytes[..MAX_PREVIEW_BYTES]
+        } else {
+            &bytes[..]
+        };
+        let is_binary = slice.contains(&0) || std::str::from_utf8(slice).is_err();
+        let content = if is_binary {
+            String::new()
+        } else {
+            String::from_utf8_lossy(slice).into_owned()
+        };
+        let line_count = if is_binary || content.is_empty() {
+            0
+        } else {
+            content.lines().count()
+        };
+
+        let editable = match self.shared_vfs.stat("/", &abs) {
+            Ok(info) => {
+                matches!(info.kind, NodeKind::File { .. })
+                    && !is_binary
+                    && !truncated
+                    && can_write(
+                        &user,
+                        info.meta.mode,
+                        info.meta.uid,
+                        info.meta.gid,
+                        &info.meta.group,
+                    )
+            }
+            Err(_) => false,
+        };
+
+        Ok(VfsFilePreview {
+            meta,
+            content,
+            is_binary,
+            truncated,
+            editable,
+            total_bytes,
+            line_count,
+        })
+    }
+
+    pub fn vfs_create_file(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        if self.shared_vfs.lstat("/", &abs).is_ok() {
+            return Err(format!("Cannot create '{}': File exists", abs));
+        }
+        self.shared_vfs
+            .write_file("/", &abs, content.as_bytes(), &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_write_file(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        self.shared_vfs
+            .write_file("/", &abs, content.as_bytes(), &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_mkdir(&mut self, tab_id: &str, path: &str) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        self.shared_vfs
+            .mkdir("/", &abs, Mode::new(0o755), &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_rename(
+        &mut self,
+        tab_id: &str,
+        old_path: &str,
+        new_path: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let old_abs = self.resolve_explorer_path(tab_id, old_path)?;
+        let new_abs = self.resolve_explorer_path(tab_id, new_path)?;
+        self.shared_vfs
+            .move_node("/", &old_abs, &new_abs, &user)
+            .map_err(|e| e.to_string())?;
+        self.ensure_valid_tab_cwds(Some(&old_abs), Some(&new_abs));
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+        Ok(VfsMutationResult {
+            path: new_abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_delete(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        recursive: bool,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        if abs == "/" {
+            return Err("Refusing to remove root directory '/'".into());
+        }
+        if recursive {
+            self.shared_vfs
+                .remove_all("/", &abs, &user)
+                .map_err(|e| e.to_string())?;
+        } else {
+            self.shared_vfs
+                .remove_file("/", &abs, &user)
+                .map_err(|e| e.to_string())?;
+        }
+        self.ensure_valid_tab_cwds(None, None);
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_search(
+        &self,
+        tab_id: &str,
+        root_path: &str,
+        query: &str,
+        show_hidden: bool,
+    ) -> Result<Vec<VfsNodeEntry>, String> {
+        let user = self.tab_user(tab_id)?;
+        let root_abs = self.resolve_explorer_path(tab_id, root_path)?;
+        let needle = query.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let skip_virtual = root_abs == "/";
+        let mut results = Vec::new();
+        let mut queue = VecDeque::new();
+        queue.push_back(root_abs);
+
+        while let Some(dir_path) = queue.pop_front() {
+            if results.len() >= MAX_SEARCH_RESULTS {
+                break;
+            }
+            let Ok(entries) = self.shared_vfs.list_dir("/", &dir_path, &user) else {
+                continue;
+            };
+            for de in entries {
+                if !show_hidden && de.name.starts_with('.') {
+                    continue;
+                }
+                let child_path = if dir_path == "/" {
+                    format!("/{}", de.name)
+                } else {
+                    format!("{}/{}", dir_path.trim_end_matches('/'), de.name)
+                };
+                if skip_virtual && (child_path == "/proc" || child_path == "/dev") {
+                    continue;
+                }
+                if de.name.to_ascii_lowercase().contains(&needle)
+                    || child_path.to_ascii_lowercase().contains(&needle)
+                {
+                    if let Ok(entry) = self.build_node_entry(&child_path, &de.name) {
+                        results.push(entry);
+                        if results.len() >= MAX_SEARCH_RESULTS {
+                            break;
+                        }
+                    }
+                }
+                if de.kind.is_dir() {
+                    queue.push_back(child_path);
+                }
+            }
+        }
+
+        Ok(results)
     }
 
     pub fn submit_assessment(
@@ -664,6 +1330,20 @@ impl AppState {
     }
 }
 
+fn load_shared_env(
+    data_dir: &Path,
+    distro: DistroId,
+) -> (Vfs, PackageDatabase, ServiceManager, ProcessTable) {
+    let profile = get_profile(distro);
+    let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
+        .unwrap_or_else(|_| build_initial_vfs(&profile));
+    let packages = load_json::<PackageDatabase>(&AppState::pkg_path_for(data_dir, distro))
+        .unwrap_or_else(|| PackageDatabase::for_distro(distro));
+    let services = ServiceManager::default_for(&profile.hostname);
+    let processes = ProcessTable::default_for(&profile.default_user, &profile.shell_name);
+    (vfs, packages, services, processes)
+}
+
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
     let raw = fs::read(path).ok()?;
     serde_json::from_slice(&raw).ok()
@@ -678,5 +1358,216 @@ fn save_json<T: Serialize>(path: &PathBuf, value: &T) {
         if fs::write(&tmp, raw).is_ok() {
             let _ = fs::rename(&tmp, path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn shared_vfs_syncs_across_tabs_and_visual_explorer() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab1 = state.tab_order[0].clone();
+        let tab2 = state.create_tab_internal(state.settings.active_distro).id;
+
+        // Mutate in tab1, immediately visible in tab2 & Explorer
+        let r1 = state
+            .execute_command(
+                &tab1,
+                "touch shared_from_t1.txt && echo hi > shared_from_t1.txt",
+            )
+            .unwrap();
+        assert_eq!(r1.exec.exit_code, 0);
+        let r2 = state
+            .execute_command(&tab2, "cat shared_from_t1.txt")
+            .unwrap();
+        assert_eq!(r2.exec.stdout, "hi\n");
+
+        let listing = state.vfs_list_dir(&tab2, "~", false).unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|e| e.name == "shared_from_t1.txt"));
+
+        // Mutate in Explorer, immediately visible in both tabs
+        let created = state
+            .vfs_create_file(&tab1, "~/from_explorer.txt", "live explorer data")
+            .unwrap();
+        assert!(created.revision > r1.vfs_revision);
+        let r3 = state
+            .execute_command(&tab2, "cat from_explorer.txt")
+            .unwrap();
+        assert_eq!(r3.exec.stdout, "live explorer data");
+
+        // Independent CWDs and histories across tabs
+        state.execute_command(&tab1, "cd /etc").unwrap();
+        assert_eq!(state.tabs[&tab1].cwd, "/etc");
+        assert_ne!(state.tabs[&tab2].cwd, "/etc");
+        assert!(!state.tabs[&tab1]
+            .history
+            .contains(&"cat from_explorer.txt".to_string()));
+    }
+
+    #[test]
+    fn explorer_crud_preview_binary_search_hidden_and_permissions() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        // mkdir, create_file, reject duplicate
+        let mdir = state.vfs_mkdir(&tab, "~/proj").unwrap();
+        assert!(mdir.path.ends_with("/proj"));
+        state
+            .vfs_create_file(&tab, "~/proj/notes.txt", "line1\nline2")
+            .unwrap();
+        assert!(state
+            .vfs_create_file(&tab, "~/proj/notes.txt", "dup")
+            .is_err());
+
+        // Hidden file visibility toggle
+        state
+            .vfs_create_file(&tab, "~/proj/.secret", "hidden")
+            .unwrap();
+        let no_hidden = state.vfs_list_dir(&tab, "~/proj", false).unwrap();
+        assert!(!no_hidden.entries.iter().any(|e| e.name == ".secret"));
+        let with_hidden = state.vfs_list_dir(&tab, "~/proj", true).unwrap();
+        assert!(with_hidden.entries.iter().any(|e| e.name == ".secret"));
+
+        // Preview & edit
+        let preview = state.vfs_read_preview(&tab, "~/proj/notes.txt").unwrap();
+        assert!(!preview.is_binary);
+        assert!(preview.editable);
+        assert_eq!(preview.line_count, 2);
+        state
+            .vfs_write_file(&tab, "~/proj/notes.txt", "updated\ncontent\n")
+            .unwrap();
+        let updated = state.vfs_read_preview(&tab, "~/proj/notes.txt").unwrap();
+        assert_eq!(updated.content, "updated\ncontent\n");
+
+        // Binary detection
+        let bin_path = state
+            .resolve_explorer_path(&tab, "~/proj/blob.bin")
+            .unwrap();
+        state
+            .shared_vfs
+            .write_file(
+                "/",
+                &bin_path,
+                &[0x00, 0x01, 0xff, 0x42],
+                &UserContext::root(),
+            )
+            .unwrap();
+        let bin_prev = state.vfs_read_preview(&tab, "~/proj/blob.bin").unwrap();
+        assert!(bin_prev.is_binary);
+        assert!(!bin_prev.editable);
+
+        // Search
+        let hits = state.vfs_search(&tab, "~", "notes", false).unwrap();
+        assert!(hits.iter().any(|e| e.name == "notes.txt"));
+        let hidden_hits = state.vfs_search(&tab, "~", "secret", false).unwrap();
+        assert!(hidden_hits.is_empty());
+        let hidden_hits_on = state.vfs_search(&tab, "~", "secret", true).unwrap();
+        assert!(hidden_hits_on.iter().any(|e| e.name == ".secret"));
+
+        // Rename updates tab cwd when inside renamed directory
+        state.execute_command(&tab, "cd ~/proj").unwrap();
+        state
+            .vfs_rename(&tab, "~/proj", "~/project_renamed")
+            .unwrap();
+        assert!(state.tabs[&tab].cwd.ends_with("/project_renamed"));
+
+        // Delete refuses root, allows recursive delete and heals tab cwd
+        assert!(state.vfs_delete(&tab, "/", true).is_err());
+        state.vfs_delete(&tab, "~/project_renamed", true).unwrap();
+        assert!(!state.shared_vfs.exists(
+            "/",
+            &state
+                .resolve_explorer_path(&tab, "~/project_renamed")
+                .unwrap()
+        ));
+        assert!(!state.tabs[&tab].cwd.ends_with("/project_renamed"));
+
+        // POSIX permission enforcement on /root for regular learner user
+        assert!(state.vfs_list_dir(&tab, "/root", false).is_err());
+    }
+
+    #[test]
+    fn tab_rename_and_session_restore_persist_across_restart() {
+        let dir = tempdir().unwrap();
+        let distro;
+        {
+            let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+            distro = state.settings.active_distro;
+            let t1 = state.tab_order[0].clone();
+            let t2 = state.create_tab_internal(distro).id;
+
+            state.rename_tab(&t1, "Logs").unwrap();
+            state.execute_command(&t1, "cd /var/log").unwrap();
+            state.execute_command(&t2, "cd /etc").unwrap();
+            state.save_workspace_layout(WorkspaceLayout {
+                active_tab_id: t1.clone(),
+                split_mode: SplitMode::Horizontal,
+                secondary_tab_id: Some(t2.clone()),
+                explorer_open: true,
+            });
+        }
+
+        // Re-initialize from disk
+        let restored = AppState::initialize(dir.path().to_path_buf(), None);
+        assert_eq!(restored.tab_order.len(), 2);
+        let t1 = &restored.tab_order[0];
+        let t2 = &restored.tab_order[1];
+        assert_eq!(
+            restored.tab_titles.get(t1).map(String::as_str),
+            Some("Logs")
+        );
+        assert_eq!(restored.tabs[t1].cwd, "/var/log");
+        assert_eq!(restored.tabs[t2].cwd, "/etc");
+        assert_eq!(restored.workspace_layout.split_mode, SplitMode::Horizontal);
+        assert!(restored.workspace_layout.explorer_open);
+        assert_eq!(
+            restored.workspace_layout.secondary_tab_id.as_deref(),
+            Some(t2.as_str())
+        );
+        assert!(restored.tabs[t1]
+            .history
+            .contains(&"cd /var/log".to_string()));
+    }
+
+    #[test]
+    fn learn_pro_and_error_modes_gate_hints_and_keep_completions() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        // Learn + Educational: hints & diagnosis present
+        let learn_a = state.analyze(&tab, "chmod 755 ", 10);
+        assert!(learn_a.hint.is_some());
+        let learn_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        assert!(learn_err.diagnosis.is_some());
+
+        // Learn + Standard errors: hints present, diagnosis suppressed
+        let mut s = state.settings.clone();
+        s.error_mode = ErrorMode::Standard;
+        state.update_settings(s);
+        assert!(state.analyze(&tab, "chmod 755 ", 10).hint.is_some());
+        let std_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        assert!(std_err.diagnosis.is_none());
+        assert!(!std_err.exec.stderr.is_empty());
+
+        // Pro mode: hints & diagnosis suppressed, Tab completions STILL active
+        let mut s2 = state.settings.clone();
+        s2.terminal_mode = TerminalMode::Pro;
+        s2.error_mode = ErrorMode::Educational;
+        state.update_settings(s2);
+        let pro_a = state.analyze(&tab, "chm", 3);
+        assert!(pro_a.hint.is_none());
+        assert_eq!(pro_a.ghost_completion.as_deref(), Some("od"));
+        assert!(!pro_a.completions.is_empty());
+        let pro_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        assert!(pro_err.diagnosis.is_none());
     }
 }

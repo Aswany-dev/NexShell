@@ -8,7 +8,8 @@ use tokio::sync::Mutex;
 
 use crate::state::{
     ActiveLab, AppSettings, AppState, AssessmentSubmission, BootstrapState, ExecuteResponse,
-    ProgressReport, TabSnapshot, UpdateCheckResponse,
+    ProgressReport, TabSnapshot, UpdateCheckResponse, VfsDirListing, VfsFilePreview,
+    VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
 };
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -31,6 +32,23 @@ pub async fn close_tab(
     tab_id: String,
 ) -> Result<Vec<TabSnapshot>, String> {
     state.lock().await.close_tab(&tab_id)
+}
+
+#[tauri::command]
+pub async fn rename_tab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    title: String,
+) -> Result<TabSnapshot, String> {
+    state.lock().await.rename_tab(&tab_id, &title)
+}
+
+#[tauri::command]
+pub async fn save_workspace_layout(
+    state: State<'_, SharedState>,
+    layout: WorkspaceLayout,
+) -> Result<WorkspaceLayout, String> {
+    Ok(state.lock().await.save_workspace_layout(layout))
 }
 
 #[tauri::command]
@@ -80,6 +98,97 @@ pub async fn reset_vfs(
     tab_id: String,
 ) -> Result<TabSnapshot, String> {
     state.lock().await.reset_vfs(&tab_id)
+}
+
+#[tauri::command]
+pub async fn vfs_list_dir(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    show_hidden: bool,
+) -> Result<VfsDirListing, String> {
+    state.lock().await.vfs_list_dir(&tab_id, &path, show_hidden)
+}
+
+#[tauri::command]
+pub async fn vfs_stat(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+) -> Result<VfsNodeEntry, String> {
+    state.lock().await.vfs_stat(&tab_id, &path)
+}
+
+#[tauri::command]
+pub async fn vfs_read_preview(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+) -> Result<VfsFilePreview, String> {
+    state.lock().await.vfs_read_preview(&tab_id, &path)
+}
+
+#[tauri::command]
+pub async fn vfs_create_file(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    content: String,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_create_file(&tab_id, &path, &content)
+}
+
+#[tauri::command]
+pub async fn vfs_write_file(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    content: String,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_write_file(&tab_id, &path, &content)
+}
+
+#[tauri::command]
+pub async fn vfs_mkdir(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_mkdir(&tab_id, &path)
+}
+
+#[tauri::command]
+pub async fn vfs_rename(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    old_path: String,
+    new_path: String,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_rename(&tab_id, &old_path, &new_path)
+}
+
+#[tauri::command]
+pub async fn vfs_delete(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    recursive: bool,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_delete(&tab_id, &path, recursive)
+}
+
+#[tauri::command]
+pub async fn vfs_search(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    root_path: String,
+    query: String,
+    show_hidden: bool,
+) -> Result<Vec<VfsNodeEntry>, String> {
+    state
+        .lock()
+        .await
+        .vfs_search(&tab_id, &root_path, &query, show_hidden)
 }
 
 #[tauri::command]

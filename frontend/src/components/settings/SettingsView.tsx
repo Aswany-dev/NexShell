@@ -1,7 +1,23 @@
 import React, { useState } from 'react';
 import { Download, Upload, RotateCcw, RefreshCw } from 'lucide-react';
 import { api } from '../../api/bridge';
-import type { AppSettings, AssistantMode } from '../../api/types';
+import type { AppSettings, AssistantMode, ErrorMode, TerminalMode } from '../../api/types';
+
+const SHORTCUTS = [
+  ['Ctrl+1 .. Ctrl+6', 'Switch sidebar view (Shell, Academy, Ref, Progress, Distros, Settings)'],
+  ['Ctrl+Shift+T', 'New terminal tab'],
+  ['Ctrl+Shift+W', 'Close focused terminal tab'],
+  ['F2', 'Rename focused terminal tab'],
+  ['Alt+Left / Alt+Right', 'Cycle between open tabs'],
+  ['Ctrl+Shift+D', 'Toggle vertical split pane (side-by-side)'],
+  ['Ctrl+Shift+H', 'Toggle horizontal split pane (top/bottom)'],
+  ['Ctrl+Shift+O', 'Switch focus between split panes'],
+  ['Ctrl+Shift+E / Ctrl+B', 'Toggle live Visual Filesystem Explorer'],
+  ['Ctrl+Shift+M', 'Toggle Learn Mode / Pro Mode'],
+  ['Tab / Ctrl+Space', 'Context-aware autocomplete'],
+  ['Ctrl+R', 'Reverse command history search'],
+  ['Ctrl+L', 'Clear focused terminal viewport'],
+];
 
 const THEMES = [
   { id: 'nexshell-dark', label: 'NexShell Dark', swatch: ['#0a0e14', '#10b981', '#22d3ee'] },
@@ -131,15 +147,39 @@ export const SettingsView: React.FC<Props> = ({
         </label>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span className="dock-section-title">Default Assistant Mode</span>
+          <span className="dock-section-title">Terminal Experience Mode</span>
+          <select
+            className="select-input"
+            value={settings.terminal_mode}
+            onChange={(e) => patch({ terminal_mode: e.target.value as TerminalMode })}
+          >
+            <option value="learn">Learn Mode (Hints, Breakdowns & Guided Errors)</option>
+            <option value="pro">Pro Mode (Minimal Terminal, Full Autocomplete)</option>
+          </select>
+        </label>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span className="dock-section-title">Error Explanations</span>
+          <select
+            className="select-input"
+            value={settings.error_mode}
+            onChange={(e) => patch({ error_mode: e.target.value as ErrorMode })}
+          >
+            <option value="educational">Educational (Linux Error + Cause + Fix + Lessons)</option>
+            <option value="standard">Standard (Authentic Linux stderr Only)</option>
+          </select>
+        </label>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span className="dock-section-title">Assistance Level (Learn Mode)</span>
           <select
             className="select-input"
             value={settings.assistant_mode}
             onChange={(e) => patch({ assistant_mode: e.target.value as AssistantMode })}
           >
-            <option value="guided">Guided (Syntax + Args + Flags + Errors)</option>
-            <option value="subtle">Subtle (Compact syntax bar + Errors)</option>
-            <option value="off">Off (Independent mode)</option>
+            <option value="guided">Guided (Syntax + Breakdown + Flags + Examples)</option>
+            <option value="subtle">Subtle (Compact syntax bar + Next step)</option>
+            <option value="off">Off (No inline hints; autocomplete stays active)</option>
           </select>
         </label>
 
@@ -155,6 +195,22 @@ export const SettingsView: React.FC<Props> = ({
             onChange={(e) => patch({ daily_xp_goal: Number(e.target.value) || 150 })}
           />
         </label>
+      </div>
+
+      <div className="panel-card" style={{ marginBottom: 14 }}>
+        <h2 className="dock-section-title">Keyboard Shortcuts</h2>
+        <table className="data-table">
+          <tbody>
+            {SHORTCUTS.map(([keys, desc]) => (
+              <tr key={keys}>
+                <td style={{ width: 210 }}>
+                  <span className="tag">{keys}</span>
+                </td>
+                <td style={{ color: 'var(--text-secondary)' }}>{desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="panel-card" style={{ marginBottom: 14 }}>

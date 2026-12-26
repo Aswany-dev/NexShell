@@ -13,6 +13,11 @@ import type {
   ProgressSummary,
   TabSnapshot,
   UpdateCheckResponse,
+  VfsDirListing,
+  VfsFilePreview,
+  VfsMutationResult,
+  VfsNodeEntry,
+  WorkspaceLayout,
 } from './types';
 
 declare global {
@@ -47,6 +52,9 @@ export const api = {
   getBootstrapState: () => call<BootstrapState>('get_bootstrap_state'),
   createTab: () => call<TabSnapshot>('create_tab'),
   closeTab: (tabId: string) => call<TabSnapshot[]>('close_tab', { tabId }),
+  renameTab: (tabId: string, title: string) => call<TabSnapshot>('rename_tab', { tabId, title }),
+  saveWorkspaceLayout: (layout: WorkspaceLayout) =>
+    call<WorkspaceLayout>('save_workspace_layout', { layout }),
   executeCommand: (tabId: string, command: string) =>
     call<ExecuteResponse>('execute_command', { tabId, command }),
   analyzeInput: (tabId: string, line: string, cursor: number) =>
@@ -56,6 +64,22 @@ export const api = {
   listCommands: () => call<CommandDoc[]>('list_commands'),
   switchDistro: (distro: string) => call<BootstrapState>('switch_distro', { distro }),
   resetVfs: (tabId: string) => call<TabSnapshot>('reset_vfs', { tabId }),
+  vfsListDir: (tabId: string, path: string, showHidden: boolean) =>
+    call<VfsDirListing>('vfs_list_dir', { tabId, path, showHidden }),
+  vfsStat: (tabId: string, path: string) => call<VfsNodeEntry>('vfs_stat', { tabId, path }),
+  vfsReadPreview: (tabId: string, path: string) =>
+    call<VfsFilePreview>('vfs_read_preview', { tabId, path }),
+  vfsCreateFile: (tabId: string, path: string, content: string) =>
+    call<VfsMutationResult>('vfs_create_file', { tabId, path, content }),
+  vfsWriteFile: (tabId: string, path: string, content: string) =>
+    call<VfsMutationResult>('vfs_write_file', { tabId, path, content }),
+  vfsMkdir: (tabId: string, path: string) => call<VfsMutationResult>('vfs_mkdir', { tabId, path }),
+  vfsRename: (tabId: string, oldPath: string, newPath: string) =>
+    call<VfsMutationResult>('vfs_rename', { tabId, oldPath, newPath }),
+  vfsDelete: (tabId: string, path: string, recursive: boolean) =>
+    call<VfsMutationResult>('vfs_delete', { tabId, path, recursive }),
+  vfsSearch: (tabId: string, rootPath: string, query: string, showHidden: boolean) =>
+    call<VfsNodeEntry[]>('vfs_search', { tabId, rootPath, query, showHidden }),
   getLessonDetail: (lessonId: string) => call<Lesson>('get_lesson_detail', { lessonId }),
   startLessonExercise: (tabId: string, lessonId: string, exerciseIndex: number) =>
     call<ActiveLab>('start_lesson_exercise', { tabId, lessonId, exerciseIndex }),
