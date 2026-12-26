@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/context';
 import type { I18nKey } from '../i18n/en';
+import { Tooltip } from './ui/primitives';
 
 export type NavView =
   | 'terminal'
@@ -36,22 +37,25 @@ const ITEMS: { id: NavView; labelKey: I18nKey; shortcut: string; icon: React.FC<
 ];
 
 export const Sidebar: React.FC<Props> = ({ active, onSelect }) => {
-  const { t } = useI18n();
+  const { t, isRtl } = useI18n();
   return (
     <nav className="sidebar" aria-label="Main navigation">
       {ITEMS.map((item) => {
         const Icon = item.icon;
         const label = t(item.labelKey);
         return (
+          <Tooltip key={item.id} label={`${label} (${item.shortcut})`} side={isRtl ? 'left' : 'right'}>
           <button
-            key={item.id}
             className={`nav-item ${active === item.id ? 'active' : ''}`}
             onClick={() => onSelect(item.id)}
-            title={`${label} (${item.shortcut})`}
+            aria-label={label}
+            aria-current={active === item.id ? 'page' : undefined}
           >
-            <Icon size={18} />
+            <Icon size={17} />
             <span className="nav-label">{label}</span>
+            <span className="nav-shortcut" aria-hidden="true">{item.shortcut}</span>
           </button>
+          </Tooltip>
         );
       })}
     </nav>

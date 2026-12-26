@@ -15,11 +15,15 @@ export const AR_DICT: Record<I18nKey, string> = {
   'tb.learn': 'تعلّم',
   'tb.pro': 'احترافي',
   'tb.guided': 'موجّه',
-  'tb.subtle': 'مختصر',
-  'tb.off': 'إيقاف',
+  'tb.subtle': 'بمساعدة',
+  'tb.off': 'مستقل',
   'tb.updates': 'التحديثات',
   'tb.update': 'تحديث',
   'tb.switchLang': 'Switch language to English',
+  'tb.assistanceLevel': 'مستوى المساعدة',
+  'tb.guidedHint': 'إرشاد كامل أثناء الكتابة',
+  'tb.assistedHint': 'بنية الأمر واقتراحات جزئية',
+  'tb.independentHint': 'بدون اقتراحات تلقائية',
 
   // Terminal / Errors / Assistant
   'term.resetFs': 'إعادة ضبط النظام',

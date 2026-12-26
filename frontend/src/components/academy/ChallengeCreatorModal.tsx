@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileUp, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ChallengeScenario, CheckRule, VfsSetupAction } from '../../api/types';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, useRestoreFocusOnClose } from '../ui/primitives';
 
 interface Props {
   initialMode: 'create' | 'edit' | 'import';
@@ -171,6 +172,7 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
   const [importJson, setImportJson] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useRestoreFocusOnClose(true);
 
   const buildPayload = (): ChallengeScenario => ({
     id: id.trim(),
@@ -261,11 +263,16 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card creator-modal" onClick={(e) => e.stopPropagation()}>
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="modal-card creator-modal" aria-describedby={undefined}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <strong>{editingChallenge ? 'Edit Custom Challenge' : 'Custom Challenge Creator'}</strong>
+            <DialogTitle asChild>
+              <strong>{editingChallenge ? 'Edit Custom Challenge' : 'Custom Challenge Creator'}</strong>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Build or import a custom Linux challenge for the Academy.
+            </DialogDescription>
             <div className="mode-toggle">
               <button
                 type="button"
@@ -289,9 +296,11 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
               </button>
             </div>
           </div>
-          <button type="button" className="tab-close" onClick={onClose} aria-label="Close modal">
-            <X size={16} />
-          </button>
+          <DialogClose asChild>
+            <button type="button" className="tab-close" aria-label="Close modal">
+              <X size={16} />
+            </button>
+          </DialogClose>
         </div>
 
         <div className="creator-body">
@@ -553,7 +562,7 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

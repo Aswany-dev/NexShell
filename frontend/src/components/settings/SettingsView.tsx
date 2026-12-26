@@ -11,6 +11,7 @@ import type {
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
 import { PluginManagerPanel } from './PluginManagerPanel';
+import { Input, Select } from '../ui/primitives';
 
 const SHORTCUTS = [
   ['Ctrl+1 .. Ctrl+7', 'Switch sidebar view (Shell, Academy, Docs, Progress, Distros, Settings, Scripts)'],
@@ -187,8 +188,7 @@ export const SettingsView: React.FC<Props> = ({
           <div className="panel-card" style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span className="dock-section-title">{t('set.language')}</span>
-              <select
-                className="select-input"
+              <Select
                 value={settings.language || 'en'}
                 onChange={(e) => {
                   const lang = e.target.value as UiLanguage;
@@ -198,17 +198,16 @@ export const SettingsView: React.FC<Props> = ({
               >
                 <option value="en">English (LTR)</option>
                 <option value="ar">العربية (RTL)</option>
-              </select>
+              </Select>
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span className="dock-section-title">{t('set.dailyGoal')}</span>
-              <input
+              <Input
                 type="number"
                 min={25}
                 max={1000}
                 step={25}
-                className="text-input"
                 value={settings.daily_xp_goal}
                 onChange={(e) => patch({ daily_xp_goal: Number(e.target.value) || 150 })}
               />
@@ -239,39 +238,36 @@ export const SettingsView: React.FC<Props> = ({
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span className="dock-section-title">{t('set.termMode')}</span>
-              <select
-                className="select-input"
+              <Select
                 value={settings.terminal_mode}
                 onChange={(e) => patch({ terminal_mode: e.target.value as TerminalMode })}
               >
                 <option value="learn">Learn Mode (Hints, Breakdowns &amp; Guided Errors)</option>
                 <option value="pro">Pro Mode (Minimal Terminal, Full Autocomplete)</option>
-              </select>
+              </Select>
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span className="dock-section-title">{t('set.errorMode')}</span>
-              <select
-                className="select-input"
+              <Select
                 value={settings.error_mode}
                 onChange={(e) => patch({ error_mode: e.target.value as ErrorMode })}
               >
                 <option value="educational">Educational (Linux Error + Cause + Fix + Lessons)</option>
                 <option value="standard">Standard (Authentic Linux stderr Only)</option>
-              </select>
+              </Select>
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: '1 / -1' }}>
               <span className="dock-section-title">{t('set.assistantMode')}</span>
-              <select
-                className="select-input"
+              <Select
                 value={settings.assistant_mode}
                 onChange={(e) => patch({ assistant_mode: e.target.value as AssistantMode })}
               >
                 <option value="guided">Guided (Syntax + Breakdown + Flags + Examples)</option>
                 <option value="subtle">Subtle (Compact syntax bar + Next step)</option>
                 <option value="off">Off (No inline hints; autocomplete stays active)</option>
-              </select>
+              </Select>
             </label>
           </div>
 

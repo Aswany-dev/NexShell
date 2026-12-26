@@ -1,0 +1,215 @@
+/* UI primitive styles — token-driven, theme-agnostic (PR 1).
+   Pairs with src/components/ui/primitives.tsx. */
+
+.nx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: var(--text-secondary-size);
+  font-weight: var(--weight-medium);
+  transition: border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.nx-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+.nx-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.nx-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: var(--weight-semibold);
+}
+.nx-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--text-on-accent);
+}
+.nx-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.nx-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: transparent;
+}
+.nx-btn-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.nx-input,
+.nx-select {
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-default);
+  background: var(--surface-terminal);
+  color: var(--text-primary);
+  font-size: var(--text-secondary-size);
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+.nx-input:hover,
+.nx-select:hover {
+  border-color: var(--border-strong);
+}
+.nx-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* Tooltip */
+.nx-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.nx-tooltip {
+  position: absolute;
+  z-index: 120;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-popover);
+  animation: nx-fade-in var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+}
+
+/* Dialog */
+.nx-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(2, 6, 12, 0.62);
+  animation: nx-fade-in var(--dur-med) var(--ease-standard);
+}
+.nx-dialog {
+  position: fixed;
+  z-index: 101;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border-radius: var(--radius-dialog);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-dialog), var(--highlight-top);
+  animation: nx-dialog-in var(--dur-med) var(--ease-standard);
+}
+.nx-dialog-title {
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-bold);
+  color: var(--text-primary);
+}
+.nx-dialog-description {
+  font-size: var(--text-caption);
+  color: var(--text-muted);
+}
+
+/* Dropdown menu + popover share the elevated surface treatment */
+.nx-menu,
+.nx-popover {
+  z-index: 110;
+  min-width: 200px;
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-popover), var(--highlight-top);
+  animation: nx-fade-in var(--dur-fast) var(--ease-standard);
+}
+.nx-popover {
+  padding: var(--space-3);
+}
+.nx-menu-label {
+  padding: 6px 8px 4px;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.nx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  font: inherit;
+  font-size: var(--text-secondary-size);
+  color: var(--text-secondary);
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.nx-menu-item:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.nx-menu-separator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border-default);
+}
+
+@keyframes nx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nx-dialog-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 6px)); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+
+.nx-tooltip-bottom { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.nx-tooltip-top { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.nx-tooltip-right { left: calc(100% + 8px); top: 50%; transform: translateY(-50%); }
+.nx-tooltip-left { right: calc(100% + 8px); top: 50%; transform: translateY(-50%); }
+
+/* Menu / popover anchoring */
+.nx-overlay-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.nx-menu, .nx-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+}
+.nx-overlay-start { inset-inline-start: 0; }
+.nx-overlay-end { inset-inline-end: 0; }
+.nx-menu-item:hover:not(:disabled), .nx-menu-item:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* Visually hidden but available to screen readers (dialog descriptions). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
