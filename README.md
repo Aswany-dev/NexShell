@@ -254,6 +254,7 @@ cargo build --release --bin nexshell-manifest-gen
 <a id="documentation"></a>
 ## Documentation
 
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Visual identity, library evaluation, Obsidian/Daylight tokens, motion, audio, and accessibility guidelines
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Crate boundaries, execution pipeline, isolation guarantees, and runtime caps
 - [docs/COMMANDS.md](docs/COMMANDS.md) — Auto-generated reference for all 98 canonical commands and 9 aliases
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Reproducible release-mode performance & memory benchmarks

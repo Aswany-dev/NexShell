@@ -61,6 +61,25 @@ pub enum UiLanguage {
     Ar,
 }
 
+fn default_accent_color() -> String {
+    "emerald".into()
+}
+fn default_cursor_style() -> String {
+    "bar".into()
+}
+fn default_ghost_opacity() -> f32 {
+    0.42
+}
+fn default_true() -> bool {
+    true
+}
+fn default_sound_volume() -> f32 {
+    0.45
+}
+fn default_experience_level() -> String {
+    "beginner".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
@@ -77,6 +96,30 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     pub active_distro: DistroId,
     pub line_height: f32,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default = "default_cursor_style")]
+    pub cursor_style: String,
+    #[serde(default = "default_ghost_opacity")]
+    pub ghost_opacity: f32,
+    #[serde(default = "default_true")]
+    pub sound_enabled: bool,
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: f32,
+    #[serde(default = "default_true")]
+    pub sound_errors: bool,
+    #[serde(default = "default_true")]
+    pub sound_achievements: bool,
+    #[serde(default = "default_true")]
+    pub animations_enabled: bool,
+    #[serde(default)]
+    pub reduced_motion: bool,
+    #[serde(default)]
+    pub onboarding_completed: bool,
+    #[serde(default = "default_experience_level")]
+    pub experience_level: String,
+    #[serde(default = "default_true")]
+    pub show_welcome_on_start: bool,
 }
 
 impl Default for AppSettings {
@@ -93,6 +136,18 @@ impl Default for AppSettings {
             auto_check_updates: true,
             active_distro: DistroId::Ubuntu,
             line_height: 1.5,
+            accent_color: default_accent_color(),
+            cursor_style: default_cursor_style(),
+            ghost_opacity: default_ghost_opacity(),
+            sound_enabled: true,
+            sound_volume: default_sound_volume(),
+            sound_errors: true,
+            sound_achievements: true,
+            animations_enabled: true,
+            reduced_motion: false,
+            onboarding_completed: false,
+            experience_level: default_experience_level(),
+            show_welcome_on_start: true,
         }
     }
 }
@@ -2091,7 +2146,11 @@ impl AppState {
         Ok(self.plugins.clone())
     }
 
-    pub fn update_settings(&mut self, settings: AppSettings) -> AppSettings {
+    pub fn update_settings(&mut self, mut settings: AppSettings) -> AppSettings {
+        settings.ghost_opacity = settings.ghost_opacity.clamp(0.15, 0.85);
+        settings.sound_volume = settings.sound_volume.clamp(0.0, 1.0);
+        settings.font_size = settings.font_size.clamp(11, 22);
+        settings.line_height = settings.line_height.clamp(1.2, 2.0);
         self.progress.daily_xp_goal = settings.daily_xp_goal;
         self.settings = settings;
         self.persist_meta();
@@ -2760,5 +2819,34 @@ add_ten "$1"
         state.update_settings(settings);
         let reloaded = AppState::initialize(dir.path().to_path_buf(), None);
         assert_eq!(reloaded.settings.language, UiLanguage::Ar);
+    }
+
+    #[test]
+    fn legacy_settings_json_deserializes_with_defaults() {
+        let legacy = r#"{
+            "theme": "nexshell-dark",
+            "font_size": 14,
+            "font_family": "JetBrains Mono, monospace",
+            "assistant_mode": "guided",
+            "daily_xp_goal": 200,
+            "auto_check_updates": false,
+            "active_distro": "ubuntu",
+            "line_height": 1.5
+        }"#;
+        let parsed: AppSettings =
+            serde_json::from_str(legacy).expect("legacy settings deserialize");
+        assert_eq!(parsed.daily_xp_goal, 200);
+        assert_eq!(parsed.accent_color, "emerald");
+        assert_eq!(parsed.cursor_style, "bar");
+        assert!((parsed.ghost_opacity - 0.42).abs() < 0.001);
+        assert!(parsed.sound_enabled);
+        assert!((parsed.sound_volume - 0.45).abs() < 0.001);
+        assert!(parsed.sound_errors);
+        assert!(parsed.sound_achievements);
+        assert!(parsed.animations_enabled);
+        assert!(!parsed.reduced_motion);
+        assert!(!parsed.onboarding_completed);
+        assert_eq!(parsed.experience_level, "beginner");
+        assert!(parsed.show_welcome_on_start);
     }
 }

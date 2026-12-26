@@ -224,6 +224,27 @@ def run_cmd_in_terminal(page, text: str) -> None:
     page.wait_for_timeout(280)
 
 
+def dismiss_overlays(page) -> None:
+    """Close transient toasts/banners so gallery captures don't cover primary UI."""
+    try:
+        lvl_btn = page.locator('button[aria-label="Dismiss level-up notification"]')
+        if lvl_btn.count() > 0:
+            lvl_btn.first.click(timeout=600)
+            page.wait_for_timeout(120)
+    except Exception:
+        pass
+    for _ in range(5):
+        close_btns = page.locator(".ui-toast-close")
+        if close_btns.count() == 0:
+            break
+        try:
+            close_btns.first.click(timeout=600)
+        except Exception:
+            break
+        page.wait_for_timeout(80)
+    page.wait_for_timeout(200)
+
+
 def main() -> int:
     if not PREVIEW_BIN.exists() or not MANIFEST_GEN_BIN.exists():
         print("ERROR: build nexshell-preview and nexshell-manifest-gen first.", file=sys.stderr)
@@ -280,41 +301,6 @@ def main() -> int:
         )
         wait_for_port("127.0.0.1", vite_port)
 
-        # Seed realistic activity so Progress Dashboard looks rich and authentic
-        preview_url = f"http://127.0.0.1:{preview_port}"
-        boot = api_post(preview_url, "get_bootstrap_state")
-        tab_id = boot["tabs"][0]["id"]
-        for c in [
-            "touch script.sh",
-            "chmod 755 script.sh",
-            "mkdir -p ~/projects/web",
-            "echo 'server { listen 80; }' > ~/projects/web/nginx.conf",
-            "grep -i listen ~/projects/web/nginx.conf",
-            "ls -la",
-            "systemctl status nginx",
-            "syscheck",
-        ]:
-            api_post(preview_url, "execute_command", {"tabId": tab_id, "command": c})
-
-        # Create a manual snapshot so Snapshots tab has real content too
-        api_post(
-            preview_url,
-            "create_snapshot",
-            {
-                "tabId": tab_id,
-                "name": "Before nginx tuning",
-                "description": "Clean Ubuntu workspace with deploy script ready",
-            },
-        )
-
-        # Submit one quick assessment to seed lesson completion & XP
-        try:
-            detail = api_post(preview_url, "get_lesson_detail", {"lessonId": "l1-intro"})
-            answers = [q["correct_index"] for q in detail["assessment"]]
-            api_post(preview_url, "submit_assessment", {"lessonId": "l1-intro", "answers": answers})
-        except Exception:
-            pass
-
         chrome_exec = "/usr/bin/google-chrome" if Path("/usr/bin/google-chrome").exists() else None
         captured_paths: list[Path] = []
 
@@ -324,12 +310,66 @@ def main() -> int:
                 headless=True,
                 args=["--no-sandbox", "--disable-dev-shm-usage"],
             )
-            page = browser.new_page(viewport={"width": 1280, "height": 760})
-            page.goto(f"http://127.0.0.1:{vite_port}", wait_until="networkidle")
-            page.wait_for_selector(".term-input-real", timeout=15000)
-            page.wait_for_timeout(450)
+            page = browser.new_page(viewport={"width": 1360, "height": 840})
 
-            # 1. Terminal Workspace + Smart Error + Learn While Typing + Lesson Dock
+            # 0. Fresh-profile Welcome & Onboarding hero screenshot (before seeding progress)
+            page.goto(f"http://127.0.0.1:{vite_port}", wait_until="networkidle")
+            page.wait_for_selector(".welcome-shell", timeout=15000)
+            page.wait_for_timeout(450)
+            shot = SHOTS_DIR / "welcome-onboarding.png"
+            page.screenshot(path=str(shot))
+            captured_paths.append(shot)
+
+            # Now seed realistic activity so returning-user views look rich and authentic
+            preview_url = f"http://127.0.0.1:{preview_port}"
+            boot = api_post(preview_url, "get_bootstrap_state")
+            tab_id = boot["tabs"][0]["id"]
+            settings = dict(boot["settings"])
+            settings["onboarding_completed"] = True
+            settings["show_welcome_on_start"] = True
+            api_post(preview_url, "update_settings", {"settings": settings})
+
+            for c in [
+                "touch script.sh",
+                "chmod 755 script.sh",
+                "mkdir -p ~/projects/web",
+                "echo 'server { listen 80; }' > ~/projects/web/nginx.conf",
+                "grep -i listen ~/projects/web/nginx.conf",
+                "ls -la",
+                "systemctl status nginx",
+                "syscheck",
+            ]:
+                api_post(preview_url, "execute_command", {"tabId": tab_id, "command": c})
+
+            api_post(
+                preview_url,
+                "create_snapshot",
+                {
+                    "tabId": tab_id,
+                    "name": "Before nginx tuning",
+                    "description": "Clean Ubuntu workspace with deploy script ready",
+                },
+            )
+
+            try:
+                detail = api_post(preview_url, "get_lesson_detail", {"lessonId": "l1-intro"})
+                answers = [q["correct_index"] for q in detail["assessment"]]
+                api_post(preview_url, "submit_assessment", {"lessonId": "l1-intro", "answers": answers})
+            except Exception:
+                pass
+
+            # Reload into returning-user Home dashboard
+            page.reload(wait_until="networkidle")
+            page.wait_for_selector(".home-grid", timeout=15000)
+            page.wait_for_timeout(450)
+            shot = SHOTS_DIR / "welcome-home.png"
+            page.screenshot(path=str(shot))
+            captured_paths.append(shot)
+
+            # 1. Terminal Workspace + Smart Error + Learn While Typing
+            page.keyboard.press("Control+1")
+            page.wait_for_selector(".term-input-real", timeout=15000)
+            page.wait_for_timeout(350)
             run_cmd_in_terminal(page, "neofetch")
             run_cmd_in_terminal(page, "ls -la")
             run_cmd_in_terminal(page, "cd /home/nonexistent")
@@ -347,7 +387,6 @@ def main() -> int:
             page.wait_for_timeout(300)
             page.keyboard.press("Control+Shift+d")
             page.wait_for_timeout(400)
-            # Click README.txt in explorer to show metadata/preview
             readme_row = page.locator(".fe-row", has_text="README.txt").first
             if readme_row.count() > 0:
                 readme_row.click()
@@ -356,28 +395,53 @@ def main() -> int:
             page.screenshot(path=str(shot))
             captured_paths.append(shot)
 
-            # Close split & explorer cleanly for next views
             page.keyboard.press("Control+Shift+d")
             page.keyboard.press("Control+Shift+e")
             page.wait_for_timeout(200)
 
-            # 3. Learning Academy — 12 Tracks & Lesson View
+            # 3. Learning Academy — 6-stage Learning Path
             page.keyboard.press("Control+2")
-            page.wait_for_timeout(450)
+            page.wait_for_selector(".academy-shell", timeout=10000)
+            dismiss_overlays(page)
+            page.wait_for_timeout(300)
             shot = SHOTS_DIR / "academy-lesson.png"
             page.screenshot(path=str(shot))
             captured_paths.append(shot)
 
+            # 3b. 3-Area Interactive Lesson Studio with live transparent ghost-text
+            cont_btn = page.locator(".academy-shell button", has_text="Continue").first
+            if cont_btn.count() == 0:
+                cont_btn = page.locator(".academy-shell .path-lesson-card").first
+            if cont_btn.count() > 0:
+                cont_btn.click()
+                page.wait_for_selector(".lesson-studio", timeout=10000)
+                dismiss_overlays(page)
+                studio_inp = page.locator(".lesson-studio .term-input-real").first
+                if studio_inp.count() > 0:
+                    studio_inp.click()
+                    studio_inp.press("Control+l")
+                    page.wait_for_timeout(200)
+                page.wait_for_timeout(350)
+                shot = SHOTS_DIR / "academy-studio.png"
+                page.screenshot(path=str(shot))
+                captured_paths.append(shot)
+                back_btn = page.locator("button", has_text="Learning Path").first
+                if back_btn.count() > 0:
+                    back_btn.click()
+                    page.wait_for_timeout(300)
+
             # 4. Academy — Realistic Challenges & Custom Challenge Creator
-            page.locator(".academy-mode-btn", has_text="Challenges").click()
-            page.wait_for_timeout(350)
+            page.locator('[role="tab"]', has_text="Challenges").click()
+            dismiss_overlays(page)
+            page.wait_for_timeout(250)
             shot = SHOTS_DIR / "academy-challenges.png"
             page.screenshot(path=str(shot))
             captured_paths.append(shot)
 
             # 5. Progress & Learning Analytics Dashboard
             page.keyboard.press("Control+4")
-            page.wait_for_timeout(450)
+            dismiss_overlays(page)
+            page.wait_for_timeout(350)
             shot = SHOTS_DIR / "progress-dashboard.png"
             page.screenshot(path=str(shot))
             captured_paths.append(shot)
@@ -389,7 +453,7 @@ def main() -> int:
             page.screenshot(path=str(shot))
             captured_paths.append(shot)
 
-            # 7. Bash Scripting Playground (with executed trace debugger)
+            # 7. Bash Scripting Playground (with executed trace debugger + centered Level-Up banner)
             page.keyboard.press("Control+7")
             page.wait_for_timeout(450)
             fn_tpl = page.locator("button", has_text="Functions, local & return").first
@@ -412,7 +476,8 @@ def main() -> int:
             lang_btn = page.locator("header button", has_text="عربي").first
             if lang_btn.count() > 0:
                 lang_btn.click()
-                page.wait_for_timeout(350)
+                page.wait_for_timeout(300)
+            dismiss_overlays(page)
             inp_ar = page.locator(".term-input-real").first
             inp_ar.click()
             inp_ar.fill("chmod 755 script.sh")
@@ -425,10 +490,11 @@ def main() -> int:
             en_btn = page.locator("header button", has_text="EN").first
             if en_btn.count() > 0:
                 en_btn.click()
-                page.wait_for_timeout(250)
+                page.wait_for_timeout(200)
+            dismiss_overlays(page)
 
             # 9. Update Notification Modal (genuine Ed25519-verified v1.0.0 -> v1.0.1 diff)
-            upd_btn = page.locator("header button", has_text="Update").first
+            upd_btn = page.locator('header button[aria-label="Open updates dialog"]').first
             if upd_btn.count() > 0:
                 upd_btn.click()
                 page.wait_for_timeout(700)
@@ -438,12 +504,15 @@ def main() -> int:
 
             browser.close()
 
-        # Build optimized animated walkthrough GIF (960x570, adaptive palette)
+        # Build optimized animated walkthrough GIF (960x592, adaptive palette)
         frames: list[Image.Image] = []
         gif_order = [
+            "welcome-onboarding.png",
+            "welcome-home.png",
             "terminal-workspace.png",
             "vfs-explorer-split.png",
             "academy-lesson.png",
+            "academy-studio.png",
             "academy-challenges.png",
             "progress-dashboard.png",
             "distro-selector.png",
@@ -454,7 +523,7 @@ def main() -> int:
         for name in gif_order:
             p_img = SHOTS_DIR / name
             if p_img.exists():
-                im = Image.open(p_img).convert("RGB").resize((960, 570), Image.Resampling.LANCZOS)
+                im = Image.open(p_img).convert("RGB").resize((960, 592), Image.Resampling.LANCZOS)
                 frames.append(im.convert("P", palette=Image.Palette.ADAPTIVE, colors=256))
         gif_path = SHOTS_DIR / "nexshell-demo.gif"
         if frames:
@@ -462,7 +531,7 @@ def main() -> int:
                 gif_path,
                 save_all=True,
                 append_images=frames[1:],
-                duration=1600,
+                duration=1500,
                 loop=0,
                 optimize=True,
             )

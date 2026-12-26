@@ -1,17 +1,37 @@
 import React from 'react';
 import {
-  Flame,
-  Trophy,
-  Target,
-  Award,
-  Gauge,
-  Clock,
-  Sparkles,
   AlertTriangle,
+  Archive,
   ArrowRight,
+  Award,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
   Compass,
+  Crown,
+  FileCode2,
+  Flame,
+  FolderPlus,
+  Gauge,
+  GitMerge,
+  Layers,
+  Lock,
+  Server,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Terminal,
+  Trophy,
+  Zap,
 } from 'lucide-react';
 import type { ProgressReport, SkillLevel } from '../../api/types';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
+import { ProgressBar } from '../ui/ProgressBar';
+import { RichText } from '../ui/RichText';
 
 interface Props {
   report: ProgressReport | null;
@@ -28,19 +48,47 @@ function formatDuration(secs: number | null): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-function skillTagClass(skill: SkillLevel): string {
-  if (skill === 'mastered') return 'green';
-  if (skill === 'advanced') return 'cyan';
-  if (skill === 'intermediate') return 'amber';
-  return '';
+function skillBadgeTone(skill: SkillLevel): 'accent' | 'info' | 'warning' | 'neutral' {
+  if (skill === 'mastered') return 'accent';
+  if (skill === 'advanced') return 'info';
+  if (skill === 'intermediate') return 'warning';
+  return 'neutral';
 }
 
-function difficultyTagClass(diff: string): string {
+function difficultyBadgeTone(diff: string): 'accent' | 'warning' | 'danger' | 'neutral' {
   const d = diff.toLowerCase();
-  if (d === 'beginner') return 'green';
-  if (d === 'intermediate') return 'amber';
-  if (d === 'advanced' || d === 'professional') return 'red';
-  return '';
+  if (d === 'beginner') return 'accent';
+  if (d === 'intermediate') return 'warning';
+  if (d === 'advanced' || d === 'professional') return 'danger';
+  return 'neutral';
+}
+
+function AchievementIcon({ icon }: { icon: string }) {
+  const props = { size: 15, strokeWidth: 1.75 };
+  switch (icon) {
+    case 'terminal': return <Terminal {...props} />;
+    case 'zap': return <Zap {...props} />;
+    case 'flame': return <Flame {...props} />;
+    case 'award': return <Award {...props} />;
+    case 'git-merge': return <GitMerge {...props} />;
+    case 'shield': return <Shield {...props} />;
+    case 'shield-check': return <ShieldCheck {...props} />;
+    case 'lock': return <Lock {...props} />;
+    case 'archive': return <Archive {...props} />;
+    case 'server': return <Server {...props} />;
+    case 'layers': return <Layers {...props} />;
+    case 'check-circle': return <CheckCircle2 {...props} />;
+    case 'book-open': return <BookOpen {...props} />;
+    case 'trophy': return <Trophy {...props} />;
+    case 'compass': return <Compass {...props} />;
+    case 'calendar': return <Calendar {...props} />;
+    case 'target': return <Target {...props} />;
+    case 'file-code': return <FileCode2 {...props} />;
+    case 'sparkles': return <Sparkles {...props} />;
+    case 'folder-plus': return <FolderPlus {...props} />;
+    case 'crown': return <Crown {...props} />;
+    default: return <Award {...props} />;
+  }
 }
 
 function getLast14Days(): { key: string; label: string }[] {
@@ -68,7 +116,13 @@ export const ProgressView: React.FC<Props> = ({
   onOpenPlayground,
 }) => {
   if (!report) {
-    return <div className="page-scroll">Loading progress...</div>;
+    return (
+      <div className="page-scroll">
+        <div className="analytics-wrap" style={{ color: 'var(--text-muted)' }}>
+          Loading learning progress...
+        </div>
+      </div>
+    );
   }
 
   const { summary } = report;
@@ -91,314 +145,308 @@ export const ProgressView: React.FC<Props> = ({
 
   return (
     <div className="page-scroll">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Learning Analytics & Mastery</h1>
-          <p className="page-subtitle">
-            Practical-exercise-driven skill levels, challenge telemetry, daily activity, and personalized recommendations — stored locally.
-          </p>
-        </div>
-        <span className="dock-badge" style={{ fontSize: 12, padding: '4px 10px' }}>
-          Level {summary.level} · {summary.level_title}
-        </span>
-      </div>
-
-      {/* 6 KPI Cards */}
-      <div className="analytics-kpi-grid" style={{ marginBottom: 18 }}>
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Gauge size={12} /> Overall Proficiency
+      <div className="analytics-wrap">
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <div>
+            <h1 className="page-title">Progress &amp; Mastery</h1>
+            <p className="page-subtitle">
+              Practical skill levels, daily learning momentum, command accuracy, and milestones stored locally on your machine.
+            </p>
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4, color: 'var(--accent)' }}>
-            {report.overall_proficiency_pct}%
-          </div>
-          <div className="xp-mini-track" style={{ width: '100%', height: 6, marginTop: 8 }}>
-            <div className="xp-mini-fill" style={{ width: `${report.overall_proficiency_pct}%` }} />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            Weighted: lessons, labs, mastery & accuracy
-          </div>
+          <Badge tone="accent">
+            Level {summary.level} · {summary.level_title}
+          </Badge>
         </div>
 
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Award size={12} /> Total XP
+        {/* Single calm horizontal metrics band */}
+        <section className="analytics-metrics-band" aria-label="Learning summary metrics">
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Gauge size={12} /> Proficiency</span>
+            <span className="analytics-metric-val" style={{ color: 'var(--accent)' }}>
+              {report.overall_proficiency_pct}%
+            </span>
+            <ProgressBar value={report.overall_proficiency_pct} height={3} />
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4 }}>{summary.xp}</div>
-          <div className="xp-mini-track" style={{ width: '100%', height: 6, marginTop: 8 }}>
-            <div className="xp-mini-fill" style={{ width: `${lvlPct}%` }} />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            {summary.xp_in_level} / {summary.xp_for_next_level} XP to Level {summary.level + 1}
-          </div>
-        </div>
 
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Target size={12} /> Daily Goal
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Award size={12} /> Total XP</span>
+            <span className="analytics-metric-val">{summary.xp}</span>
+            <span className="analytics-metric-sub tabular">
+              {lvlPct}% to Lv {summary.level + 1}
+            </span>
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4 }}>
-            {summary.today_xp} / {summary.daily_xp_goal}
-          </div>
-          <div className="xp-mini-track" style={{ width: '100%', height: 6, marginTop: 8 }}>
-            <div className="xp-mini-fill" style={{ width: `${goalPct}%`, background: 'var(--cyan)' }} />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            {goalPct}% completed today
-          </div>
-        </div>
 
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Flame size={12} /> Streak
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Target size={12} /> Daily Goal</span>
+            <span className="analytics-metric-val">
+              {summary.today_xp}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}>/{summary.daily_xp_goal}</span>
+            </span>
+            <ProgressBar value={goalPct} tone="info" height={3} />
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4, color: 'var(--amber)' }}>
-            {summary.current_streak}d
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
-            Longest streak: {summary.longest_streak} day{summary.longest_streak === 1 ? '' : 's'}
-          </div>
-        </div>
 
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Trophy size={12} /> Curriculum
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Flame size={12} /> Streak</span>
+            <span className="analytics-metric-val" style={{ color: 'var(--amber)' }}>
+              {summary.current_streak}d
+            </span>
+            <span className="analytics-metric-sub tabular">Best: {summary.longest_streak}d</span>
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4 }}>
-            {summary.completed_lessons_count} / {report.total_lessons}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
-            {summary.completed_exercises_count} exercises · {summary.completed_challenges_count} challenges
-          </div>
-        </div>
 
-        <div className="panel-card">
-          <div className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Clock size={12} /> Challenge Speed
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Trophy size={12} /> Lessons</span>
+            <span className="analytics-metric-val">
+              {summary.completed_lessons_count}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}>/{report.total_lessons}</span>
+            </span>
+            <span className="analytics-metric-sub tabular">
+              {summary.completed_exercises_count} labs · {summary.completed_challenges_count} ch
+            </span>
           </div>
-          <div style={{ fontSize: 25, fontWeight: 700, marginTop: 4 }}>
-            {formatDuration(report.avg_challenge_duration_secs)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
-            {report.total_hints_used} hint{report.total_hints_used === 1 ? '' : 's'} revealed · {report.challenge_history.length} solved
-          </div>
-        </div>
-      </div>
 
-      {/* Actionable Recommendations */}
-      {report.recommendations.length > 0 && (
-        <div className="panel-card" style={{ marginBottom: 18 }}>
-          <h2 className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Sparkles size={12} color="var(--cyan)" /> Recommended Next Steps
-          </h2>
-          <div className="rec-grid">
-            {report.recommendations.map((rec, idx) => (
-              <div key={`${rec.kind}-${rec.target_id}-${idx}`} className="rec-card">
-                <div>
-                  <span className="tag" style={{ marginBottom: 4 }}>{rec.kind}</span>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{rec.title}</div>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
-                    {rec.reason}
-                  </p>
+          <div className="analytics-metric">
+            <span className="analytics-metric-label"><Clock size={12} /> Avg Speed</span>
+            <span className="analytics-metric-val">{formatDuration(report.avg_challenge_duration_secs)}</span>
+            <span className="analytics-metric-sub tabular">
+              {report.challenge_history.length} solved
+            </span>
+          </div>
+        </section>
+
+        {/* Recommended Next Steps */}
+        {report.recommendations.length > 0 && (
+          <section>
+            <div className="analytics-section-head">
+              <h2 className="analytics-section-title">
+                <Sparkles size={14} style={{ color: 'var(--accent)' }} /> Recommended Next Steps
+              </h2>
+            </div>
+            <div className="rec-list">
+              {report.recommendations.map((rec, idx) => (
+                <div key={`${rec.kind}-${rec.target_id}-${idx}`} className="rec-item">
+                  <div>
+                    <Badge tone={rec.kind === 'command' ? 'warning' : 'neutral'}>{rec.kind}</Badge>
+                    <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 8 }}>{rec.title}</div>
+                    <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
+                      <RichText text={rec.reason} />
+                    </p>
+                  </div>
+                  <Button
+                    variant={idx === 0 ? 'primary' : 'secondary'}
+                    size="xs"
+                    style={{ alignSelf: 'flex-start' }}
+                    onClick={() => handleRecommendation(rec.kind, rec.target_id)}
+                  >
+                    {rec.action_label} <ArrowRight size={12} />
+                  </Button>
                 </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Weak Areas Callout */}
+        {report.weak_commands.length > 0 && (
+          <div className="notice-banner weak-banner">
+            <AlertTriangle size={15} style={{ color: 'var(--danger)', flexShrink: 0 }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <strong>Worth practicing:</strong>
+              {report.weak_commands.map((w) => (
                 <button
                   type="button"
-                  className="icon-btn primary"
-                  style={{ alignSelf: 'flex-start', marginTop: 8 }}
-                  onClick={() => handleRecommendation(rec.kind, rec.target_id)}
+                  key={w.command}
+                  className="ui-badge ui-badge-danger mono"
+                  onClick={() => onTryCommand(`${w.command} `)}
+                  title="Practice command in terminal"
                 >
-                  {rec.action_label} <ArrowRight size={11} />
+                  {w.command} ({w.accuracy_pct}%)
                 </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Weak Areas Banner */}
-      {report.weak_commands.length > 0 && (
-        <div className="notice-banner weak-banner" style={{ marginBottom: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <AlertTriangle size={14} color="var(--amber)" />
-            <strong>Weak Areas:</strong>
-            {report.weak_commands.map((w) => (
-              <button
-                type="button"
-                key={w.command}
-                className="tag red"
-                style={{ cursor: 'pointer' }}
-                onClick={() => onTryCommand(`${w.command} `)}
-                title="Try command in terminal"
-              >
-                {w.command} ({w.accuracy_pct}% acc · {w.hints_used} hints)
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 14-Day Daily Activity Chart */}
-      <div className="panel-card" style={{ marginBottom: 18 }}>
-        <h2 className="dock-section-title">Daily Learning Activity (Last 14 Days)</h2>
-        <div className="activity-chart">
-          {last14.map((d) => {
-            const xp = report.daily_log[d.key] || 0;
-            const hPct = xp > 0 ? Math.max(8, Math.round((xp / maxDayXp) * 100)) : 2;
-            return (
-              <div key={d.key} className="activity-col" title={`${d.key}: ${xp} XP`}>
-                <div className="activity-val mono">{xp > 0 ? xp : ''}</div>
-                <div className="activity-bar-wrap">
-                  <div
-                    className={`activity-bar ${xp > 0 ? 'has-xp' : ''}`}
-                    style={{ height: `${hPct}%` }}
-                  />
-                </div>
-                <div className="activity-lbl mono">{d.label}</div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 12 Learning Tracks Progress */}
-      <div className="panel-card" style={{ marginBottom: 18 }}>
-        <h2 className="dock-section-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <Compass size={12} /> 12 Learning Tracks Progress
-        </h2>
-        <div className="track-progress-grid">
-          {report.track_progress.map((t) => (
-            <div key={t.id} className="track-prog-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontWeight: 600, fontSize: 12 }}>
-                  {t.order}. {t.title}
-                </span>
-                <span className={`tag ${difficultyTagClass(t.difficulty)}`}>{t.difficulty}</span>
-              </div>
-              <div className="xp-mini-track" style={{ width: '100%', height: 5, marginTop: 6 }}>
-                <div className="xp-mini-fill" style={{ width: `${t.pct}%` }} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                <span>
-                  {t.completed_lessons}/{t.total_lessons} lessons
-                  {t.total_challenges > 0 && ` · ${t.completed_challenges}/${t.total_challenges} ch`}
-                </span>
-                <span className="mono">{t.pct}%</span>
-              </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Command Mastery Matrix */}
-      <div className="panel-card" style={{ marginBottom: 18 }}>
-        <h2 className="dock-section-title">Command Mastery Matrix (Practical Skill Levels)</h2>
-        {report.mastery.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)' }}>Run commands and complete exercises in the terminal to build practical skill telemetry.</p>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Command</th>
-                <th>Runs</th>
-                <th>Accuracy</th>
-                <th>Flags</th>
-                <th>Labs (Ex/Ch)</th>
-                <th>Hints</th>
-                <th>Skill Level</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.mastery.map((row) => (
-                <tr key={row.command}>
-                  <td className="mono" style={{ color: 'var(--tok-cmd)', fontWeight: 600 }}>{row.command}</td>
-                  <td>{row.executions}</td>
-                  <td style={{ color: row.accuracy_pct >= 75 ? 'var(--accent)' : row.accuracy_pct >= 50 ? 'var(--amber)' : 'var(--danger)' }}>
-                    {row.accuracy_pct}%
-                  </td>
-                  <td>{row.flags_count}</td>
-                  <td className="mono">{row.exercises_passed}/{row.challenges_passed}</td>
-                  <td style={{ color: row.hints_used > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
-                    {row.hints_used}
-                  </td>
-                  <td>
-                    <span className={`tag ${row.needs_practice ? 'red' : skillTagClass(row.skill_level)}`}>
-                      {row.skill_level}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          </div>
         )}
-      </div>
 
-      {/* Challenge History */}
-      <div className="panel-card" style={{ marginBottom: 18 }}>
-        <h2 className="dock-section-title">Challenge History ({report.challenge_history.length})</h2>
-        {report.challenge_history.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            Complete a lesson challenge or realistic scenario to log completion time, hints used, and XP earned.
-          </p>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Challenge</th>
-                <th>Difficulty</th>
-                <th>Duration</th>
-                <th>Hints</th>
-                <th>XP</th>
-                <th>Completed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.challenge_history.map((c, idx) => (
-                <tr key={`${c.id}-${idx}`}>
-                  <td style={{ fontWeight: 600 }}>{c.title}</td>
-                  <td><span className={`tag ${difficultyTagClass(c.difficulty)}`}>{c.difficulty}</span></td>
-                  <td className="mono">{formatDuration(c.duration_secs)}</td>
-                  <td>{c.hints_used}</td>
-                  <td style={{ color: 'var(--accent)' }}>+{c.xp_earned}</td>
-                  <td className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {c.completed_at.slice(0, 10)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Achievements */}
-      <div className="panel-card">
-        <h2 className="dock-section-title">
-          Achievements ({summary.achievements_count} / {summary.total_achievements})
-        </h2>
-        <div className="panel-grid">
-          {report.all_achievements.map((ach) => {
-            const unlocked = unlockedIds.has(ach.id);
-            return (
-              <div
-                key={ach.id}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 4,
-                  border: `1px solid ${unlocked ? 'rgba(16,185,129,0.5)' : 'var(--border)'}`,
-                  background: unlocked ? 'var(--accent-dim)' : 'var(--bg-term)',
-                  opacity: unlocked ? 1 : 0.55,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, color: unlocked ? 'var(--accent)' : 'var(--text-primary)' }}>
-                    {ach.title}
-                  </span>
-                  <span className={`tag ${unlocked ? 'green' : ''}`}>+{ach.xp_bonus} XP</span>
+        {/* 14-Day Activity Chart */}
+        <section className="panel-card">
+          <div className="analytics-section-head">
+            <h2 className="analytics-section-title">Daily Learning Activity (14 Days)</h2>
+            <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Goal: {summary.daily_xp_goal} XP/day
+            </span>
+          </div>
+          <div className="activity-chart">
+            {last14.map((d) => {
+              const xp = report.daily_log[d.key] || 0;
+              const hPct = xp > 0 ? Math.max(8, Math.round((xp / maxDayXp) * 100)) : 3;
+              return (
+                <div key={d.key} className="activity-col" title={`${d.key}: ${xp} XP`}>
+                  <div className="activity-val mono">{xp > 0 ? xp : ''}</div>
+                  <div className="activity-bar-wrap">
+                    <div
+                      className={`activity-bar ${xp > 0 ? 'has-xp' : ''}`}
+                      style={{ height: `${hPct}%` }}
+                    />
+                  </div>
+                  <div className="activity-lbl mono">{d.label}</div>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{ach.description}</div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Achievements */}
+        <section>
+          <div className="analytics-section-head">
+            <h2 className="analytics-section-title">
+              <Trophy size={14} style={{ color: 'var(--accent)' }} /> Achievements
+            </h2>
+            <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {summary.achievements_count} / {summary.total_achievements} unlocked
+            </span>
+          </div>
+          <div className="achievement-grid">
+            {report.all_achievements.map((ach) => {
+              const unlocked = unlockedIds.has(ach.id);
+              return (
+                <div
+                  key={ach.id}
+                  className={`achievement-tile ${unlocked ? 'is-unlocked' : 'is-locked'}`}
+                >
+                  <div className="achievement-icon" aria-hidden="true">
+                    <AchievementIcon icon={ach.icon} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>{ach.title}</span>
+                      <Badge tone={unlocked ? 'accent' : 'neutral'}>+{ach.xp_bonus} XP</Badge>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.4 }}>
+                      <RichText text={ach.description} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Command Mastery Matrix */}
+        <section className="panel-card">
+          <div className="analytics-section-head">
+            <h2 className="analytics-section-title">Command Mastery</h2>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Driven by exercises &amp; real accuracy
+            </span>
+          </div>
+          {report.mastery.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Terminal size={18} />}
+              title="No command history yet"
+              description="Run commands in the terminal or start a lesson to track practical skill mastery."
+            />
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table tabular">
+                <thead>
+                  <tr>
+                    <th>Command</th>
+                    <th>Runs</th>
+                    <th>Accuracy</th>
+                    <th>Flags</th>
+                    <th>Labs (Ex/Ch)</th>
+                    <th>Skill Level</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.mastery.map((row) => (
+                    <tr key={row.command}>
+                      <td className="mono" style={{ color: 'var(--tok-cmd)', fontWeight: 600 }}>{row.command}</td>
+                      <td>{row.executions}</td>
+                      <td style={{ color: row.accuracy_pct >= 75 ? 'var(--accent)' : row.accuracy_pct >= 50 ? 'var(--amber)' : 'var(--danger)' }}>
+                        {row.accuracy_pct}%
+                      </td>
+                      <td>{row.flags_count}</td>
+                      <td className="mono">{row.exercises_passed}/{row.challenges_passed}</td>
+                      <td>
+                        <Badge tone={row.needs_practice ? 'danger' : skillBadgeTone(row.skill_level)}>
+                          {row.skill_level}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* 12 Learning Tracks Progress */}
+        <section>
+          <div className="analytics-section-head">
+            <h2 className="analytics-section-title">
+              <Compass size={14} /> Learning Tracks Progress
+            </h2>
+          </div>
+          <div className="track-progress-grid">
+            {report.track_progress.map((tr) => (
+              <div key={tr.id} className="track-prog-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 7 }}>
+                  <span style={{ fontWeight: 600, fontSize: 12 }}>
+                    {tr.order}. {tr.title}
+                  </span>
+                  <Badge tone={difficultyBadgeTone(tr.difficulty)}>{tr.difficulty}</Badge>
+                </div>
+                <ProgressBar value={tr.pct} height={4} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }} className="tabular">
+                  <span>
+                    {tr.completed_lessons}/{tr.total_lessons} lessons
+                    {tr.total_challenges > 0 && ` · ${tr.completed_challenges}/${tr.total_challenges} ch`}
+                  </span>
+                  <span className="mono">{tr.pct}%</span>
+                </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Challenge History */}
+        <section className="panel-card">
+          <div className="analytics-section-head">
+            <h2 className="analytics-section-title">Challenge History ({report.challenge_history.length})</h2>
+          </div>
+          {report.challenge_history.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<ShieldCheck size={18} />}
+              title="No completed challenges yet"
+              description="Solve a lesson challenge or realistic troubleshooting scenario to record your speed and XP."
+            />
+          ) : (
+            <table className="data-table tabular">
+              <thead>
+                <tr>
+                  <th>Challenge</th>
+                  <th>Difficulty</th>
+                  <th>Duration</th>
+                  <th>XP</th>
+                  <th>Completed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.challenge_history.map((c, idx) => (
+                  <tr key={`${c.id}-${idx}`}>
+                    <td style={{ fontWeight: 600 }}>{c.title}</td>
+                    <td><Badge tone={difficultyBadgeTone(c.difficulty)}>{c.difficulty}</Badge></td>
+                    <td className="mono">{formatDuration(c.duration_secs)}</td>
+                    <td style={{ color: 'var(--accent)', fontWeight: 600 }}>+{c.xp_earned}</td>
+                    <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {c.completed_at.slice(0, 10)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
       </div>
     </div>
   );

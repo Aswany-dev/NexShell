@@ -1,10 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, CornerDownLeft, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  CornerDownLeft,
+  Search,
+} from 'lucide-react';
 import { api } from '../../api/bridge';
 import type {
+  ActiveLab,
   AssistantMode,
   CommandDoc,
   CompletionItem,
+  CursorStyle,
   DistroProfile,
   ErrorDiagnosis,
   ErrorMode,
@@ -13,9 +22,11 @@ import type {
   TerminalMode,
   VerificationReport,
 } from '../../api/types';
-import { renderAnsi } from '../../utils/ansi';
-import { AssistantBar } from './AssistantBar';
 import { useI18n } from '../../i18n/context';
+import { renderAnsi } from '../../utils/ansi';
+import { buildSuccessFeedback, computeGuidanceState } from '../../utils/guidedLearning';
+import { RichText } from '../ui/RichText';
+import { AssistantBar } from './AssistantBar';
 
 export interface HistoryEntry {
   id: number;
@@ -25,6 +36,7 @@ export interface HistoryEntry {
   stderr: string;
   exitCode: number;
   diagnosis: ErrorDiagnosis | null;
+  coachNote?: string | null;
 }
 
 interface Props {
@@ -33,6 +45,10 @@ interface Props {
   terminalMode: TerminalMode;
   assistantMode: AssistantMode;
   errorMode: ErrorMode;
+  cursorStyle?: CursorStyle;
+  ghostOpacity?: number;
+  activeLab?: ActiveLab | null;
+  labCommandsRun?: string[];
   entries: HistoryEntry[];
   isFocused: boolean;
   isSplit: boolean;
@@ -94,6 +110,7 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
             {renderAnsi(displayedStdout)}
             {isLarge && (
               <button
+                type="button"
                 className="diag-fix-btn"
                 style={{ marginTop: 6, display: 'inline-block' }}
                 onClick={(e) => {
@@ -107,6 +124,16 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
           </div>
         )}
         {item.stderr && <div className="term-stderr" dir="ltr">{renderAnsi(item.stderr)}</div>}
+        {item.coachNote && showDiagnosis && item.exitCode === 0 && (
+          <div className="term-success-ribbon" dir={isRtl ? 'rtl' : 'ltr'} style={{ padding: '6px 10px', marginTop: 6 }}>
+            <div className="term-success-ribbon-main" style={{ alignItems: 'center' }}>
+              <CheckCircle2 size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                <RichText text={item.coachNote} />
+              </span>
+            </div>
+          </div>
+        )}
         {item.diagnosis && showDiagnosis && (
           <div
             className="term-diagnosis"
@@ -116,7 +143,7 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
             <div className="diag-head-row">
               <div className="diag-head">
                 <AlertTriangle size={13} />
-                <span>{t('err.title')}: {item.diagnosis.headline}</span>
+                <span>{t('err.title')}: <RichText text={item.diagnosis.headline} /></span>
               </div>
               <button
                 type="button"
@@ -130,12 +157,16 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
             {item.diagnosis.root_cause && (
               <div className="diag-block">
                 <span className="diag-label">{t('err.why')}: </span>
-                <span style={{ color: 'var(--text-secondary)' }}>{item.diagnosis.root_cause}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  <RichText text={item.diagnosis.root_cause} />
+                </span>
               </div>
             )}
             <div className="diag-block">
               <span className="diag-label">{t('err.fix')}: </span>
-              <span style={{ color: 'var(--text-primary)' }}>{item.diagnosis.suggestion}</span>
+              <span style={{ color: 'var(--text-primary)' }}>
+                <RichText text={item.diagnosis.suggestion} />
+              </span>
             </div>
             <div className="diag-actions-row">
               {item.diagnosis.suggested_command && (
@@ -145,7 +176,7 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
                   dir="ltr"
                   onClick={() => onRunSuggested(item.diagnosis!.suggested_command!)}
                 >
-                  <CornerDownLeft size={10} style={{ marginInlineEnd: 4, verticalAlign: 'middle' }} />
+                  <CornerDownLeft size={10} />
                   {item.diagnosis.suggested_command}
                 </button>
               )}
@@ -167,7 +198,7 @@ const TerminalEntryRow = React.memo<EntryRowProps>(
               )}
               {item.diagnosis.learning_resources.length > 0 && (
                 <div className="diag-pills-inline">
-                  <BookOpen size={11} color="var(--cyan)" />
+                  <BookOpen size={11} style={{ color: 'var(--cyan)' }} />
                   <span className="diag-label">{t('err.resources')}:</span>
                   {item.diagnosis.learning_resources.map((res) => (
                     <button
@@ -197,6 +228,10 @@ export const TerminalPane: React.FC<Props> = ({
   terminalMode,
   assistantMode,
   errorMode,
+  cursorStyle = 'bar',
+  ghostOpacity = 0.42,
+  activeLab = null,
+  labCommandsRun = [],
   entries,
   isFocused,
   isSplit,
@@ -220,6 +255,7 @@ export const TerminalPane: React.FC<Props> = ({
   const [rSearchQuery, setRSearchQuery] = useState('');
   const [hoverDoc, setHoverDoc] = useState<CommandDoc | null>(null);
   const [busy, setBusy] = useState(false);
+  const [inputFocused, setInputFocused] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -241,13 +277,25 @@ export const TerminalPane: React.FC<Props> = ({
   }, [prefillCommand, isFocused, onConsumePrefill]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [entries.length, tab.prompt]);
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight });
+  }, [entries.length, tab.prompt, activeLab?.item_id]);
 
   useEffect(() => {
-    if (!input) {
-      return;
-    }
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (inputFocused || el.scrollHeight - el.scrollTop - el.clientHeight < 180) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [inputFocused]);
+
+  useEffect(() => {
+    if (!input) return;
     const timer = window.setTimeout(() => {
       api
         .analyzeInput(tab.id, input, cursor)
@@ -331,6 +379,22 @@ export const TerminalPane: React.FC<Props> = ({
   const effectiveShowCompletions = input && showCompletions && completions.length > 0;
   const safeSelectedIdx =
     completions.length > 0 ? Math.min(selectedCompletionIdx, completions.length - 1) : 0;
+
+  // Live transparent command guidance (active even when input === '')
+  const guidance = useMemo(
+    () =>
+      computeGuidanceState({
+        activeLab,
+        labCommandsRun,
+        input,
+        terminalMode,
+        assistantMode,
+      }),
+    [activeLab, labCommandsRun, input, terminalMode, assistantMode],
+  );
+
+  const activeGhostText = guidance.ghostSuffix ?? effectiveAnalysis?.ghost_completion ?? null;
+  const isGuidedGhost = Boolean(guidance.ghostSuffix && guidance.isGuidedGhost);
 
   const triggerAutocomplete = async (forceOpen: boolean) => {
     let cur = effectiveAnalysis;
@@ -425,12 +489,26 @@ export const TerminalPane: React.FC<Props> = ({
     }
     if (e.key === 'Tab') {
       e.preventDefault();
+      // NEVER auto-execute: Tab only fills the next token chunk into the input box.
+      if (
+        terminalMode === 'learn' &&
+        (assistantMode === 'guided' || assistantMode === 'subtle') &&
+        guidance.tabAcceptValue &&
+        !effectiveShowCompletions
+      ) {
+        setInputAndFocus(guidance.tabAcceptValue, guidance.tabAcceptValue.length);
+        return;
+      }
       void triggerAutocomplete(false);
       return;
     }
-    if (e.key === 'ArrowRight' && effectiveAnalysis?.ghost_completion && e.currentTarget.selectionStart === input.length) {
+    if (
+      e.key === 'ArrowRight' &&
+      activeGhostText &&
+      e.currentTarget.selectionStart === input.length
+    ) {
       e.preventDefault();
-      const next = input + effectiveAnalysis.ghost_completion;
+      const next = input + activeGhostText;
       setInputAndFocus(next, next.length);
       return;
     }
@@ -495,38 +573,54 @@ export const TerminalPane: React.FC<Props> = ({
   const showDiagnosis =
     terminalMode === 'learn' && errorMode === 'educational' && assistantMode !== 'off';
 
+  const useCustomCursor = cursorStyle === 'block' || cursorStyle === 'underline';
+  const charAtCursor = input[cursor] || (activeGhostText ? activeGhostText[0] : ' ');
+  const ghostAfterCursor =
+    useCustomCursor && cursor === input.length && activeGhostText
+      ? activeGhostText.slice(1)
+      : activeGhostText;
+
   return (
     <div
       className={`term-pane ${isSplit && isFocused ? 'pane-focused' : ''}`}
+      style={{ '--ghost-opacity': String(ghostOpacity) } as React.CSSProperties}
       onMouseDown={onFocus}
       onClick={() => !rSearchOpen && inputRef.current?.focus()}
     >
       <div className="term-scroll" ref={scrollRef} dir="ltr">
-        <div className={`term-banner ${terminalMode === 'pro' ? 'pro-minimal' : ''}`}>
-          {terminalMode === 'pro' ? (
-            <>
-              <div style={{ opacity: 0.78 }}>{distro.motd.trim()}</div>
-              <div style={{ marginTop: 2, fontSize: 10, color: 'var(--text-muted)' }}>
-                {t('term.proBanner')}
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <strong>{distro.name} {distro.version}</strong> — {distro.codename} (NexShell Simulated Environment)
-              </div>
-              <div style={{ opacity: 0.85 }}>{distro.motd.trim()}</div>
-              <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
-                Tip: Type <code>help</code>, press <code>Tab</code> / <code>Ctrl+Space</code> for context-aware autocomplete, or switch to <strong>Pro</strong> mode (<code>Ctrl+Shift+M</code>). Isolated virtual filesystem — host OS untouched.
-              </div>
-            </>
-          )}
-        </div>
+        {!activeLab && (
+          <div className={`term-banner ${terminalMode === 'pro' ? 'pro-minimal' : ''}`}>
+            {terminalMode === 'pro' ? (
+              <>
+                <div style={{ opacity: 0.78 }}>{distro.motd.trim()}</div>
+                <div style={{ marginTop: 2, fontSize: 10.5, color: 'var(--text-muted)' }}>
+                  {t('term.proBanner')}
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <strong>{distro.name} {distro.version}</strong> — {distro.codename}{' '}
+                  <span style={{ color: 'var(--text-muted)' }}>(Simulated Linux Environment)</span>
+                </div>
+                <div style={{ opacity: 0.85 }}>{distro.motd.trim()}</div>
+                <div style={{ marginTop: 4, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Try <code className="inline-code">help</code>, <code className="inline-code">ls -la</code>, or press <kbd className="ui-kbd">Tab</kbd> for smart autocomplete. Isolated virtual filesystem — host OS untouched.
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {entries.map((item) => (
           <TerminalEntryRow
             key={item.id}
-            item={item}
+            item={{
+              ...item,
+              coachNote:
+                item.coachNote ??
+                (activeLab && item.exitCode === 0 ? buildSuccessFeedback(item.command, item.exitCode) : null),
+            }}
             showDiagnosis={showDiagnosis}
             onRunSuggested={handleRunSuggested}
             onPrefill={setInputAndFocus}
@@ -535,40 +629,81 @@ export const TerminalPane: React.FC<Props> = ({
           />
         ))}
 
-        {/* Live syntax-highlighted input line */}
+        {/* Live syntax-highlighted input line with transparent ghost-text demonstration */}
         <div className="term-input-row" dir="ltr">
           <span className="term-prompt-prefix">{renderAnsi(tab.prompt)}</span>
           <div className="term-input-wrap">
             <div className="term-input-mirror" aria-hidden="true">
-              {effectiveAnalysis?.tokens.length ? (
-                effectiveAnalysis.tokens.map((tok, i) => (
+              {useCustomCursor && cursor < input.length ? (
+                <>
+                  <span>{input.slice(0, cursor)}</span>
                   <span
-                    key={i}
-                    className={`tok-${tok.kind}`}
-                    onMouseEnter={() => tok.kind === 'command' && handleTokenHover(tok.text)}
-                    onMouseLeave={() => setHoverDoc(null)}
-                    style={{
-                      pointerEvents:
-                        tok.kind === 'command' && terminalMode === 'learn' && assistantMode !== 'off'
-                          ? 'auto'
-                          : 'none',
-                    }}
+                    className={
+                      inputFocused
+                        ? cursorStyle === 'block'
+                          ? 'term-caret-block'
+                          : 'term-caret-underline'
+                        : undefined
+                    }
                   >
-                    {tok.text}
+                    {charAtCursor}
                   </span>
-                ))
+                  <span>{input.slice(cursor + 1)}</span>
+                </>
               ) : (
-                <span>{input}</span>
+                <>
+                  {effectiveAnalysis?.tokens.length ? (
+                    effectiveAnalysis.tokens.map((tok, i) => (
+                      <span
+                        key={i}
+                        className={`tok-${tok.kind}`}
+                        onMouseEnter={() => tok.kind === 'command' && handleTokenHover(tok.text)}
+                        onMouseLeave={() => setHoverDoc(null)}
+                        style={{
+                          pointerEvents:
+                            tok.kind === 'command' && terminalMode === 'learn' && assistantMode !== 'off'
+                              ? 'auto'
+                              : 'none',
+                        }}
+                      >
+                        {tok.text}
+                      </span>
+                    ))
+                  ) : (
+                    <span>{input}</span>
+                  )}
+                  {useCustomCursor && inputFocused && (
+                    <span
+                      className={
+                        cursorStyle === 'block' ? 'term-caret-block' : 'term-caret-underline'
+                      }
+                      style={
+                        activeGhostText
+                          ? { opacity: Math.max(0.65, ghostOpacity) }
+                          : undefined
+                      }
+                    >
+                      {charAtCursor}
+                    </span>
+                  )}
+                  {ghostAfterCursor && (
+                    <span className={isGuidedGhost ? 'tok-ghost-guided' : 'tok-ghost'}>
+                      {ghostAfterCursor}
+                    </span>
+                  )}
+                </>
               )}
-              {effectiveAnalysis?.ghost_completion && (
-                <span className="tok-ghost">{effectiveAnalysis.ghost_completion}</span>
+              {isGuidedGhost && activeGhostText && (
+                <span className="ghost-tab-hint">Tab</span>
               )}
             </div>
             <input
               ref={inputRef}
-              className="term-input-real"
+              className={`term-input-real ${useCustomCursor ? 'cursor-custom' : ''}`}
               type="text"
               value={input}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               onChange={(e) => {
                 const v = e.target.value;
                 setInput(v);
@@ -592,6 +727,25 @@ export const TerminalPane: React.FC<Props> = ({
             />
           </div>
         </div>
+
+        {/* Helpful inline correction when typed command diverges from guided step */}
+        {guidance.mismatchFeedback && (
+          <div className="term-mismatch-bar" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <ArrowRight size={13} style={{ color: 'var(--amber)', flexShrink: 0 }} />
+              <RichText text={guidance.mismatchFeedback.message} />
+            </div>
+            {guidance.tabAcceptValue && (
+              <button
+                type="button"
+                className="ui-btn ui-btn-subtle ui-btn-xs"
+                onClick={() => setInputAndFocus(guidance.tabAcceptValue!, guidance.tabAcceptValue!.length)}
+              >
+                Fill with Tab
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {hoverDoc && terminalMode === 'learn' && assistantMode !== 'off' && (
@@ -605,7 +759,7 @@ export const TerminalPane: React.FC<Props> = ({
 
       {rSearchOpen && (
         <div className="rsearch-bar" onClick={(e) => e.stopPropagation()}>
-          <Search size={13} color="var(--accent)" />
+          <Search size={13} style={{ color: 'var(--accent)' }} />
           <span>(reverse-i-search):</span>
           <input
             autoFocus
@@ -638,7 +792,9 @@ export const TerminalPane: React.FC<Props> = ({
               onMouseEnter={() => setSelectedCompletionIdx(idx)}
               onClick={() => applyCompletion(c, effectiveAnalysis)}
             >
-              <span className={`comp-kind kind-${c.kind}`}>{c.kind === 'history' ? 'hist' : c.kind === 'command' ? 'cmd' : c.kind === 'variable' ? 'env' : c.kind === 'service' ? 'svc' : c.kind === 'package' ? 'pkg' : c.kind}</span>
+              <span className={`comp-kind kind-${c.kind}`}>
+                {c.kind === 'history' ? 'hist' : c.kind === 'command' ? 'cmd' : c.kind === 'variable' ? 'env' : c.kind === 'service' ? 'svc' : c.kind === 'package' ? 'pkg' : c.kind}
+              </span>
               <span className="comp-label mono">{c.label}</span>
               <span className="comp-detail">{c.detail}</span>
             </button>
@@ -650,6 +806,7 @@ export const TerminalPane: React.FC<Props> = ({
         terminalMode={terminalMode}
         mode={assistantMode}
         hint={effectiveAnalysis?.hint ?? null}
+        guidance={guidance}
         onInsertFlag={handleInsertFlag}
         onUseExample={(cmd) => setInputAndFocus(cmd, cmd.length)}
       />

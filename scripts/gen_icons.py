@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Generate crisp anti-aliased NexShell icons (PNGs and Windows multi-size ICO)."""
-import math
+"""Generate crisp anti-aliased NexShell icons (PNGs, Windows ICO, and NSIS BMPs)."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_TAURI = ROOT / "src-tauri" / "icons"
@@ -12,108 +11,122 @@ OUT_BRAND.mkdir(parents=True, exist_ok=True)
 
 
 def render_icon(size: int = 1024) -> Image.Image:
-    scale = 1
-    w = h = size * scale
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    """Render the geometric NexShell squircle + >_ emblem matching BrandMark.tsx."""
+    s = size / 64.0
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    cx, cy = w / 2, h / 2
-    def hex_pts(radius: float):
-        pts = []
-        for i in range(6):
-            angle = math.radians(60 * i - 90)
-            pts.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
-        return pts
+    # Outer squircle background
+    draw.rounded_rectangle(
+        [3 * s, 3 * s, 61 * s, 61 * s],
+        radius=15 * s,
+        fill=(15, 20, 28, 255),
+        outline=(44, 54, 69, 255),
+        width=max(1, round(2 * s)),
+    )
 
-    # Drop glow layer
-    glow_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(glow_layer)
-    outer_r = w * 0.455
-    gdraw.polygon(hex_pts(outer_r), outline=(16, 185, 129, 130), width=int(w * 0.045))
-    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=w * 0.02))
-    img = Image.alpha_composite(img, glow_layer)
+    # Inner emerald accent hairline
+    draw.rounded_rectangle(
+        [7 * s, 7 * s, 57 * s, 57 * s],
+        radius=11 * s,
+        outline=(16, 185, 129, 86),
+        width=max(1, round(1.25 * s)),
+    )
 
-    # Background hexagon with vertical gradient mask
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).polygon(hex_pts(outer_r), fill=255)
-    bg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    bg_draw = ImageDraw.Draw(bg)
-    for y in range(h):
-        t = y / max(h - 1, 1)
-        r = int(15 * (1 - t) + 9 * t)
-        g = int(23 * (1 - t) + 13 * t)
-        b = int(42 * (1 - t) + 22 * t)
-        bg_draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
-    img = Image.composite(bg, img, mask)
+    stroke_w = max(2, round(4.5 * s))
+    rad = stroke_w / 2.0
 
-    # Gradient outer border ring
-    ring_mask = Image.new("L", (w, h), 0)
-    rm_draw = ImageDraw.Draw(ring_mask)
-    rm_draw.polygon(hex_pts(outer_r), fill=255)
-    rm_draw.polygon(hex_pts(outer_r * 0.905), fill=0)
-    ring_grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    rg_draw = ImageDraw.Draw(ring_grad)
-    for y in range(h):
-        t = y / max(h - 1, 1)
-        r = int(16 * (1 - t) + 6 * t)
-        g = int(185 * (1 - t) + 182 * t)
-        b = int(129 * (1 - t) + 212 * t)
-        rg_draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
-    ring_img = Image.composite(ring_grad, Image.new("RGBA", (w, h), (0, 0, 0, 0)), ring_mask)
-    img = Image.alpha_composite(img, ring_img)
+    # Prompt chevron '>'
+    p1 = (19 * s, 23.5 * s)
+    p2 = (29.5 * s, 32 * s)
+    p3 = (19 * s, 40.5 * s)
+    emerald = (16, 185, 129, 255)
+    draw.line([p1, p2, p3], fill=emerald, width=stroke_w, joint="curve")
+    for px, py in (p1, p2, p3):
+        draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=emerald)
 
-    # Inner subtle frame
-    draw = ImageDraw.Draw(img)
-    draw.polygon(hex_pts(outer_r * 0.80), outline=(30, 41, 59, 220), width=max(2, int(w * 0.01)))
-
-    # Prompt >_ glow + foreground
-    prompt_glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    pg = ImageDraw.Draw(prompt_glow)
-    stroke_w = max(4, int(w * 0.062))
-
-    def draw_prompt(d: ImageDraw.ImageDraw, color):
-        p1 = (w * 0.315, h * 0.382)
-        p2 = (w * 0.478, h * 0.500)
-        p3 = (w * 0.315, h * 0.618)
-        u1 = (w * 0.530, h * 0.618)
-        u2 = (w * 0.695, h * 0.618)
-        d.line([p1, p2, p3], fill=color, width=stroke_w, joint="curve")
-        d.line([u1, u2], fill=color, width=stroke_w)
-        # Round caps
-        rad = stroke_w / 2
-        for px, py in [p1, p2, p3, u1, u2]:
-            d.ellipse((px - rad, py - rad, px + rad, py + rad), fill=color)
-
-    draw_prompt(pg, (34, 211, 238, 120))
-    prompt_glow = prompt_glow.filter(ImageFilter.GaussianBlur(radius=w * 0.018))
-    img = Image.alpha_composite(img, prompt_glow)
-
-    fg_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    fg_draw = ImageDraw.Draw(fg_layer)
-    draw_prompt(fg_draw, (52, 211, 153, 255))
-    # Slight cyan tint on underscore
-    u1 = (w * 0.530, h * 0.618)
-    u2 = (w * 0.695, h * 0.618)
-    rad = stroke_w / 2
-    fg_draw.line([u1, u2], fill=(34, 211, 238, 255), width=stroke_w)
-    for px, py in [u1, u2]:
-        fg_draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=(34, 211, 238, 255))
-    img = Image.alpha_composite(img, fg_layer)
+    # Underscore '_'
+    u1 = (34 * s, 40.5 * s)
+    u2 = (45 * s, 40.5 * s)
+    off_white = (230, 237, 243, 255)
+    draw.line([u1, u2], fill=off_white, width=stroke_w)
+    for px, py in (u1, u2):
+        draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=off_white)
 
     return img
 
 
-def main():
+def render_nsis_sidebar(icon_master: Image.Image) -> Image.Image:
+    """164x314 24-bit RGB BMP sidebar image for the Windows NSIS installer."""
+    w, h = 164, 314
+    img = Image.new("RGB", (w, h), (11, 13, 17))
+    draw = ImageDraw.Draw(img)
+
+    # Subtle vertical tonal shift
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        r = int(11 + 6 * t)
+        g = int(13 + 9 * t)
+        b = int(17 + 12 * t)
+        draw.line([(0, y), (w, y)], fill=(r, g, b))
+
+    # Right edge divider and top emerald accent rule
+    draw.rectangle([0, 0, w, 3], fill=(16, 185, 129))
+    draw.line([(w - 1, 0), (w - 1, h)], fill=(38, 46, 58))
+
+    # Subtle geometric frame lines
+    draw.rounded_rectangle([14, 24, w - 15, h - 24], radius=12, outline=(32, 41, 53), width=1)
+    draw.line([(36, 182), (w - 36, 182)], fill=(16, 185, 129))
+
+    # Centered emblem
+    emblem = icon_master.resize((88, 88), Image.Resampling.LANCZOS)
+    img.paste(emblem, ((w - 88) // 2, 74), emblem)
+
+    # Minimal bottom accent bars suggesting terminal lines
+    draw.rectangle([38, 204, 108, 207], fill=(56, 70, 88))
+    draw.rectangle([38, 218, 92, 221], fill=(38, 48, 62))
+    draw.rectangle([38, 232, 118, 235], fill=(30, 39, 51))
+    draw.rectangle([38, 266, 62, 270], fill=(16, 185, 129))
+    return img
+
+
+def render_nsis_header(icon_master: Image.Image) -> Image.Image:
+    """150x57 24-bit RGB BMP header image for the Windows NSIS installer."""
+    w, h = 150, 57
+    img = Image.new("RGB", (w, h), (11, 13, 17))
+    draw = ImageDraw.Draw(img)
+
+    # Bottom hairline with emerald accent segment
+    draw.line([(0, h - 1), (w, h - 1)], fill=(38, 46, 58))
+    draw.rectangle([0, h - 2, 46, h - 1], fill=(16, 185, 129))
+
+    # Subtle left-side terminal motif bars
+    draw.rectangle([14, 21, 58, 24], fill=(56, 70, 88))
+    draw.rectangle([14, 31, 44, 34], fill=(38, 48, 62))
+
+    # Right-aligned crisp emblem
+    emblem = icon_master.resize((37, 37), Image.Resampling.LANCZOS)
+    img.paste(emblem, (w - 49, 10), emblem)
+    return img
+
+
+def main() -> None:
     master = render_icon(1024)
     master.resize((512, 512), Image.Resampling.LANCZOS).save(OUT_BRAND / "nexshell-icon.png")
     master.resize((512, 512), Image.Resampling.LANCZOS).save(OUT_TAURI / "icon.png")
     master.resize((256, 256), Image.Resampling.LANCZOS).save(OUT_TAURI / "128x128@2x.png")
     master.resize((128, 128), Image.Resampling.LANCZOS).save(OUT_TAURI / "128x128.png")
     master.resize((32, 32), Image.Resampling.LANCZOS).save(OUT_TAURI / "32x32.png")
-    # Multi-size Windows ICO
     ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
     master.save(OUT_TAURI / "icon.ico", format="ICO", sizes=ico_sizes)
-    print("Generated NexShell icons in", OUT_TAURI, "and", OUT_BRAND)
+
+    sidebar = render_nsis_sidebar(master)
+    sidebar.save(OUT_TAURI / "nsis-sidebar.bmp", format="BMP")
+
+    header = render_nsis_header(master)
+    header.save(OUT_TAURI / "nsis-header.bmp", format="BMP")
+
+    print("Generated NexShell icons and NSIS BMPs in", OUT_TAURI, "and", OUT_BRAND)
 
 
 if __name__ == "__main__":

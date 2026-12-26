@@ -1,8 +1,22 @@
-import React, { useState } from 'react';
-import { Camera, Columns2, FolderTree, Pencil, Plus, RotateCcw, Rows2, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  Columns2,
+  FolderTree,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Rows2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type {
   ActiveLab,
   AssistantMode,
+  CursorStyle,
   DistroProfile,
   ErrorMode,
   SplitMode,
@@ -11,12 +25,32 @@ import type {
   VerificationReport,
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
+import { Button } from '../ui/Button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/Dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/DropdownMenu';
+import { Tooltip } from '../ui/Tooltip';
 import { FileExplorerPanel } from './FileExplorerPanel';
 import { LessonDock } from './LessonDock';
 import { HistoryEntry, TerminalPane } from './TerminalPane';
 
 interface Props {
   tabs: TabSnapshot[];
+  allDistros: DistroProfile[];
   activeTabId: string;
   focusedPane: 'primary' | 'secondary';
   splitMode: SplitMode;
@@ -29,7 +63,10 @@ interface Props {
   terminalMode: TerminalMode;
   assistantMode: AssistantMode;
   errorMode: ErrorMode;
+  cursorStyle: CursorStyle;
+  ghostOpacity: number;
   activeLab: ActiveLab | null;
+  labCommandsRun: string[];
   verification: VerificationReport | null;
   labCompletedNow: boolean;
   prefillCommand: string | null;
@@ -55,12 +92,21 @@ interface Props {
   onOpenLesson: (lessonId: string) => void;
   onOpenChallenges: () => void;
   onHintRevealed: () => void;
+  onAssistantModeChange: (mode: AssistantMode) => void;
   onToggleErrorMode: () => void;
   notify: (msg: string) => void;
 }
 
+function compactCwd(cwd: string, user: string): string {
+  const home = `/home/${user}`;
+  if (cwd === home) return '~';
+  if (cwd.startsWith(`${home}/`)) return `~${cwd.slice(home.length)}`;
+  return cwd;
+}
+
 export const TerminalWorkspace: React.FC<Props> = ({
   tabs,
+  allDistros,
   activeTabId,
   focusedPane,
   splitMode,
@@ -73,7 +119,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
   terminalMode,
   assistantMode,
   errorMode,
+  cursorStyle,
+  ghostOpacity,
   activeLab,
+  labCommandsRun,
   verification,
   labCompletedNow,
   prefillCommand,
@@ -99,25 +148,33 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onOpenLesson,
   onOpenChallenges,
   onHintRevealed,
+  onAssistantModeChange,
   onToggleErrorMode,
   notify,
 }) => {
   const { t } = useI18n();
   const [renameDraft, setRenameDraft] = useState('');
   const [lastRenameId, setLastRenameId] = useState<string | null>(null);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
 
   if (renamingTabId !== lastRenameId) {
     setLastRenameId(renamingTabId);
     if (renamingTabId) {
-      const target = tabs.find((t) => t.id === renamingTabId);
+      const target = tabs.find((x) => x.id === renamingTabId);
       setRenameDraft(target?.custom_title ?? target?.title ?? '');
     }
   }
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const distroMap = useMemo(
+    () => new Map(allDistros.map((d) => [d.id, d])),
+    [allDistros],
+  );
+
+  const activeTab = tabs.find((x) => x.id === activeTabId) || tabs[0];
   const secondaryTab =
     splitMode !== 'none' && secondaryTabId
-      ? tabs.find((t) => t.id === secondaryTabId && t.id !== activeTab?.id) || null
+      ? tabs.find((x) => x.id === secondaryTabId && x.id !== activeTab?.id) || null
       : null;
   const focusedTab =
     focusedPane === 'secondary' && secondaryTab ? secondaryTab : activeTab;
@@ -128,6 +185,12 @@ export const TerminalWorkspace: React.FC<Props> = ({
   const commitRename = (id: string) => {
     onRenameTab(id, renameDraft);
     onCancelRenameTab();
+  };
+
+  const closeOtherTabs = (keepId: string) => {
+    for (const tabItem of tabs) {
+      if (tabItem.id !== keepId) onCloseTab(tabItem.id);
+    }
   };
 
   return (
@@ -149,109 +212,241 @@ export const TerminalWorkspace: React.FC<Props> = ({
 
       <div className="term-column">
         <div className="tab-bar">
-          <div className="tabs-list" role="tablist" aria-label="Terminal tabs">
-            {tabs.map((tabItem) => {
-              const isActive = tabItem.id === activeTab?.id;
-              const isRenaming = renamingTabId === tabItem.id;
-              return (
-                <div
-                  key={tabItem.id}
-                  className={`term-tab ${isActive ? 'active' : ''}`}
-                  onClick={() => {
-                    onSelectTab(tabItem.id);
-                    onFocusPane('primary');
-                  }}
-                  onDoubleClick={() => onStartRenameTab(tabItem.id)}
-                  role="tab"
-                  aria-selected={isActive}
-                  title="Double-click or press F2 to rename tab"
-                >
-                  {isRenaming ? (
-                    <input
-                      className="tab-rename-input mono"
-                      autoFocus
-                      value={renameDraft}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          commitRename(tabItem.id);
-                        } else if (e.key === 'Escape') {
-                          onCancelRenameTab();
-                        }
-                      }}
-                      onBlur={() => commitRename(tabItem.id)}
+          <div className="tabs-cluster">
+            <div
+              className="tabs-list"
+              ref={tabsScrollRef}
+              role="tablist"
+              aria-label="Terminal sessions"
+              onWheel={(e) => {
+                if (tabsScrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  tabsScrollRef.current.scrollLeft += e.deltaY;
+                }
+              }}
+            >
+              {tabs.map((tabItem, idx) => {
+                const isActive = tabItem.id === activeTab?.id;
+                const isRenaming = renamingTabId === tabItem.id;
+                const tabDistro = distroMap.get(tabItem.distro) || distro;
+                const shortDir = compactCwd(tabItem.cwd, tabItem.user || tabDistro.default_user);
+                const displayTitle = tabItem.custom_title || `${tabDistro.name} ${idx + 1}`;
+
+                return (
+                  <div
+                    key={tabItem.id}
+                    className={`term-tab ${isActive ? 'active' : ''}`}
+                    style={
+                      isActive
+                        ? ({ '--distro-accent': tabDistro.accent_color } as React.CSSProperties)
+                        : undefined
+                    }
+                    onClick={() => {
+                      onSelectTab(tabItem.id);
+                      onFocusPane('primary');
+                    }}
+                    onDoubleClick={() => onStartRenameTab(tabItem.id)}
+                    role="tab"
+                    tabIndex={isActive ? 0 : -1}
+                    aria-selected={isActive}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        onSelectTab(tabItem.id);
+                        onFocusPane('primary');
+                      }
+                    }}
+                    title={`${displayTitle} (${tabItem.cwd}) — double-click or F2 to rename`}
+                  >
+                    <span
+                      className="distro-dot"
+                      style={{ background: tabDistro.accent_color }}
+                      aria-hidden="true"
                     />
-                  ) : (
-                    <span className="mono" style={{ fontSize: 11 }}>{tabItem.title}</span>
+                    {isRenaming ? (
+                      <input
+                        className="tab-rename-input mono"
+                        autoFocus
+                        value={renameDraft}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitRename(tabItem.id);
+                          else if (e.key === 'Escape') onCancelRenameTab();
+                        }}
+                        onBlur={() => commitRename(tabItem.id)}
+                        aria-label="Tab name"
+                      />
+                    ) : (
+                      <span className="tab-title-wrap">
+                        <span className="tab-title-text">{displayTitle}</span>
+                        <span className="tab-cwd-hint" dir="ltr">
+                          {shortDir}
+                        </span>
+                      </span>
+                    )}
+                    {tabs.length > 1 && (
+                      <button
+                        type="button"
+                        className="tab-close-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCloseTab(tabItem.id);
+                        }}
+                        aria-label={`${t('term.closeTab')} ${displayTitle}`}
+                      >
+                        <X size={12} strokeWidth={1.8} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <Tooltip content={t('term.newTab')} shortcut="Ctrl+Shift+T">
+              <button
+                type="button"
+                className="tab-add-inline"
+                onClick={onCreateTab}
+                aria-label={t('term.newTab')}
+              >
+                <Plus size={14} strokeWidth={1.8} />
+              </button>
+            </Tooltip>
+
+            {tabs.length >= 2 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="tab-add-inline"
+                    style={{ width: 'auto', padding: '0 6px', gap: 3, fontSize: 11 }}
+                    aria-label={t('term.tabsOverview')}
+                  >
+                    <span className="tabular">{tabs.length}</span>
+                    <ChevronDown size={11} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" style={{ minWidth: 250 }}>
+                  <DropdownMenuLabel>{t('term.tabsOverview')} ({tabs.length})</DropdownMenuLabel>
+                  {tabs.map((tabItem, idx) => {
+                    const tabDistro = distroMap.get(tabItem.distro) || distro;
+                    const displayTitle = tabItem.custom_title || `${tabDistro.name} ${idx + 1}`;
+                    const isCurrent = tabItem.id === activeTab?.id;
+                    return (
+                      <DropdownMenuItem
+                        key={tabItem.id}
+                        onSelect={() => {
+                          onSelectTab(tabItem.id);
+                          onFocusPane('primary');
+                        }}
+                      >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                          <span className="distro-dot" style={{ background: tabDistro.accent_color }} />
+                          <span style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {displayTitle}
+                            </div>
+                            <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }} dir="ltr">
+                              {compactCwd(tabItem.cwd, tabItem.user)} · {tabItem.history.length} cmds
+                            </div>
+                          </span>
+                        </span>
+                        {isCurrent && <Check size={13} style={{ color: 'var(--accent)' }} />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                  <DropdownMenuSeparator />
+                  {activeTab && (
+                    <DropdownMenuItem onSelect={() => onStartRenameTab(activeTab.id)}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                        <Pencil size={12} /> {t('term.renameTab')}
+                      </span>
+                      <kbd className="ui-kbd">F2</kbd>
+                    </DropdownMenuItem>
                   )}
-                  {isActive && !isRenaming && (
-                    <button
-                      type="button"
-                      className="tab-close"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onStartRenameTab(tabItem.id);
-                      }}
-                      title="Rename tab (F2)"
-                    >
-                      <Pencil size={10} />
-                    </button>
+                  {tabs.length > 1 && activeTab && (
+                    <DropdownMenuItem danger onSelect={() => closeOtherTabs(activeTab.id)}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                        <Trash2 size={12} /> {t('term.closeOthers')}
+                      </span>
+                    </DropdownMenuItem>
                   )}
-                  {tabs.length > 1 && (
-                    <button
-                      type="button"
-                      className="tab-close"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCloseTab(tabItem.id);
-                      }}
-                      title="Close tab (Ctrl+Shift+W)"
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
+
           <div className="tab-actions">
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onToggleExplorer}
-              title="Toggle Visual Filesystem Explorer (Ctrl+Shift+E / Ctrl+B)"
-              style={explorerOpen ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
-            >
-              <FolderTree size={13} />
-            </button>
-            <button type="button" className="icon-btn" onClick={onCreateTab} title="New terminal tab (Ctrl+Shift+T)">
-              <Plus size={13} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => onToggleSplit('vertical')}
-              title="Toggle vertical split pane (Ctrl+Shift+D)"
-              style={splitMode === 'vertical' ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
-            >
-              <Columns2 size={13} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => onToggleSplit('horizontal')}
-              title="Toggle horizontal split pane (Ctrl+Shift+H)"
-              style={splitMode === 'horizontal' ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
-            >
-              <Rows2 size={13} />
-            </button>
-            <button type="button" className="icon-btn" onClick={onQuickSnapshot} title="Save virtual environment snapshot">
-              <Camera size={13} /> {t('term.snapshot')}
-            </button>
-            <button type="button" className="icon-btn danger" onClick={onResetVfs} title="Reset virtual filesystem to clean defaults">
-              <RotateCcw size={13} /> {t('term.resetFs')}
-            </button>
+            <Tooltip content="Filesystem Explorer" shortcut="Ctrl+B">
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                active={explorerOpen}
+                onClick={onToggleExplorer}
+                aria-label="Toggle visual filesystem explorer"
+              >
+                <FolderTree size={14} strokeWidth={1.65} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="Split vertically" shortcut="Ctrl+Shift+D">
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                active={splitMode === 'vertical'}
+                onClick={() => onToggleSplit('vertical')}
+                aria-label="Toggle vertical split pane"
+              >
+                <Columns2 size={14} strokeWidth={1.65} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="Split horizontally" shortcut="Ctrl+Shift+H">
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                active={splitMode === 'horizontal'}
+                onClick={() => onToggleSplit('horizontal')}
+                aria-label="Toggle horizontal split pane"
+              >
+                <Rows2 size={14} strokeWidth={1.65} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="Save environment snapshot">
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                onClick={onQuickSnapshot}
+                aria-label={t('term.snapshot')}
+              >
+                <Camera size={14} strokeWidth={1.65} />
+              </Button>
+            </Tooltip>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="xs" iconOnly aria-label={t('term.moreActions')}>
+                  <MoreHorizontal size={14} strokeWidth={1.65} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" style={{ minWidth: 210 }}>
+                <DropdownMenuItem onSelect={() => focusedTab && onClearTab(focusedTab.id)}>
+                  <span>{t('term.clearTerminal')}</span>
+                  <kbd className="ui-kbd">Ctrl+L</kbd>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => focusedTab && onStartRenameTab(focusedTab.id)}>
+                  <span>{t('term.renameTab')}</span>
+                  <kbd className="ui-kbd">F2</kbd>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem danger onSelect={() => setResetConfirmOpen(true)}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <RotateCcw size={12} /> {t('term.resetFs')}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -270,6 +465,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 terminalMode={terminalMode}
                 assistantMode={assistantMode}
                 errorMode={errorMode}
+                cursorStyle={cursorStyle}
+                ghostOpacity={ghostOpacity}
+                activeLab={focusedPane === 'primary' || !isSplit ? activeLab : null}
+                labCommandsRun={labCommandsRun}
                 entries={histories[activeTab.id] || []}
                 isFocused={focusedPane === 'primary' || !isSplit}
                 isSplit={isSplit}
@@ -295,10 +494,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
                       aria-label="Secondary pane tab"
                     >
                       {tabs
-                        .filter((t) => t.id !== activeTab?.id)
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.title}
+                        .filter((item) => item.id !== activeTab?.id)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
                           </option>
                         ))}
                     </select>
@@ -309,9 +508,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 </div>
                 <button
                   type="button"
-                  className="tab-close"
+                  className="tab-close-btn"
+                  style={{ opacity: 1 }}
                   onClick={onCloseSplit}
-                  title="Close split pane"
+                  aria-label="Close split pane"
                 >
                   <X size={12} />
                 </button>
@@ -322,6 +522,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 terminalMode={terminalMode}
                 assistantMode={assistantMode}
                 errorMode={errorMode}
+                cursorStyle={cursorStyle}
+                ghostOpacity={ghostOpacity}
+                activeLab={focusedPane === 'secondary' ? activeLab : null}
+                labCommandsRun={labCommandsRun}
                 entries={histories[secondaryTab.id] || []}
                 isFocused={focusedPane === 'secondary'}
                 isSplit={true}
@@ -343,6 +547,8 @@ export const TerminalWorkspace: React.FC<Props> = ({
           lab={activeLab}
           verification={verification}
           completedNow={labCompletedNow}
+          assistantMode={assistantMode}
+          onAssistantModeChange={onAssistantModeChange}
           onResetLab={onResetLab}
           onClose={onCloseLab}
           onOpenLesson={onOpenLesson}
@@ -350,6 +556,35 @@ export const TerminalWorkspace: React.FC<Props> = ({
           onHintRevealed={onHintRevealed}
         />
       )}
+
+      <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t('term.resetFsTitle')}</DialogTitle>
+            <DialogDescription>{t('term.resetFsDesc')}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              You can restore your previous filesystem state at any time from{' '}
+              <strong>Distros → Snapshots &amp; Restore</strong>.
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setResetConfirmOpen(false)}>
+              {t('term.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setResetConfirmOpen(false);
+                onResetVfs();
+              }}
+            >
+              <RotateCcw size={13} /> {t('term.confirmReset')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

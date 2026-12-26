@@ -11,7 +11,12 @@
       "summary": "Duplicate, rename, and remove files and directory trees cleanly with cp, mv, and rm.",
       "duration_min": 10,
       "xp_reward": 140,
-      "commands_covered": ["cp", "mv", "rm", "rmdir"],
+      "commands_covered": [
+        "cp",
+        "mv",
+        "rm",
+        "rmdir"
+      ],
       "explanation": "Unlike GUI file managers, Linux terminal deletion via `rm` has **no Recycle Bin**. Always double-check paths before running `rm -r`. Use `cp` to duplicate files (`cp -r` for directories) and `mv` both to move files across folders and to rename them in place. `rmdir` is a safe alternative that only deletes empty directories.",
       "why_it_exists": "Fast refactoring of configs, log rotation backups, and deployment staging rely on deterministic file copying, atomic renames (`mv`), and targeted cleanup.",
       "syntax": [
@@ -60,12 +65,31 @@
           ],
           "xp": 30,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/manip/config.yml", "content": "port: 8080\nmode: prod\n" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/manip",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/manip/config.yml",
+              "content": "port: 8080\nmode: prod\n"
+            }
           ],
           "checks": [
-            { "kind": "file_exists", "value": "/tmp/manip/config.yml" },
-            { "kind": "file_exists", "value": "/tmp/manip/config.yml.bak" }
-          ]
+            {
+              "kind": "file_exists",
+              "value": "/tmp/manip/config.yml"
+            },
+            {
+              "kind": "file_exists",
+              "value": "/tmp/manip/config.yml.bak"
+            }
+          ],
+          "solution_commands": [
+            "cp /tmp/manip/config.yml /tmp/manip/config.yml.bak"
+          ],
+          "solution_explanation": "`cp` duplicates the source file to a new path while leaving the original intact."
         },
         {
           "id": "l2-manip-e2",
@@ -77,12 +101,31 @@
           ],
           "xp": 30,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/manip/draft.md", "content": "# Docs\n" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/manip",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/manip/draft.md",
+              "content": "# Docs\n"
+            }
           ],
           "checks": [
-            { "kind": "file_not_exists", "value": "/tmp/manip/draft.md" },
-            { "kind": "file_exists", "value": "/tmp/manip/README.md" }
-          ]
+            {
+              "kind": "file_not_exists",
+              "value": "/tmp/manip/draft.md"
+            },
+            {
+              "kind": "file_exists",
+              "value": "/tmp/manip/README.md"
+            }
+          ],
+          "solution_commands": [
+            "mv /tmp/manip/draft.md /tmp/manip/README.md"
+          ],
+          "solution_explanation": "`mv` renames a file within the same directory without duplicating its contents."
         },
         {
           "id": "l2-manip-e3",
@@ -94,11 +137,32 @@
           ],
           "xp": 35,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/manip/old_cache/a.tmp", "content": "tmp" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/manip",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/manip/old_cache",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/manip/old_cache/a.tmp",
+              "content": "tmp"
+            }
           ],
           "checks": [
-            { "kind": "file_not_exists", "value": "/tmp/manip/old_cache" }
-          ]
+            {
+              "kind": "file_not_exists",
+              "value": "/tmp/manip/old_cache"
+            }
+          ],
+          "solution_commands": [
+            "rm -r /tmp/manip/old_cache"
+          ],
+          "solution_explanation": "`rm -r` recursively deletes a directory and everything inside it."
         }
       ],
       "challenge": {
@@ -111,27 +175,60 @@
         ],
         "xp": 70,
         "setup_vfs": [
-          { "kind": "write_file", "path": "/tmp/release_src/app.new", "content": "v1.0.0\n" },
-          { "kind": "write_file", "path": "/tmp/release_src/junk.tmp", "content": "delete me\n" }
+          {
+            "kind": "write_file",
+            "path": "/tmp/release_src/app.new",
+            "content": "v1.0.0\n"
+          },
+          {
+            "kind": "write_file",
+            "path": "/tmp/release_src/junk.tmp",
+            "content": "delete me\n"
+          }
         ],
         "checks": [
-          { "kind": "file_exists", "value": "/tmp/release_src/app.new" },
-          { "kind": "file_exists", "value": "/tmp/release_v1/app" },
-          { "kind": "file_not_exists", "value": "/tmp/release_v1/junk.tmp" }
-        ]
+          {
+            "kind": "file_exists",
+            "value": "/tmp/release_src/app.new"
+          },
+          {
+            "kind": "file_exists",
+            "value": "/tmp/release_v1/app"
+          },
+          {
+            "kind": "file_not_exists",
+            "value": "/tmp/release_v1/junk.tmp"
+          }
+        ],
+        "solution_commands": [
+          "cp -r /tmp/release_src /tmp/release_v1",
+          "mv /tmp/release_v1/app.new /tmp/release_v1/app",
+          "rm /tmp/release_v1/junk.tmp"
+        ],
+        "solution_explanation": "Copy recursively with `-r`, rename the binary with `mv`, and clean up the temporary file with `rm`."
       },
       "assessment": [
         {
           "id": "l2-manip-q1",
           "question": "Which command moves or renames a file in Linux?",
-          "options": ["rn", "rename", "mv", "cp"],
+          "options": [
+            "rn",
+            "rename",
+            "mv",
+            "cp"
+          ],
           "correct_index": 2,
           "explanation": "`mv` moves a directory entry to a new path or name without duplicating data."
         },
         {
           "id": "l2-manip-q2",
           "question": "Why should you be careful with `rm -r`?",
-          "options": ["It compresses files", "There is no recycle bin or undo", "It requires rebooting", "It only works on root"],
+          "options": [
+            "It compresses files",
+            "There is no recycle bin or undo",
+            "It requires rebooting",
+            "It only works on root"
+          ],
           "correct_index": 1,
           "explanation": "Removed files are unlinked immediately from the filesystem."
         }
@@ -145,7 +242,13 @@
       "summary": "Explore the Linux FHS layout with tree, create symbolic links, and inspect link targets.",
       "duration_min": 10,
       "xp_reward": 140,
-      "commands_covered": ["ln", "readlink", "tree", "stat", "file"],
+      "commands_covered": [
+        "ln",
+        "readlink",
+        "tree",
+        "stat",
+        "file"
+      ],
       "explanation": "Linux uses symbolic links (`ln -s TARGET LINK`) extensively — for instance, nginx enables sites by linking `/etc/nginx/sites-available/default` into `/etc/nginx/sites-enabled/default`. Use `readlink` to see where a symlink points, `stat` to inspect inode metadata, `file` to identify file types regardless of extension, and `tree` to visualize directories.",
       "why_it_exists": "Symlinks allow zero-downtime swaps (`current -> releases/v2`), shared configs without duplication, and standard paths across Linux distributions.",
       "syntax": [
@@ -191,9 +294,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "readlink" },
-            { "kind": "stdout_contains", "value": "/etc/nginx/sites-available/default" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "readlink"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "/etc/nginx/sites-available/default"
+            }
+          ],
+          "solution_commands": [
+            "readlink /etc/nginx/sites-enabled/default"
+          ],
+          "solution_explanation": "`readlink` prints the real target path stored inside a symbolic link."
         },
         {
           "id": "l2-links-e2",
@@ -206,12 +319,36 @@
           ],
           "xp": 35,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/links/v1.0/index.txt", "content": "release 1.0\n" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/links",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/links/v1.0",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/links/v1.0/index.txt",
+              "content": "release 1.0\n"
+            }
           ],
           "checks": [
-            { "kind": "file_exists", "value": "/tmp/links/current/index.txt" },
-            { "kind": "command_used", "value": "ln" }
-          ]
+            {
+              "kind": "file_exists",
+              "value": "/tmp/links/current/index.txt"
+            },
+            {
+              "kind": "command_used",
+              "value": "ln"
+            }
+          ],
+          "solution_commands": [
+            "ln -s /tmp/links/v1.0 /tmp/links/current"
+          ],
+          "solution_explanation": "`ln -s <target> <link>` creates a symbolic link pointing to the target folder."
         },
         {
           "id": "l2-links-e3",
@@ -224,9 +361,19 @@
           "xp": 25,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "file" },
-            { "kind": "stdout_contains", "value": "shell script" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "file"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "shell script"
+            }
+          ],
+          "solution_commands": [
+            "file ~/scripts/hello.sh"
+          ],
+          "solution_explanation": "`file` inspects a file's contents and header rather than trusting its extension."
         }
       ],
       "challenge": {
@@ -240,22 +387,43 @@
         "xp": 55,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "tree" },
-          { "kind": "stdout_contains", "value": "sites-available" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "tree"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "sites-available"
+          }
+        ],
+        "solution_commands": [
+          "cat ~/.hidden_note",
+          "tree /etc/nginx"
+        ],
+        "solution_explanation": "`cat` reads the hidden dotfile and `tree` visualizes nested folders and symlinks."
       },
       "assessment": [
         {
           "id": "l2-links-q1",
           "question": "In `ls -l`, what leading character identifies a symbolic link?",
-          "options": ["d", "l", "s", "-"],
+          "options": [
+            "d",
+            "l",
+            "s",
+            "-"
+          ],
           "correct_index": 1,
           "explanation": "`l` stands for symbolic link (`d` = directory, `-` = regular file)."
         },
         {
           "id": "l2-links-q2",
           "question": "What is the correct argument order for creating a symlink?",
-          "options": ["ln -s LINK TARGET", "ln -s TARGET LINK", "ln TARGET -s LINK", "symlink LINK TARGET"],
+          "options": [
+            "ln -s LINK TARGET",
+            "ln -s TARGET LINK",
+            "ln TARGET -s LINK",
+            "symlink LINK TARGET"
+          ],
           "correct_index": 1,
           "explanation": "Always specify the existing target first, followed by the symlink name to create."
         }
@@ -269,7 +437,11 @@
       "summary": "Decode rwx strings, calculate octal modes, and secure scripts and private keys.",
       "duration_min": 12,
       "xp_reward": 160,
-      "commands_covered": ["chmod", "umask", "stat"],
+      "commands_covered": [
+        "chmod",
+        "umask",
+        "stat"
+      ],
       "explanation": "Every Linux file assigns permissions to three audiences: **user (owner)**, **group**, and **others**. Each audience gets three bits: **r**ead (4), **w**rite (2), and e**x**ecute (1). Summing them produces octal notation: `7` = rwx (4+2+1), `6` = rw-, `5` = r-x, `4` = r--, `0` = ---. So `chmod 600 secret.key` allows only the owner to read/write, and `chmod +x deploy.sh` marks a script executable.",
       "why_it_exists": "Proper permissions prevent unauthorized users from reading credentials (like SSH keys) and stop arbitrary uploaded files from executing as programs.",
       "syntax": [
@@ -313,9 +485,19 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "chmod" },
-            { "kind": "stdout_contains", "value": "Hello from NexShell" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "chmod"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "Hello from NexShell"
+            }
+          ],
+          "solution_commands": [
+            "chmod +x ~/scripts/hello.sh && ~/scripts/hello.sh"
+          ],
+          "solution_explanation": "`chmod +x` grants execute permission so the shell can run the script directly."
         },
         {
           "id": "l2-perms-e2",
@@ -328,11 +510,24 @@
           ],
           "xp": 40,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/perms/id_ed25519", "content": "FAKE-SIMULATED-KEY\n", "mode": "644" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/perms/id_ed25519",
+              "content": "FAKE-SIMULATED-KEY\n",
+              "mode": "644"
+            }
           ],
           "checks": [
-            { "kind": "file_mode", "path": "/tmp/perms/id_ed25519", "value": "600" }
-          ]
+            {
+              "kind": "file_mode",
+              "path": "/tmp/perms/id_ed25519",
+              "value": "600"
+            }
+          ],
+          "solution_commands": [
+            "chmod 600 /tmp/perms/id_ed25519"
+          ],
+          "solution_explanation": "`600` (`rw-------`) restricts private SSH keys so only the owner can read or write them."
         },
         {
           "id": "l2-perms-e3",
@@ -344,11 +539,24 @@
           ],
           "xp": 35,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/perms/shared_bin", "content": "#!/bin/sh\necho ok\n", "mode": "600" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/perms/shared_bin",
+              "content": "#!/bin/sh\necho ok\n",
+              "mode": "600"
+            }
           ],
           "checks": [
-            { "kind": "file_mode", "path": "/tmp/perms/shared_bin", "value": "755" }
-          ]
+            {
+              "kind": "file_mode",
+              "path": "/tmp/perms/shared_bin",
+              "value": "755"
+            }
+          ],
+          "solution_commands": [
+            "chmod 755 /tmp/perms/shared_bin"
+          ],
+          "solution_explanation": "`755` (`rwxr-xr-x`) gives the owner full control and everyone else read and execute access."
         }
       ],
       "challenge": {
@@ -361,26 +569,59 @@
         ],
         "xp": 75,
         "setup_vfs": [
-          { "kind": "write_file", "path": "/tmp/audit/db.env", "content": "DB_HOST=db-01\n", "mode": "777" },
-          { "kind": "write_file", "path": "/tmp/audit/deploy.sh", "content": "#!/bin/sh\necho deployed\n", "mode": "666" }
+          {
+            "kind": "write_file",
+            "path": "/tmp/audit/db.env",
+            "content": "DB_HOST=db-01\n",
+            "mode": "777"
+          },
+          {
+            "kind": "write_file",
+            "path": "/tmp/audit/deploy.sh",
+            "content": "#!/bin/sh\necho deployed\n",
+            "mode": "666"
+          }
         ],
         "checks": [
-          { "kind": "file_mode", "path": "/tmp/audit/db.env", "value": "640" },
-          { "kind": "file_mode", "path": "/tmp/audit/deploy.sh", "value": "750" }
-        ]
+          {
+            "kind": "file_mode",
+            "path": "/tmp/audit/db.env",
+            "value": "640"
+          },
+          {
+            "kind": "file_mode",
+            "path": "/tmp/audit/deploy.sh",
+            "value": "750"
+          }
+        ],
+        "solution_commands": [
+          "chmod 640 /tmp/audit/db.env",
+          "chmod 750 /tmp/audit/deploy.sh"
+        ],
+        "solution_explanation": "Secret env files use `640` (no world access), while team deploy scripts use `750`."
       },
       "assessment": [
         {
           "id": "l2-perms-q1",
           "question": "What octal value represents `-rw-r--r--`?",
-          "options": ["755", "644", "600", "744"],
+          "options": [
+            "755",
+            "644",
+            "600",
+            "744"
+          ],
           "correct_index": 1,
           "explanation": "rw- = 4+2 = 6, r-- = 4, r-- = 4 -> `644`."
         },
         {
           "id": "l2-perms-q2",
           "question": "Why does SSH require private key files to be mode `600`?",
-          "options": ["To make them faster", "To prevent other users from reading the private key", "To enable compression", "To allow group edits"],
+          "options": [
+            "To make them faster",
+            "To prevent other users from reading the private key",
+            "To enable compression",
+            "To allow group edits"
+          ],
           "correct_index": 1,
           "explanation": "If group or other users can read a private key, OpenSSH rejects it as unprotected."
         }
@@ -394,7 +635,11 @@
       "summary": "Transfer ownership with chown/chgrp and locate files by name, type, size, or mode with find.",
       "duration_min": 12,
       "xp_reward": 160,
-      "commands_covered": ["chown", "chgrp", "find"],
+      "commands_covered": [
+        "chown",
+        "chgrp",
+        "find"
+      ],
       "explanation": "Every file belongs to an owner user and a group. Only `root` (or `sudo`) can reassign ownership with `chown user:group FILE`. To search large directory hierarchies efficiently without clicking through folders, `find` filters by `-name`, `-type` (`f` file, `d` dir, `l` link), `-perm`, `-empty`, and `-maxdepth`.",
       "why_it_exists": "Web servers (`www-data`) and databases (`postgres`) run as dedicated non-root accounts, so fixing file ownership and auditing permissions across trees is a daily sysadmin task.",
       "syntax": [
@@ -437,9 +682,19 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "find" },
-            { "kind": "stdout_contains", "value": "auth.log" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "find"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "auth.log"
+            }
+          ],
+          "solution_commands": [
+            "find /var/log -name '*.log'"
+          ],
+          "solution_explanation": "`find <dir> -name '*.log'` searches recursively for files matching a wildcard pattern."
         },
         {
           "id": "l2-find-e2",
@@ -451,13 +706,33 @@
           ],
           "xp": 40,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/hunt/safe.txt", "content": "ok", "mode": "644" },
-            { "kind": "write_file", "path": "/tmp/hunt/exposed.sh", "content": "bad", "mode": "777" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/hunt/safe.txt",
+              "content": "ok",
+              "mode": "644"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/hunt/exposed.sh",
+              "content": "bad",
+              "mode": "777"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "find" },
-            { "kind": "stdout_contains", "value": "exposed.sh" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "find"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "exposed.sh"
+            }
+          ],
+          "solution_commands": [
+            "find /tmp/hunt -perm 777"
+          ],
+          "solution_explanation": "`-perm 777` locates overly permissive world-writable executable files."
         },
         {
           "id": "l2-find-e3",
@@ -469,11 +744,24 @@
           ],
           "xp": 40,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/web/index.html", "content": "<h1>Hi</h1>\n", "mode": "644" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/web/index.html",
+              "content": "<h1>Hi</h1>\n",
+              "mode": "644"
+            }
           ],
           "checks": [
-            { "kind": "file_owner", "path": "/tmp/web/index.html", "value": "www-data" }
-          ]
+            {
+              "kind": "file_owner",
+              "path": "/tmp/web/index.html",
+              "value": "www-data"
+            }
+          ],
+          "solution_commands": [
+            "sudo chown www-data:www-data /tmp/web/index.html"
+          ],
+          "solution_explanation": "`sudo chown user:group` updates both owner and group ownership using elevated privileges."
         }
       ],
       "challenge": {
@@ -486,26 +774,54 @@
         ],
         "xp": 65,
         "setup_vfs": [
-          { "kind": "write_file", "path": "/tmp/sweep/full.txt", "content": "data\n" },
-          { "kind": "write_file", "path": "/tmp/sweep/blank.txt", "content": "" }
+          {
+            "kind": "write_file",
+            "path": "/tmp/sweep/full.txt",
+            "content": "data\n"
+          },
+          {
+            "kind": "write_file",
+            "path": "/tmp/sweep/blank.txt",
+            "content": ""
+          }
         ],
         "checks": [
-          { "kind": "command_used", "value": "find" },
-          { "kind": "stdout_contains", "value": "blank.txt" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "find"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "blank.txt"
+          }
+        ],
+        "solution_commands": [
+          "find /tmp/sweep -type f -empty"
+        ],
+        "solution_explanation": "`-type f -empty` filters to regular files containing zero bytes."
       },
       "assessment": [
         {
           "id": "l2-find-q1",
           "question": "Why should `*.log` be quoted in `find /var/log -name \"*.log\"`?",
-          "options": ["To make it case-insensitive", "So the shell doesn't expand it before `find` sees it", "To sort alphabetically", "To hide stderr"],
+          "options": [
+            "To make it case-insensitive",
+            "So the shell doesn't expand it before `find` sees it",
+            "To sort alphabetically",
+            "To hide stderr"
+          ],
           "correct_index": 1,
           "explanation": "Quoting passes the glob pattern literally to `find` so it matches recursively in every subdirectory."
         },
         {
           "id": "l2-find-q2",
           "question": "Which flag restricts `find` to regular files only?",
-          "options": ["-file", "-type f", "-kind file", "-only f"],
+          "options": [
+            "-file",
+            "-type f",
+            "-kind file",
+            "-only f"
+          ],
           "correct_index": 1,
           "explanation": "`-type f` matches regular files, `-type d` directories, and `-type l` symlinks."
         }

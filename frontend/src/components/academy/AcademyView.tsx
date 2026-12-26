@@ -1,30 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Compass,
   Download,
   FileUp,
-  Layers,
+  Flame,
   Pencil,
   Play,
   Plus,
-  ShieldAlert,
+  Route,
   Trash2,
   Trophy,
 } from 'lucide-react';
 import { api } from '../../api/bridge';
 import type {
+  ActiveLab,
   AssessmentSubmission,
+  AssistantMode,
   ChallengeScenario,
+  CursorStyle,
+  DistroProfile,
+  ErrorMode,
   LearningTrackIndex,
   Lesson,
   LevelIndex,
+  ProgressSummary,
+  TabSnapshot,
+  TerminalMode,
+  VerificationReport,
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { ProgressBar } from '../ui/ProgressBar';
+import { RichText } from '../ui/RichText';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
+import { HistoryEntry } from '../terminal/TerminalPane';
 import { ChallengeCreatorModal } from './ChallengeCreatorModal';
-import { LessonView } from './LessonView';
+import { InteractiveLessonWorkspace } from './InteractiveLessonWorkspace';
+import { LearningPathView } from './LearningPathView';
 
-export type AcademyMode = 'tracks' | 'levels' | 'challenges';
+export type AcademyMode = 'path' | 'tracks' | 'challenges';
 
 interface Props {
   levels: LevelIndex[];
@@ -33,27 +49,45 @@ interface Props {
   customScenarios: ChallengeScenario[];
   initialLessonId: string | null;
   initialMode?: AcademyMode;
+  progress: ProgressSummary;
+  focusedTab: TabSnapshot;
+  distro: DistroProfile;
+  terminalMode: TerminalMode;
+  assistantMode: AssistantMode;
+  errorMode: ErrorMode;
+  cursorStyle: CursorStyle;
+  ghostOpacity: number;
+  histories: Record<string, HistoryEntry[]>;
+  activeLab: ActiveLab | null;
+  labCommandsRun: string[];
+  verification: VerificationReport | null;
+  labCompletedNow: boolean;
   completedLessons: Set<string>;
   completedExercises: Set<string>;
   completedChallenges: Set<string>;
   passedAssessments: Set<string>;
-  onStartExercise: (lessonId: string, idx: number) => void;
-  onStartChallenge: (lessonId: string) => void;
+  onStartExercise: (lessonId: string, idx: number, stayInStudio?: boolean) => Promise<void>;
+  onStartChallenge: (lessonId: string, stayInStudio?: boolean) => Promise<void>;
   onStartScenario: (scenarioId: string) => void;
+  onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
+  onClearTab: (tabId: string) => void;
+  onToggleErrorMode: () => void;
+  onAssistantModeChange: (mode: AssistantMode) => void;
   onSaveCustomChallenge: (challenge: ChallengeScenario) => Promise<ChallengeScenario[]>;
   onDeleteCustomChallenge: (challengeId: string) => Promise<void>;
   onExportCustomChallenge: (challengeId: string) => Promise<void>;
   onImportCustomChallenge: (rawJson: string) => Promise<ChallengeScenario>;
   onAssessmentSubmitted: (sub: AssessmentSubmission) => void;
+  onConsumeInitialLesson?: () => void;
   notify: (msg: string) => void;
 }
 
-function difficultyTagClass(diff: string): string {
+function difficultyTone(diff: string): 'accent' | 'warning' | 'danger' | 'neutral' {
   const d = diff.toLowerCase();
-  if (d === 'beginner') return 'green';
-  if (d === 'intermediate') return 'amber';
-  if (d === 'advanced' || d === 'professional') return 'red';
-  return '';
+  if (d === 'beginner') return 'accent';
+  if (d === 'intermediate') return 'warning';
+  if (d === 'advanced' || d === 'professional') return 'danger';
+  return 'neutral';
 }
 
 export const AcademyView: React.FC<Props> = ({
@@ -62,7 +96,20 @@ export const AcademyView: React.FC<Props> = ({
   scenarios,
   customScenarios,
   initialLessonId,
-  initialMode = 'tracks',
+  initialMode = 'path',
+  progress,
+  focusedTab,
+  distro,
+  terminalMode,
+  assistantMode,
+  errorMode,
+  cursorStyle,
+  ghostOpacity,
+  histories,
+  activeLab,
+  labCommandsRun,
+  verification,
+  labCompletedNow,
   completedLessons,
   completedExercises,
   completedChallenges,
@@ -70,27 +117,22 @@ export const AcademyView: React.FC<Props> = ({
   onStartExercise,
   onStartChallenge,
   onStartScenario,
+  onExecute,
+  onClearTab,
+  onToggleErrorMode,
+  onAssistantModeChange,
   onSaveCustomChallenge,
   onDeleteCustomChallenge,
   onExportCustomChallenge,
   onImportCustomChallenge,
   onAssessmentSubmitted,
+  onConsumeInitialLesson,
   notify,
 }) => {
   const { t, translateTrack, translateDifficulty } = useI18n();
-  const fallbackId =
-    initialLessonId ||
-    tracks[0]?.lesson_summaries[0]?.id ||
-    levels[0]?.lesson_summaries[0]?.id ||
-    'l1-intro';
-
-  const [modeState, setModeState] = useState<{
-    initial: AcademyMode;
-    value: AcademyMode;
-  }>({ initial: initialMode, value: initialMode });
-  const mode = modeState.initial === initialMode ? modeState.value : initialMode;
-  const setMode = (value: AcademyMode) => setModeState({ initial: initialMode, value });
-
+  const [mode, setMode] = useState<AcademyMode>(initialMode);
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(initialLessonId);
+  const [lessonState, setLessonState] = useState<{ id: string; data: Lesson } | null>(null);
   const [diffFilter, setDiffFilter] = useState<string>('All');
   const [creatorState, setCreatorState] = useState<{
     open: boolean;
@@ -98,45 +140,50 @@ export const AcademyView: React.FC<Props> = ({
     editing: ChallengeScenario | null;
   }>({ open: false, mode: 'create', editing: null });
 
-  const [selection, setSelection] = useState<{ initial: string | null; id: string }>({
-    initial: initialLessonId,
-    id: fallbackId,
-  });
-  const selectedId = selection.initial === initialLessonId ? selection.id : fallbackId;
-  const setSelectedId = (id: string) => {
-    setSelection({ initial: initialLessonId, id });
-  };
-
-  const [lessonState, setLessonState] = useState<{ id: string | null; data: Lesson | null }>({
-    id: null,
-    data: null,
-  });
-  const lesson = lessonState.id === selectedId ? lessonState.data : null;
-  const loading = mode !== 'challenges' && lessonState.id !== selectedId;
+  // Sync incoming deep-link lesson id
+  useEffect(() => {
+    if (initialLessonId) {
+      onConsumeInitialLesson?.();
+    }
+  }, [initialLessonId, onConsumeInitialLesson]);
 
   useEffect(() => {
-    if (mode === 'challenges') return;
-    let active = true;
+    if (!activeLessonId) return;
+    let alive = true;
     api
-      .getLessonDetail(selectedId)
-      .then((l) => {
-        if (active) setLessonState({ id: selectedId, data: l });
+      .getLessonDetail(activeLessonId)
+      .then((data) => {
+        if (alive) setLessonState({ id: activeLessonId, data });
       })
       .catch(() => {
-        if (active) setLessonState({ id: selectedId, data: null });
+        if (alive) setLessonState(null);
       });
     return () => {
-      active = false;
+      alive = false;
     };
-  }, [selectedId, mode]);
+  }, [activeLessonId]);
 
-  const totalUniqueLessons = new Set<string>();
-  for (const tr of tracks) {
-    for (const l of tr.lesson_summaries) totalUniqueLessons.add(l.id);
-  }
-  const lessonCount = totalUniqueLessons.size || levels.reduce((acc, l) => acc + l.lesson_count, 0);
+  const orderedLessonIds = useMemo(() => {
+    const out: string[] = [];
+    for (const lvl of levels) {
+      for (const ls of lvl.lesson_summaries) out.push(ls.id);
+    }
+    return out;
+  }, [levels]);
 
-  const scenarioMap = new Map(scenarios.map((s) => [s.id, s]));
+  const totalUniqueLessons = useMemo(() => {
+    const s = new Set<string>();
+    for (const tr of tracks) {
+      for (const l of tr.lesson_summaries) s.add(l.id);
+    }
+    return s.size || 30;
+  }, [tracks]);
+
+  const recommendedLessonId = useMemo(() => {
+    return orderedLessonIds.find((id) => !completedLessons.has(id)) || orderedLessonIds[0] || 'l1-intro';
+  }, [orderedLessonIds, completedLessons]);
+
+  const scenarioMap = useMemo(() => new Map(scenarios.map((s) => [s.id, s])), [scenarios]);
   const combinedScenarios = [
     ...scenarios.map((sc) => ({ sc, isCustom: false })),
     ...customScenarios.map((sc) => ({ sc, isCustom: true })),
@@ -146,374 +193,307 @@ export const AcademyView: React.FC<Props> = ({
       ? combinedScenarios
       : combinedScenarios.filter((x) => x.sc.difficulty.toLowerCase() === diffFilter.toLowerCase());
 
+  // Open unified 3-Area Interactive Lesson Studio whenever a lesson is active
+  if (activeLessonId) {
+    const loadedLesson = lessonState?.id === activeLessonId ? lessonState.data : null;
+    if (!loadedLesson) {
+      return (
+        <div className="page-scroll" style={{ color: 'var(--text-muted)' }}>
+          Loading interactive lesson studio...
+        </div>
+      );
+    }
+    const idx = orderedLessonIds.indexOf(activeLessonId);
+    const nextLessonId = idx >= 0 && idx + 1 < orderedLessonIds.length ? orderedLessonIds[idx + 1] : null;
+    return (
+      <InteractiveLessonWorkspace
+        key={loadedLesson.id}
+        lesson={loadedLesson}
+        nextLessonId={nextLessonId}
+        tab={focusedTab}
+        distro={distro}
+        terminalMode={terminalMode}
+        assistantMode={assistantMode}
+        errorMode={errorMode}
+        cursorStyle={cursorStyle}
+        ghostOpacity={ghostOpacity}
+        entries={histories[focusedTab.id] || []}
+        activeLab={activeLab}
+        labCommandsRun={labCommandsRun}
+        verification={verification}
+        labCompletedNow={labCompletedNow}
+        completedExercises={completedExercises}
+        completedChallenges={completedChallenges}
+        passedAssessments={passedAssessments}
+        onBack={() => setActiveLessonId(null)}
+        onSelectLesson={(lid) => setActiveLessonId(lid)}
+        onStartExercise={(lid, i) => onStartExercise(lid, i, true)}
+        onStartChallenge={(lid) => onStartChallenge(lid, true)}
+        onExecute={(cmd) => onExecute(focusedTab.id, cmd)}
+        onClearLocal={() => onClearTab(focusedTab.id)}
+        onToggleErrorMode={onToggleErrorMode}
+        onAssistantModeChange={onAssistantModeChange}
+        onAssessmentSubmitted={onAssessmentSubmitted}
+      />
+    );
+  }
+
+  const curriculumPct = Math.round((completedLessons.size / Math.max(1, totalUniqueLessons)) * 100);
+
   const handleSaveAndLaunch = async (payload: ChallengeScenario) => {
     const list = await onSaveCustomChallenge(payload);
     const saved =
-      list.find((c) => c.title === payload.title && (payload.id ? c.id.includes(payload.id.replace(/^custom-/, '')) : true)) ||
-      list[list.length - 1];
-    if (saved) {
-      onStartScenario(saved.id);
-    }
+      list.find((c) => c.title === payload.title) || list[list.length - 1];
+    if (saved) onStartScenario(saved.id);
   };
 
   return (
-    <div className="academy-layout">
-      <aside className="academy-sidebar">
+    <div className="academy-shell">
+      <div className="academy-overview-band">
         <div>
-          <h2 style={{ fontSize: 15, fontWeight: 700 }}>{t('acad.title')}</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 2 }}>
-            {tracks.length} {t('acad.tracks')} · {lessonCount} · {scenarios.length + customScenarios.length} {t('acad.challenges')}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">{t('acad.title')}</h1>
+            <Badge tone="accent">Lv {progress.level} · {progress.level_title}</Badge>
+          </div>
+          <p className="page-subtitle">
+            {tracks.length} tracks · {totalUniqueLessons} hands-on lessons · {scenarios.length + customScenarios.length} real-world challenges
           </p>
         </div>
 
-        <div className="academy-mode-tabs" role="tablist" aria-label="Academy browsing mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'tracks'}
-            className={`academy-mode-btn ${mode === 'tracks' ? 'active' : ''}`}
-            onClick={() => setMode('tracks')}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+          <div className="academy-metrics tabular">
+            <div>
+              <div className="academy-metric-num">{curriculumPct}%</div>
+              <div className="academy-metric-lbl">{completedLessons.size}/{totalUniqueLessons} done</div>
+            </div>
+            <div>
+              <div className="academy-metric-num">{progress.xp} XP</div>
+              <div className="academy-metric-lbl">total earned</div>
+            </div>
+            <div>
+              <div className="academy-metric-num" style={{ color: 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Flame size={14} /> {progress.current_streak}d
+              </div>
+              <div className="academy-metric-lbl">streak</div>
+            </div>
+          </div>
+
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => setActiveLessonId(recommendedLessonId)}
           >
-            <Compass size={12} /> {t('acad.tracks')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'levels'}
-            className={`academy-mode-btn ${mode === 'levels' ? 'active' : ''}`}
-            onClick={() => setMode('levels')}
-          >
-            <Layers size={12} /> {t('acad.levels')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'challenges'}
-            className={`academy-mode-btn ${mode === 'challenges' ? 'active' : ''}`}
-            onClick={() => setMode('challenges')}
-          >
-            <Trophy size={12} /> {t('acad.challenges')}
-          </button>
+            <Play size={14} /> {t('acad.continueRecommended')}
+          </Button>
+        </div>
+      </div>
+
+      <Tabs
+        value={mode}
+        onValueChange={(v) => setMode(v as AcademyMode)}
+        style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 28px 0', flexWrap: 'wrap' }}>
+          <TabsList>
+            <TabsTrigger value="path">
+              <Route size={13} /> {t('acad.path')}
+            </TabsTrigger>
+            <TabsTrigger value="tracks">
+              <Compass size={13} /> {t('acad.tracks')} ({tracks.length})
+            </TabsTrigger>
+            <TabsTrigger value="challenges">
+              <Trophy size={13} /> {t('acad.challenges')} ({scenarios.length + customScenarios.length})
+            </TabsTrigger>
+          </TabsList>
+
+          {mode === 'challenges' && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Button
+                variant="primary"
+                size="xs"
+                onClick={() => setCreatorState({ open: true, mode: 'create', editing: null })}
+              >
+                <Plus size={12} /> {t('acad.createCustom')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => setCreatorState({ open: true, mode: 'import', editing: null })}
+              >
+                <FileUp size={12} /> {t('acad.importJson')}
+              </Button>
+              {['All', 'Beginner', 'Intermediate', 'Advanced'].map((d) => (
+                <Button
+                  key={d}
+                  variant={diffFilter === d ? 'subtle' : 'ghost'}
+                  size="xs"
+                  active={diffFilter === d}
+                  onClick={() => setDiffFilter(d)}
+                >
+                  {d === 'All' ? t('acad.all') : translateDifficulty(d)}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {mode === 'tracks' &&
-          tracks.map((track) => {
-            const loc = translateTrack(track.id, track.title, track.description);
-            const doneL = track.lesson_summaries.filter((l) => completedLessons.has(l.id)).length;
-            const doneC = track.challenge_ids.filter((id) => completedChallenges.has(id)).length;
-            const totalItems = Math.max(1, track.lesson_summaries.length + track.challenge_ids.length);
-            const pct = Math.round(((doneL + doneC) / totalItems) * 100);
-            return (
-              <div key={track.id} className="track-nav-card">
-                <div className="track-nav-head">
-                  <span className="level-header" style={{ marginBottom: 0 }}>
-                    {track.order}. {loc.title}
-                  </span>
-                  <span className={`tag ${difficultyTagClass(track.difficulty)}`}>
-                    {translateDifficulty(track.difficulty)}
-                  </span>
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                  {loc.description}
-                </div>
-                <div className="xp-mini-track" style={{ width: '100%', height: 4, marginTop: 4 }}>
-                  <div className="xp-mini-fill" style={{ width: `${pct}%` }} />
-                </div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                  {doneL}/{track.lesson_summaries.length}
-                  {track.challenge_ids.length > 0 && ` · ${doneC}/${track.challenge_ids.length} ${t('acad.challenges')}`}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {track.lesson_summaries.map((ls) => {
-                    const done = completedLessons.has(ls.id);
-                    return (
-                      <button
-                        type="button"
-                        key={ls.id}
-                        className={`lesson-nav-btn ${selectedId === ls.id ? 'active' : ''}`}
-                        onClick={() => setSelectedId(ls.id)}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {ls.title}
-                          </div>
-                          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                            {ls.duration_min}m · {ls.exercise_count} labs · +{ls.xp_reward} XP
-                          </div>
-                        </div>
-                        {done && <CheckCircle2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />}
-                      </button>
-                    );
-                  })}
-                  {track.challenge_ids.map((cid) => {
-                    const sc = scenarioMap.get(cid);
-                    if (!sc) return null;
-                    const done = completedChallenges.has(sc.id);
-                    return (
-                      <button
-                        type="button"
-                        key={cid}
-                        className="lesson-nav-btn challenge-link-btn"
-                        onClick={() => onStartScenario(sc.id)}
-                        title="Launch realistic challenge scenario in terminal"
-                      >
-                        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <ShieldAlert size={12} color="var(--amber)" style={{ flexShrink: 0 }} />
-                          <span style={{ fontSize: 11, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            #{sc.number} {sc.title}
-                          </span>
-                        </div>
-                        {done ? (
-                          <CheckCircle2 size={13} color="var(--accent)" style={{ flexShrink: 0 }} />
-                        ) : (
-                          <Play size={11} color="var(--cyan)" style={{ flexShrink: 0 }} />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+        <div className="page-scroll" style={{ paddingTop: 18 }}>
+          <TabsContent value="path">
+            <LearningPathView
+              levels={levels}
+              completedLessons={completedLessons}
+              onSelectLesson={(lid) => setActiveLessonId(lid)}
+            />
+          </TabsContent>
 
-        {mode === 'levels' &&
-          levels.map((lvl) => (
-            <div key={lvl.level}>
-              <div className="level-header">
-                Level {lvl.level} — {lvl.title}
-              </div>
-              {lvl.lesson_summaries.map((ls) => {
-                const done = completedLessons.has(ls.id);
+          <TabsContent value="tracks">
+            <div className="tracks-grid">
+              {tracks.map((track) => {
+                const loc = translateTrack(track.id, track.title, track.description);
+                const doneL = track.lesson_summaries.filter((l) => completedLessons.has(l.id)).length;
+                const doneC = track.challenge_ids.filter((id) => completedChallenges.has(id)).length;
+                const totalItems = Math.max(1, track.lesson_summaries.length + track.challenge_ids.length);
+                const pct = Math.round(((doneL + doneC) / totalItems) * 100);
                 return (
-                  <button
-                    type="button"
-                    key={ls.id}
-                    className={`lesson-nav-btn ${selectedId === ls.id ? 'active' : ''}`}
-                    onClick={() => setSelectedId(ls.id)}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {ls.title}
-                      </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        {ls.duration_min}m · {ls.exercise_count} labs · +{ls.xp_reward} XP
-                      </div>
+                  <article key={track.id} className="track-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <h2 style={{ fontSize: 14, fontWeight: 650 }}>
+                        {track.order}. {loc.title}
+                      </h2>
+                      <Badge tone={difficultyTone(track.difficulty)}>
+                        {translateDifficulty(track.difficulty)}
+                      </Badge>
                     </div>
-                    {done && <CheckCircle2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-
-        {mode === 'challenges' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="level-header">
-              {t('acad.realisticTitle')} ({scenarios.length})
-            </div>
-            {scenarios.map((sc) => {
-              const done = completedChallenges.has(sc.id);
-              return (
-                <button
-                  type="button"
-                  key={sc.id}
-                  className="lesson-nav-btn"
-                  onClick={() => onStartScenario(sc.id)}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      #{sc.number} {sc.title}
-                    </div>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                      {translateDifficulty(sc.difficulty)} · ~{sc.estimated_min}m · +{sc.xp} XP
-                    </div>
-                  </div>
-                  {done ? (
-                    <CheckCircle2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-                  ) : (
-                    <Play size={12} color="var(--cyan)" style={{ flexShrink: 0 }} />
-                  )}
-                </button>
-              );
-            })}
-
-            {customScenarios.length > 0 && (
-              <>
-                <div className="level-header" style={{ marginTop: 10 }}>
-                  {t('acad.custom')} ({customScenarios.length})
-                </div>
-                {customScenarios.map((sc) => {
-                  const done = completedChallenges.has(sc.id);
-                  return (
-                    <button
-                      type="button"
-                      key={sc.id}
-                      className="lesson-nav-btn"
-                      onClick={() => onStartScenario(sc.id)}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {sc.title}
-                        </div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {translateDifficulty(sc.difficulty)} · +{sc.xp} XP
-                        </div>
-                      </div>
-                      {done ? (
-                        <CheckCircle2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-                      ) : (
-                        <Play size={12} color="var(--cyan)" style={{ flexShrink: 0 }} />
-                      )}
-                    </button>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        )}
-      </aside>
-
-      <div className="main-stage">
-        {mode === 'challenges' ? (
-          <div className="page-scroll">
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">{t('acad.realisticTitle')}</h1>
-                <p className="page-subtitle">{t('acad.realisticSub')}</p>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className="icon-btn primary"
-                  onClick={() => setCreatorState({ open: true, mode: 'create', editing: null })}
-                >
-                  <Plus size={13} /> {t('acad.createCustom')}
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setCreatorState({ open: true, mode: 'import', editing: null })}
-                >
-                  <FileUp size={13} /> {t('acad.importJson')}
-                </button>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {['All', 'Beginner', 'Intermediate', 'Advanced'].map((d) => (
-                    <button
-                      type="button"
-                      key={d}
-                      className={`icon-btn ${diffFilter === d ? 'primary' : ''}`}
-                      onClick={() => setDiffFilter(d)}
-                    >
-                      {d === 'All' ? t('acad.all') : translateDifficulty(d)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="challenge-grid">
-              {filteredScenarios.map(({ sc, isCustom }) => {
-                const done = completedChallenges.has(sc.id);
-                return (
-                  <article
-                    key={sc.id}
-                    className={`panel-card challenge-card ${done ? 'completed' : ''}`}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {isCustom ? (
-                          <span className="dock-badge" style={{ color: 'var(--cyan)', borderColor: 'rgba(34,211,238,0.4)' }}>
-                            {t('acad.custom')}
-                          </span>
-                        ) : (
-                          <span className="dock-badge">#{sc.number}</span>
-                        )}
-                        <span className={`tag ${difficultyTagClass(sc.difficulty)}`}>
-                          {translateDifficulty(sc.difficulty)}
-                        </span>
-                        <span className="tag">~{sc.estimated_min} min</span>
-                        <span className="tag green">+{sc.xp} XP</span>
-                      </div>
-                      {done && (
-                        <span className="tag green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <CheckCircle2 size={11} /> {t('acad.solved')}
-                        </span>
-                      )}
-                    </div>
-                    <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{sc.title}</h2>
-                    <div className="scenario-callout" style={{ marginBottom: 10 }}>
-                      <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
-                        {sc.scenario}
-                      </p>
-                    </div>
-                    <p style={{ fontSize: 12.5, lineHeight: 1.55, color: 'var(--text-primary)', marginBottom: 12 }}>
-                      {sc.prompt}
+                    <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      {loc.description}
                     </p>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 14 }} dir="ltr">
-                      {sc.commands_covered.map((cmd) => (
-                        <span key={cmd} className="tag mono">{cmd}</span>
-                      ))}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', flexWrap: 'wrap' }}>
-                      {isCustom ? (
-                        <div style={{ display: 'flex', gap: 5 }}>
+                    <ProgressBar value={pct} height={4} />
+                    <div className="track-lesson-list">
+                      {track.lesson_summaries.map((ls) => {
+                        const done = completedLessons.has(ls.id);
+                        return (
                           <button
+                            key={ls.id}
                             type="button"
-                            className="icon-btn"
-                            title={t('acad.edit')}
-                            onClick={() => setCreatorState({ open: true, mode: 'edit', editing: sc })}
+                            className="lesson-nav-btn"
+                            onClick={() => setActiveLessonId(ls.id)}
                           >
-                            <Pencil size={11} /> {t('acad.edit')}
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {ls.title}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                                {ls.duration_min}m · {ls.exercise_count} labs · +{ls.xp_reward} XP
+                              </div>
+                            </div>
+                            {done ? (
+                              <CheckCircle2 size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            ) : (
+                              <Play size={11} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                            )}
                           </button>
+                        );
+                      })}
+                      {track.challenge_ids.map((cid) => {
+                        const sc = scenarioMap.get(cid);
+                        if (!sc) return null;
+                        const done = completedChallenges.has(sc.id);
+                        return (
                           <button
+                            key={cid}
                             type="button"
-                            className="icon-btn"
-                            title={t('acad.export')}
-                            onClick={() => void onExportCustomChallenge(sc.id).catch((e) => notify(String(e)))}
+                            className="lesson-nav-btn"
+                            onClick={() => onStartScenario(sc.id)}
                           >
-                            <Download size={11} /> {t('acad.export')}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                              <Trophy size={12} style={{ color: 'var(--amber)', flexShrink: 0 }} />
+                              <span style={{ fontSize: 11.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                #{sc.number} {sc.title}
+                              </span>
+                            </div>
+                            {done ? (
+                              <CheckCircle2 size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            ) : (
+                              <Play size={11} style={{ color: 'var(--cyan)', flexShrink: 0 }} />
+                            )}
                           </button>
-                          <button
-                            type="button"
-                            className="icon-btn danger"
-                            title={t('acad.delete')}
-                            onClick={() => void onDeleteCustomChallenge(sc.id).catch((e) => notify(String(e)))}
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        </div>
-                      ) : (
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {sc.hints.length} hint{sc.hints.length === 1 ? '' : 's'}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="icon-btn primary"
-                        onClick={() => onStartScenario(sc.id)}
-                      >
-                        <Play size={12} /> {done ? t('acad.replay') : t('acad.launch')}
-                      </button>
+                        );
+                      })}
                     </div>
                   </article>
                 );
               })}
             </div>
-          </div>
-        ) : loading || !lesson ? (
-          <div style={{ padding: 28, color: 'var(--text-muted)' }}>Loading lesson...</div>
-        ) : (
-          <LessonView
-            lesson={lesson}
-            completedExercises={completedExercises}
-            completedChallenges={completedChallenges}
-            passedAssessments={passedAssessments}
-            onStartExercise={onStartExercise}
-            onStartChallenge={onStartChallenge}
-            onAssessmentSubmitted={onAssessmentSubmitted}
-          />
-        )}
-      </div>
+          </TabsContent>
+
+          <TabsContent value="challenges">
+            <div className="challenge-grid">
+              {filteredScenarios.map(({ sc, isCustom }) => {
+                const done = completedChallenges.has(sc.id);
+                return (
+                  <article key={sc.id} className={`panel-card challenge-card ${done ? 'completed' : ''}`}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Badge tone={isCustom ? 'info' : 'neutral'}>
+                          {isCustom ? t('acad.custom') : `#${sc.number}`}
+                        </Badge>
+                        <Badge tone={difficultyTone(sc.difficulty)}>
+                          {translateDifficulty(sc.difficulty)}
+                        </Badge>
+                        <Badge>~{sc.estimated_min}m</Badge>
+                        <Badge tone="accent">+{sc.xp} XP</Badge>
+                      </div>
+                      {done && (
+                        <Badge tone="accent">
+                          <CheckCircle2 size={11} /> {t('acad.solved')}
+                        </Badge>
+                      )}
+                    </div>
+                    <h2 style={{ fontSize: 15, fontWeight: 650 }}>{sc.title}</h2>
+                    <div className="scenario-callout">
+                      <p style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--text-secondary)' }}>
+                        <RichText text={sc.scenario} />
+                      </p>
+                    </div>
+                    <p style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--text-primary)' }}>
+                      <RichText text={sc.prompt} />
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }} dir="ltr">
+                      {sc.commands_covered.map((cmd) => (
+                        <code key={cmd} className="inline-code" style={{ fontSize: 10.5 }}>
+                          {cmd}
+                        </code>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
+                      {isCustom ? (
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <Button variant="ghost" size="xs" onClick={() => setCreatorState({ open: true, mode: 'edit', editing: sc })}>
+                            <Pencil size={11} /> {t('acad.edit')}
+                          </Button>
+                          <Button variant="ghost" size="xs" onClick={() => void onExportCustomChallenge(sc.id).catch((e) => notify(String(e)))}>
+                            <Download size={11} /> {t('acad.export')}
+                          </Button>
+                          <Button variant="danger" size="xs" iconOnly onClick={() => void onDeleteCustomChallenge(sc.id).catch((e) => notify(String(e)))} aria-label={t('acad.delete')}>
+                            <Trash2 size={11} />
+                          </Button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          Live guided &amp; verified in terminal
+                        </span>
+                      )}
+                      <Button variant="primary" size="xs" onClick={() => onStartScenario(sc.id)}>
+                        <Play size={12} /> {done ? t('acad.replay') : t('acad.launch')}
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </TabsContent>
+        </div>
+      </Tabs>
 
       {creatorState.open && (
         <ChallengeCreatorModal

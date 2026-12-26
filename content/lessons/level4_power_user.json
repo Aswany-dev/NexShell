@@ -11,7 +11,11 @@
       "summary": "Direct stdout, stderr, and stdin precisely using >, >>, <, 2>, 2>&1, and /dev/null.",
       "duration_min": 10,
       "xp_reward": 160,
-      "commands_covered": ["echo", "cat", "tee"],
+      "commands_covered": [
+        "echo",
+        "cat",
+        "tee"
+      ],
       "explanation": "Every Linux command connects to three standard streams: **stdin (0)** for input, **stdout (1)** for normal output, and **stderr (2)** for error messages. Use `>` to overwrite a file, `>>` to append, `<` to read stdin from a file, `2>` to capture errors separately, `2>&1` to merge stderr into stdout, and `/dev/null` to discard unwanted output.",
       "why_it_exists": "Separating normal data from diagnostic errors allows scripts to pipe clean structured output while logging failures reliably.",
       "syntax": [
@@ -56,12 +60,28 @@
           ],
           "xp": 35,
           "setup_vfs": [
-            { "kind": "mkdir", "path": "/tmp/redir" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/redir"
+            }
           ],
           "checks": [
-            { "kind": "file_contains", "path": "/tmp/redir/list.txt", "value": "alpha" },
-            { "kind": "file_contains", "path": "/tmp/redir/list.txt", "value": "beta" }
-          ]
+            {
+              "kind": "file_contains",
+              "path": "/tmp/redir/list.txt",
+              "value": "alpha"
+            },
+            {
+              "kind": "file_contains",
+              "path": "/tmp/redir/list.txt",
+              "value": "beta"
+            }
+          ],
+          "solution_commands": [
+            "echo alpha > /tmp/redir/list.txt",
+            "echo beta >> /tmp/redir/list.txt"
+          ],
+          "solution_explanation": "`>` writes a fresh file, while `>>` appends without erasing existing lines."
         },
         {
           "id": "l4-redir-e2",
@@ -73,11 +93,22 @@
           ],
           "xp": 40,
           "setup_vfs": [
-            { "kind": "mkdir", "path": "/tmp/redir" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/redir"
+            }
           ],
           "checks": [
-            { "kind": "file_contains", "path": "/tmp/redir/err.log", "value": "No such file" }
-          ]
+            {
+              "kind": "file_contains",
+              "path": "/tmp/redir/err.log",
+              "value": "No such file"
+            }
+          ],
+          "solution_commands": [
+            "cat /tmp/redir/does_not_exist 2> /tmp/redir/err.log"
+          ],
+          "solution_explanation": "`2>` redirects standard error (file descriptor 2) into a separate log file."
         },
         {
           "id": "l4-redir-e3",
@@ -89,12 +120,26 @@
           ],
           "xp": 35,
           "setup_vfs": [
-            { "kind": "mkdir", "path": "/tmp/redir" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/redir"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "tee" },
-            { "kind": "file_contains", "path": "/tmp/redir/tee.txt", "value": "recorded" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "tee"
+            },
+            {
+              "kind": "file_contains",
+              "path": "/tmp/redir/tee.txt",
+              "value": "recorded"
+            }
+          ],
+          "solution_commands": [
+            "echo recorded | tee /tmp/redir/tee.txt"
+          ],
+          "solution_explanation": "`tee` splits stdout so data appears on screen and is saved to disk simultaneously."
         }
       ],
       "challenge": {
@@ -107,24 +152,45 @@
         ],
         "xp": 65,
         "setup_vfs": [
-          { "kind": "mkdir", "path": "/tmp/redir" }
+          {
+            "kind": "mkdir",
+            "path": "/tmp/redir"
+          }
         ],
         "checks": [
-          { "kind": "file_contains", "path": "/tmp/redir/ok.txt", "value": "hostname" }
-        ]
+          {
+            "kind": "file_contains",
+            "path": "/tmp/redir/ok.txt",
+            "value": "hostname"
+          }
+        ],
+        "solution_commands": [
+          "ls /etc/hostname /no/such/path > /tmp/redir/ok.txt 2> /dev/null"
+        ],
+        "solution_explanation": "Stdout goes to `ok.txt` while noisy errors are discarded cleanly to `/dev/null`."
       },
       "assessment": [
         {
           "id": "l4-redir-q1",
           "question": "Which file descriptor represents standard error (stderr)?",
-          "options": ["0", "1", "2", "3"],
+          "options": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
           "correct_index": 2,
           "explanation": "0 = stdin, 1 = stdout, 2 = stderr."
         },
         {
           "id": "l4-redir-q2",
           "question": "What happens to data redirected to `/dev/null`?",
-          "options": ["Saved to memory", "Printed in red", "Discarded silently", "Compressed automatically"],
+          "options": [
+            "Saved to memory",
+            "Printed in red",
+            "Discarded silently",
+            "Compressed automatically"
+          ],
           "correct_index": 2,
           "explanation": "`/dev/null` is the Linux bit bucket that accepts and discards all bytes written to it."
         }
@@ -138,7 +204,12 @@
       "summary": "Compose small single-purpose commands into expressive pipelines using |, &&, ||, and ;.",
       "duration_min": 10,
       "xp_reward": 170,
-      "commands_covered": ["grep", "wc", "sort", "uniq"],
+      "commands_covered": [
+        "grep",
+        "wc",
+        "sort",
+        "uniq"
+      ],
       "explanation": "The Unix philosophy says: write programs that do one thing well and work together via text streams. The pipe operator `|` feeds stdout of the left command directly into stdin of the right command. Logical operators control flow: `A && B` runs `B` only if `A` succeeded (exit code 0); `A || B` runs `B` only if `A` failed; `A ; B` runs both unconditionally.",
       "why_it_exists": "Instead of installing custom reporting software for every log format, pipelines let you slice, count, and summarize gigabytes of data in seconds.",
       "syntax": [
@@ -183,10 +254,23 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "grep" },
-            { "kind": "command_used", "value": "wc" },
-            { "kind": "stdout_contains", "value": "2" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "grep"
+            },
+            {
+              "kind": "command_used",
+              "value": "wc"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "2"
+            }
+          ],
+          "solution_commands": [
+            "grep ERROR ~/projects/app.log | wc -l"
+          ],
+          "solution_explanation": "The pipe `|` sends matching error lines from `grep` straight into `wc -l` to count them."
         },
         {
           "id": "l4-pipes-e2",
@@ -199,8 +283,15 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "missing" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "missing"
+            }
+          ],
+          "solution_commands": [
+            "test -f /tmp/no_such_file || echo missing"
+          ],
+          "solution_explanation": "`||` runs the right-hand fallback command only when the left-hand command fails (non-zero)."
         },
         {
           "id": "l4-pipes-e3",
@@ -212,12 +303,26 @@
           ],
           "xp": 45,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/pipes/colors.txt", "content": "red\nblue\ngreen\nblue\nred\nblue\n" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/pipes/colors.txt",
+              "content": "red\nblue\ngreen\nblue\nred\nblue\n"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "uniq" },
-            { "kind": "stdout_contains", "value": "blue" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "uniq"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "blue"
+            }
+          ],
+          "solution_commands": [
+            "sort /tmp/pipes/colors.txt | uniq -c | sort -rn | head -n 1"
+          ],
+          "solution_explanation": "`uniq -c` counts adjacent duplicates, so we sort first, count, sort descending, and take the top row."
         }
       ],
       "challenge": {
@@ -231,23 +336,46 @@
         "xp": 65,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "grep" },
-          { "kind": "command_used", "value": "wc" },
-          { "kind": "stdout_contains", "value": "5" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "grep"
+          },
+          {
+            "kind": "command_used",
+            "value": "wc"
+          },
+          {
+            "kind": "stdout_regex",
+            "value": "[5-9]"
+          }
+        ],
+        "solution_commands": [
+          "grep 'Failed password' /var/log/auth.log | wc -l"
+        ],
+        "solution_explanation": "Filtering first with `grep` and counting with `wc -l` summarizes security events instantly."
       },
       "assessment": [
         {
           "id": "l4-pipes-q1",
           "question": "In `cmdA && cmdB`, when does `cmdB` execute?",
-          "options": ["Always", "Only if `cmdA` succeeds (exit code 0)", "Only if `cmdA` fails", "In parallel"],
+          "options": [
+            "Always",
+            "Only if `cmdA` succeeds (exit code 0)",
+            "Only if `cmdA` fails",
+            "In parallel"
+          ],
           "correct_index": 1,
           "explanation": "`&&` short-circuits on failure; `cmdB` runs solely when `cmdA` exits 0."
         },
         {
           "id": "l4-pipes-q2",
           "question": "Why does `uniq -c` usually follow `sort`?",
-          "options": ["`uniq` cannot read stdin directly", "`uniq` only collapses adjacent duplicate lines", "`sort` computes counts", "`uniq` requires alphabetical order to avoid crashing"],
+          "options": [
+            "`uniq` cannot read stdin directly",
+            "`uniq` only collapses adjacent duplicate lines",
+            "`sort` computes counts",
+            "`uniq` requires alphabetical order to avoid crashing"
+          ],
           "correct_index": 1,
           "explanation": "Sorting puts identical lines next to one another so `uniq` counts them accurately."
         }
@@ -261,7 +389,13 @@
       "summary": "Configure shell behavior with env, export, unset, alias, quoting rules, and command substitution.",
       "duration_min": 10,
       "xp_reward": 160,
-      "commands_covered": ["env", "export", "unset", "alias", "echo"],
+      "commands_covered": [
+        "env",
+        "export",
+        "unset",
+        "alias",
+        "echo"
+      ],
       "explanation": "Environment variables store session settings like `PATH`, `HOME`, `EDITOR`, and `USER`. Single quotes `'...'` preserve characters literally (no variable expansion), whereas double quotes `\"...\"` expand `$VAR` and `$(command)`. Use `export` to share variables with child scripts, and `alias` to create shortcuts like `alias ll='ls -la'`.",
       "why_it_exists": "Twelve-factor apps, CI runners, and shell profiles rely on environment variables to pass configuration cleanly without hardcoding secrets into code.",
       "syntax": [
@@ -306,9 +440,19 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "export" },
-            { "kind": "stdout_contains", "value": "production" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "export"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "production"
+            }
+          ],
+          "solution_commands": [
+            "export APP_MODE=production && echo $APP_MODE"
+          ],
+          "solution_explanation": "`export` makes a variable available to child processes; `$APP_MODE` expands its value."
         },
         {
           "id": "l4-env-e2",
@@ -321,9 +465,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "echo" },
-            { "kind": "stdout_contains", "value": "$HOME" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "echo"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "$HOME"
+            }
+          ],
+          "solution_commands": [
+            "echo '$HOME'"
+          ],
+          "solution_explanation": "Single quotes prevent variable expansion so `$HOME` prints literally."
         },
         {
           "id": "l4-env-e3",
@@ -336,8 +490,15 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "User is " }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "User is "
+            }
+          ],
+          "solution_commands": [
+            "echo \"User is $(whoami)\""
+          ],
+          "solution_explanation": "Double quotes allow command substitution `$(...)` to evaluate inside a string."
         }
       ],
       "challenge": {
@@ -351,22 +512,43 @@
         "xp": 60,
         "setup_vfs": [],
         "checks": [
-          { "kind": "stdout_contains", "value": "auth.log" },
-          { "kind": "command_used", "value": "ls" }
-        ]
+          {
+            "kind": "stdout_contains",
+            "value": "auth.log"
+          },
+          {
+            "kind": "command_used",
+            "value": "ls"
+          }
+        ],
+        "solution_commands": [
+          "alias logs='ls -la /var/log'",
+          "logs"
+        ],
+        "solution_explanation": "`alias` defines a reusable shorthand command in your active shell session."
       },
       "assessment": [
         {
           "id": "l4-env-q1",
           "question": "What does `echo '$USER'` print?",
-          "options": ["Your username", "Nothing", "$USER literally", "An error"],
+          "options": [
+            "Your username",
+            "Nothing",
+            "$USER literally",
+            "An error"
+          ],
           "correct_index": 2,
           "explanation": "Single quotes inhibit all variable and command substitution expansion."
         },
         {
           "id": "l4-env-q2",
           "question": "Which syntax runs `date` and embeds its output inside a string?",
-          "options": ["$[date]", "$(date)", "${date}", "!(date)"],
+          "options": [
+            "$[date]",
+            "$(date)",
+            "${date}",
+            "!(date)"
+          ],
           "correct_index": 1,
           "explanation": "`$(command)` performs command substitution in POSIX/Bash shells."
         }
@@ -380,7 +562,14 @@
       "summary": "Extract structured columns from CSVs and logs, filter with regex, and compare config diffs.",
       "duration_min": 12,
       "xp_reward": 170,
-      "commands_covered": ["grep", "cut", "sort", "uniq", "tr", "diff"],
+      "commands_covered": [
+        "grep",
+        "cut",
+        "sort",
+        "uniq",
+        "tr",
+        "diff"
+      ],
       "explanation": "Logs and configuration files are plain text. `grep -rn` searches recursively with line numbers (`-i` ignores case, `-v` inverts match). `cut -d, -f1` extracts columns from CSVs. `tr` translates or deletes characters. `diff -u` compares two versions of a config file in unified patch format.",
       "why_it_exists": "SREs and security analysts constantly slice `/etc/passwd`, CSV exports, and nginx logs right in the terminal without importing them into spreadsheets.",
       "syntax": [
@@ -425,9 +614,19 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "cut" },
-            { "kind": "stdout_contains", "value": "www-data" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "cut"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "www-data"
+            }
+          ],
+          "solution_commands": [
+            "cut -d: -f1 /etc/passwd"
+          ],
+          "solution_explanation": "`-d:` splits each line on colons and `-f1` extracts the username column."
         },
         {
           "id": "l4-text-e2",
@@ -439,13 +638,31 @@
           ],
           "xp": 40,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/diff/v1.conf", "content": "host=localhost\ntimeout=30\n" },
-            { "kind": "write_file", "path": "/tmp/diff/v2.conf", "content": "host=localhost\ntimeout=60\n" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/diff/v1.conf",
+              "content": "host=localhost\ntimeout=30\n"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/diff/v2.conf",
+              "content": "host=localhost\ntimeout=60\n"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "diff" },
-            { "kind": "stdout_contains", "value": "timeout=60" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "diff"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "timeout=60"
+            }
+          ],
+          "solution_commands": [
+            "diff -u /tmp/diff/v1.conf /tmp/diff/v2.conf"
+          ],
+          "solution_explanation": "`diff -u` prints a readable unified patch showing removed (`-`) and added (`+`) lines."
         },
         {
           "id": "l4-text-e3",
@@ -458,9 +675,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "tr" },
-            { "kind": "stdout_contains", "value": "NEXSHELL" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "tr"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "NEXSHELL"
+            }
+          ],
+          "solution_commands": [
+            "echo nexshell | tr a-z A-Z"
+          ],
+          "solution_explanation": "`tr` translates character sets from stdin, converting lowercase letters to uppercase."
         }
       ],
       "challenge": {
@@ -474,23 +701,46 @@
         "xp": 65,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "grep" },
-          { "kind": "command_used", "value": "cut" },
-          { "kind": "stdout_contains", "value": "worker-01" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "grep"
+          },
+          {
+            "kind": "command_used",
+            "value": "cut"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "worker-01"
+          }
+        ],
+        "solution_commands": [
+          "grep degraded ~/Documents/servers.csv | cut -d, -f1"
+        ],
+        "solution_explanation": "Filter rows matching `degraded` and extract column 1 with `cut -d, -f1`."
       },
       "assessment": [
         {
           "id": "l4-text-q1",
           "question": "Which `grep` flag prints lines that do NOT match the pattern?",
-          "options": ["-i", "-n", "-v", "-c"],
+          "options": [
+            "-i",
+            "-n",
+            "-v",
+            "-c"
+          ],
           "correct_index": 2,
           "explanation": "`grep -v` inverts matching — useful for stripping comment lines (`grep -v '^#'`)."
         },
         {
           "id": "l4-text-q2",
           "question": "What is `cut`'s default delimiter when `-d` is omitted?",
-          "options": ["Space", "Comma", "Tab", "Colon"],
+          "options": [
+            "Space",
+            "Comma",
+            "Tab",
+            "Colon"
+          ],
           "correct_index": 2,
           "explanation": "`cut` splits on TAB characters by default."
         }

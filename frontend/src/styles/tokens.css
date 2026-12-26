@@ -1,79 +1,276 @@
-:root,
-[data-theme="nexshell-dark"] {
-  --bg-root: #0a0e14;
-  --bg-panel: #0f141c;
-  --bg-elevated: #151c27;
-  --bg-term: #090c11;
-  --bg-hover: #1b2432;
-  --border: #1e293b;
-  --border-strong: #2d3d54;
-  --text-primary: #e6edf3;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #10b981;
-  --accent-dim: rgba(16, 185, 129, 0.14);
-  --cyan: #22d3ee;
-  --amber: #f59e0b;
-  --danger: #f87171;
-  --info: #60a5fa;
-  --tok-cmd: #34d399;
-  --tok-flag: #fbbf24;
-  --tok-op: #c084fc;
-  --tok-var: #38bdf8;
-  --tok-str: #86efac;
-  --tok-path: #60a5fa;
-  --tok-err: #f87171;
-  --tok-comment: #64748b;
-  --distro-accent: #e95420;
-  --term-font: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", ui-monospace, monospace;
+/* ==========================================================================
+   NexShell Design System Tokens — Obsidian & Daylight
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-ui: "Inter", "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-ui-ar: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
+  --term-font: "JetBrains Mono", "Cascadia Code", "Fira Code", "IBM Plex Mono", "Consolas", ui-monospace, monospace;
   --term-font-size: 14px;
   --term-line-height: 1.5;
+  --ghost-opacity: 0.42;
+
+  /* Spacing & Shape */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-full: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-med: 180ms;
+  --dur-slow: 260ms;
+
+  /* Layout */
+  --titlebar-h: 44px;
+  --sidebar-w-collapsed: 58px;
+  --sidebar-w-expanded: 196px;
+
+  /* Runtime distro badge override */
+  --distro-accent: #e95420;
 }
 
+/* ---------- NexShell Obsidian (Default Dark) ---------- */
+:root,
+[data-theme="nexshell-dark"] {
+  color-scheme: dark;
+  --bg-root: #0b0d11;
+  --bg-sidebar: #0e1117;
+  --bg-panel: #11151d;
+  --bg-surface: #151a24;
+  --bg-elevated: #1b212d;
+  --bg-term: #080a0e;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-glass: rgba(17, 21, 29, 0.86);
+  --bg-code: #0c0f15;
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.095);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --ring-focus: rgba(16, 185, 129, 0.45);
+
+  --text-primary: #eef1f5;
+  --text-secondary: #9aa5b5;
+  --text-muted: #6b7688;
+  --text-inverse: #07110d;
+
+  /* Accent defaults (emerald) */
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-border: rgba(16, 185, 129, 0.34);
+  --accent-contrast: #04130d;
+  --accent-dim: var(--accent-soft);
+
+  /* Semantic tones */
+  --cyan: #38bdf8;
+  --cyan-soft: rgba(56, 189, 248, 0.12);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.12);
+  --success: #34d399;
+
+  /* Terminal syntax tokens */
+  --tok-cmd: #34d399;
+  --tok-flag: #fbbf24;
+  --tok-op: #d8a2f7;
+  --tok-var: #38bdf8;
+  --tok-str: #86efac;
+  --tok-path: #7dd3fc;
+  --tok-err: #f87171;
+  --tok-comment: #6b7688;
+
+  /* ANSI palette (WCAG legible on Obsidian) */
+  --ansi-black: #4b5563;
+  --ansi-red: #f87171;
+  --ansi-green: #34d399;
+  --ansi-yellow: #fbbf24;
+  --ansi-blue: #60a5fa;
+  --ansi-magenta: #d8a2f7;
+  --ansi-cyan: #22d3ee;
+  --ansi-white: #e5e7eb;
+  --ansi-bright-black: #6b7280;
+  --ansi-bright-red: #fca5a5;
+  --ansi-bright-green: #6ee7b7;
+  --ansi-bright-yellow: #fde68a;
+  --ansi-bright-blue: #93c5fd;
+  --ansi-bright-magenta: #e9d5ff;
+  --ansi-bright-cyan: #67e8f9;
+  --ansi-bright-white: #f9fafb;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--border-subtle);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--border);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--border);
+  --backdrop: rgba(4, 6, 10, 0.72);
+}
+
+/* ---------- NexShell Daylight (Warm Editorial Light) ---------- */
+[data-theme="nexshell-light"] {
+  color-scheme: light;
+  --bg-root: #f4f6f9;
+  --bg-sidebar: #edf0f5;
+  --bg-panel: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-term: #fbfcfe;
+  --bg-hover: rgba(15, 23, 42, 0.05);
+  --bg-active: rgba(15, 23, 42, 0.085);
+  --bg-glass: rgba(255, 255, 255, 0.88);
+  --bg-code: #f1f4f8;
+
+  --border-subtle: rgba(15, 23, 42, 0.07);
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --ring-focus: rgba(5, 150, 105, 0.38);
+
+  --text-primary: #111827;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.1);
+  --accent-border: rgba(5, 150, 105, 0.3);
+  --accent-contrast: #ffffff;
+  --accent-dim: var(--accent-soft);
+
+  --cyan: #0369a1;
+  --cyan-soft: rgba(3, 105, 161, 0.1);
+  --amber: #b45309;
+  --amber-soft: rgba(180, 83, 9, 0.1);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.09);
+  --info: #1d4ed8;
+  --info-soft: rgba(29, 78, 216, 0.09);
+  --success: #047857;
+
+  /* Terminal syntax tokens (AA on light paper) */
+  --tok-cmd: #047857;
+  --tok-flag: #b45309;
+  --tok-op: #7c3aed;
+  --tok-var: #0369a1;
+  --tok-str: #15803d;
+  --tok-path: #1d4ed8;
+  --tok-err: #b91c1c;
+  --tok-comment: #64748b;
+
+  /* ANSI palette (WCAG >= 4.5:1 on white/off-white) */
+  --ansi-black: #1e293b;
+  --ansi-red: #b91c1c;
+  --ansi-green: #047857;
+  --ansi-yellow: #a16207;
+  --ansi-blue: #1d4ed8;
+  --ansi-magenta: #6d28d9;
+  --ansi-cyan: #0e7490;
+  --ansi-white: #334155;
+  --ansi-bright-black: #64748b;
+  --ansi-bright-red: #dc2626;
+  --ansi-bright-green: #059669;
+  --ansi-bright-yellow: #b45309;
+  --ansi-bright-blue: #2563eb;
+  --ansi-bright-magenta: #7c3aed;
+  --ansi-bright-cyan: #0284c7;
+  --ansi-bright-white: #0f172a;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06), 0 0 0 1px var(--border-subtle);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.1), 0 0 0 1px var(--border);
+  --shadow-lg: 0 20px 52px rgba(15, 23, 42, 0.16), 0 0 0 1px var(--border);
+  --backdrop: rgba(15, 23, 42, 0.34);
+}
+
+/* ---------- Refined Distro & Developer Themes ---------- */
 [data-theme="ubuntu-yaru"] {
-  --bg-root: #1c1018;
-  --bg-panel: #24141f;
-  --bg-elevated: #2e1928;
-  --bg-term: #180c14;
-  --bg-hover: #3b2034;
-  --border: #4a2840;
-  --border-strong: #633555;
+  color-scheme: dark;
+  --bg-root: #171015;
+  --bg-sidebar: #1c1319;
+  --bg-panel: #21161e;
+  --bg-surface: #271a23;
+  --bg-elevated: #2f202a;
+  --bg-term: #130c11;
+  --bg-code: #181016;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.1);
+  --bg-glass: rgba(33, 22, 30, 0.88);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #f5eff2;
+  --text-secondary: #cbb9c2;
+  --text-muted: #98838e;
   --accent: #e95420;
-  --accent-dim: rgba(233, 84, 32, 0.16);
+  --accent-hover: #f47244;
+  --accent-soft: rgba(233, 84, 32, 0.14);
+  --accent-border: rgba(233, 84, 32, 0.38);
+  --accent-contrast: #ffffff;
+  --accent-dim: var(--accent-soft);
   --cyan: #f4a261;
   --tok-cmd: #fb923c;
   --tok-path: #f9a8d4;
 }
 
 [data-theme="kali-tactical"] {
-  --bg-root: #070b14;
-  --bg-panel: #0b1120;
-  --bg-elevated: #10192e;
-  --bg-term: #060911;
-  --bg-hover: #17233f;
-  --border: #1b2c4e;
-  --border-strong: #274071;
-  --accent: #2777ff;
-  --accent-dim: rgba(39, 119, 255, 0.18);
+  color-scheme: dark;
+  --bg-root: #070b12;
+  --bg-sidebar: #0a101b;
+  --bg-panel: #0d1423;
+  --bg-surface: #111a2c;
+  --bg-elevated: #162238;
+  --bg-term: #05080e;
+  --bg-code: #09101c;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.095);
+  --bg-glass: rgba(13, 20, 35, 0.88);
+  --border-subtle: rgba(148, 184, 255, 0.08);
+  --border: rgba(148, 184, 255, 0.13);
+  --border-strong: rgba(148, 184, 255, 0.22);
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-border: rgba(59, 130, 246, 0.38);
+  --accent-contrast: #ffffff;
+  --accent-dim: var(--accent-soft);
   --cyan: #00d4ff;
   --tok-cmd: #38bdf8;
-  --tok-op: #818cf8;
+  --tok-op: #93c5fd;
   --tok-path: #22d3ee;
 }
 
 [data-theme="arch-nord"] {
-  --bg-root: #242933;
+  color-scheme: dark;
+  --bg-root: #232831;
+  --bg-sidebar: #282e39;
   --bg-panel: #2e3440;
-  --bg-elevated: #353c4a;
-  --bg-term: #212630;
-  --bg-hover: #3b4252;
-  --border: #434c5e;
-  --border-strong: #4c566a;
+  --bg-surface: #333a47;
+  --bg-elevated: #3b4252;
+  --bg-term: #1f242c;
+  --bg-code: #262b35;
+  --bg-hover: rgba(236, 239, 244, 0.06);
+  --bg-active: rgba(236, 239, 244, 0.1);
+  --bg-glass: rgba(46, 52, 64, 0.88);
+  --border-subtle: rgba(216, 222, 233, 0.08);
+  --border: rgba(216, 222, 233, 0.13);
+  --border-strong: rgba(216, 222, 233, 0.22);
   --text-primary: #eceff4;
-  --text-secondary: #d8dee9;
-  --text-muted: #8b96ab;
+  --text-secondary: #cfd6e3;
+  --text-muted: #93a0b5;
   --accent: #88c0d0;
-  --accent-dim: rgba(136, 192, 208, 0.18);
+  --accent-hover: #9fd0de;
+  --accent-soft: rgba(136, 192, 208, 0.16);
+  --accent-border: rgba(136, 192, 208, 0.4);
+  --accent-contrast: #1a212b;
+  --accent-dim: var(--accent-soft);
   --cyan: #8fbcbb;
   --tok-cmd: #a3be8c;
   --tok-flag: #ebcb8b;
@@ -84,40 +281,62 @@
 }
 
 [data-theme="gruvbox-dark"] {
-  --bg-root: #1d2021;
+  color-scheme: dark;
+  --bg-root: #1b1d1e;
+  --bg-sidebar: #222322;
   --bg-panel: #282828;
-  --bg-elevated: #32302f;
-  --bg-term: #181a1b;
-  --bg-hover: #3c3836;
-  --border: #504945;
-  --border-strong: #665c54;
+  --bg-surface: #2e2c2b;
+  --bg-elevated: #363331;
+  --bg-term: #161819;
+  --bg-code: #202120;
+  --bg-hover: rgba(235, 219, 178, 0.07);
+  --bg-active: rgba(235, 219, 178, 0.12);
+  --bg-glass: rgba(40, 40, 40, 0.88);
+  --border-subtle: rgba(235, 219, 178, 0.08);
+  --border: rgba(235, 219, 178, 0.13);
+  --border-strong: rgba(235, 219, 178, 0.22);
   --text-primary: #ebdbb2;
   --text-secondary: #d5c4a1;
-  --text-muted: #928374;
+  --text-muted: #9e9081;
   --accent: #b8bb26;
-  --accent-dim: rgba(184, 187, 38, 0.16);
+  --accent-hover: #cccf43;
+  --accent-soft: rgba(184, 187, 38, 0.14);
+  --accent-border: rgba(184, 187, 38, 0.36);
+  --accent-contrast: #1b1d1e;
+  --accent-dim: var(--accent-soft);
   --cyan: #8ec07c;
   --tok-cmd: #b8bb26;
   --tok-flag: #fabd2f;
   --tok-op: #d3869b;
   --tok-var: #83a598;
-  --tok-str: #98971a;
+  --tok-str: #b8bb26;
   --tok-path: #fe8019;
 }
 
 [data-theme="catppuccin-mocha"] {
+  color-scheme: dark;
   --bg-root: #11111b;
+  --bg-sidebar: #14141f;
   --bg-panel: #181825;
-  --bg-elevated: #1e1e2e;
-  --bg-term: #11111b;
-  --bg-hover: #2a2b3d;
-  --border: #313244;
-  --border-strong: #45475a;
+  --bg-surface: #1e1e2e;
+  --bg-elevated: #26263a;
+  --bg-term: #0e0e16;
+  --bg-code: #14141f;
+  --bg-hover: rgba(205, 214, 244, 0.06);
+  --bg-active: rgba(205, 214, 244, 0.1);
+  --bg-glass: rgba(24, 24, 37, 0.88);
+  --border-subtle: rgba(205, 214, 244, 0.07);
+  --border: rgba(205, 214, 244, 0.12);
+  --border-strong: rgba(205, 214, 244, 0.2);
   --text-primary: #cdd6f4;
-  --text-secondary: #bac2de;
-  --text-muted: #7f849c;
+  --text-secondary: #b4bedb;
+  --text-muted: #848ca6;
   --accent: #a6e3a1;
-  --accent-dim: rgba(166, 227, 161, 0.15);
+  --accent-hover: #bce9b8;
+  --accent-soft: rgba(166, 227, 161, 0.14);
+  --accent-border: rgba(166, 227, 161, 0.36);
+  --accent-contrast: #11111b;
+  --accent-dim: var(--accent-soft);
   --cyan: #89dceb;
   --tok-cmd: #a6e3a1;
   --tok-flag: #f9e2af;
@@ -125,4 +344,91 @@
   --tok-var: #89b4fa;
   --tok-str: #a6e3a1;
   --tok-path: #74c7ec;
+}
+
+/* ---------- User-Selectable Accent Overrides ---------- */
+[data-accent="emerald"] {
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-border: rgba(16, 185, 129, 0.34);
+  --accent-contrast: #04130d;
+  --ring-focus: rgba(16, 185, 129, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="emerald"] {
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.1);
+  --accent-border: rgba(5, 150, 105, 0.3);
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="sky"] {
+  --accent: #0ea5e9;
+  --accent-hover: #38bdf8;
+  --accent-soft: rgba(14, 165, 233, 0.13);
+  --accent-border: rgba(14, 165, 233, 0.36);
+  --accent-contrast: #04131c;
+  --ring-focus: rgba(14, 165, 233, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="sky"] {
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="amber"] {
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.13);
+  --accent-border: rgba(245, 158, 11, 0.36);
+  --accent-contrast: #1a1002;
+  --ring-focus: rgba(245, 158, 11, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="amber"] {
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="coral"] {
+  --accent: #f97316;
+  --accent-hover: #fb923c;
+  --accent-soft: rgba(249, 115, 22, 0.13);
+  --accent-border: rgba(249, 115, 22, 0.36);
+  --accent-contrast: #1a0b02;
+  --ring-focus: rgba(249, 115, 22, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="coral"] {
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="teal"] {
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-soft: rgba(20, 184, 166, 0.13);
+  --accent-border: rgba(20, 184, 166, 0.36);
+  --accent-contrast: #031513;
+  --ring-focus: rgba(20, 184, 166, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="teal"] {
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="slate"] {
+  --accent: #94a3b8;
+  --accent-hover: #cbd5e1;
+  --accent-soft: rgba(148, 163, 184, 0.14);
+  --accent-border: rgba(148, 163, 184, 0.34);
+  --accent-contrast: #0b0d11;
+  --ring-focus: rgba(148, 163, 184, 0.45);
+}
+[data-theme="nexshell-light"][data-accent="slate"] {
+  --accent: #475569;
+  --accent-hover: #334155;
+  --accent-contrast: #ffffff;
 }

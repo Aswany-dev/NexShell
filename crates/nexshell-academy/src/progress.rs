@@ -267,6 +267,20 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             xp_bonus: 100,
             icon: "sparkles",
         },
+        AchievementDef {
+            id: "first_dir",
+            title: "First Directory",
+            description: "Create your first directory using `mkdir`.",
+            xp_bonus: 30,
+            icon: "folder-plus",
+        },
+        AchievementDef {
+            id: "terminal_master",
+            title: "Terminal Master",
+            description: "Complete 15 Academy lessons or reach Level 10.",
+            xp_bonus: 250,
+            icon: "crown",
+        },
     ]
 }
 
@@ -715,6 +729,11 @@ impl UserProgress {
                     .challenge_history
                     .iter()
                     .any(|c| c.id.starts_with("ch-") && c.hints_used == 0),
+                "first_dir" => self
+                    .command_mastery
+                    .get("mkdir")
+                    .is_some_and(|s| s.successes >= 1),
+                "terminal_master" => self.completed_lessons.len() >= 15 || self.level() >= 10,
                 _ => false,
             };
             if earned {

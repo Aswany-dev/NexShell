@@ -13,5 +13,27 @@ export default defineConfig({
     minify: 'esbuild',
     sourcemap: false,
     outDir: 'dist',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/scheduler/') ||
+            id.includes('/@radix-ui/')
+          ) {
+            return 'vendor-core';
+          }
+          if (id.includes('/motion/') || id.includes('/framer-motion/')) {
+            return 'vendor-motion';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'vendor-icons';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

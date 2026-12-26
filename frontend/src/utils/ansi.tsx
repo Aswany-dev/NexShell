@@ -1,22 +1,22 @@
 import React from 'react';
 
 const ANSI_COLORS: Record<number, string> = {
-  30: '#475569',
-  31: '#f87171',
-  32: '#34d399',
-  33: '#fbbf24',
-  34: '#60a5fa',
-  35: '#c084fc',
-  36: '#22d3ee',
-  37: '#e2e8f0',
-  90: '#64748b',
-  91: '#fca5a5',
-  92: '#6ee7b7',
-  93: '#fde68a',
-  94: '#93c5fd',
-  95: '#d8b4fe',
-  96: '#67e8f9',
-  97: '#f8fafc',
+  30: 'var(--ansi-black)',
+  31: 'var(--ansi-red)',
+  32: 'var(--ansi-green)',
+  33: 'var(--ansi-yellow)',
+  34: 'var(--ansi-blue)',
+  35: 'var(--ansi-magenta)',
+  36: 'var(--ansi-cyan)',
+  37: 'var(--ansi-white)',
+  90: 'var(--ansi-bright-black)',
+  91: 'var(--ansi-bright-red)',
+  92: 'var(--ansi-bright-green)',
+  93: 'var(--ansi-bright-yellow)',
+  94: 'var(--ansi-bright-blue)',
+  95: 'var(--ansi-bright-magenta)',
+  96: 'var(--ansi-bright-cyan)',
+  97: 'var(--ansi-bright-white)',
 };
 
 interface SpanStyle {
@@ -26,7 +26,7 @@ interface SpanStyle {
   underline?: boolean;
 }
 
-/** Parses standard ANSI SGR escape sequences into crisp styled React spans. */
+/** Parses standard ANSI SGR escape sequences into theme-aware styled React spans. */
 export function renderAnsi(text: string): React.ReactNode[] {
   const esc = String.fromCharCode(0x1b);
   const regex = new RegExp(`${esc}\\[([0-9;]*)m`, 'g');

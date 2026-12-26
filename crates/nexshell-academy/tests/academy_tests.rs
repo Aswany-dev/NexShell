@@ -741,3 +741,58 @@ fn custom_challenge_validation_rules() {
     high_xp.xp = 999;
     assert!(validate_custom_challenge(&high_xp).is_err());
 }
+
+#[test]
+fn all_thirty_lessons_exercises_and_challenges_solve_end_to_end() {
+    let mut catalog = LessonCatalog::new(None);
+    let lessons = catalog.all_lessons().unwrap();
+    assert_eq!(lessons.len(), 30);
+
+    let mut failures = Vec::new();
+    for lesson in &lessons {
+        for ex in &lesson.exercises {
+            if ex.solution_commands.is_empty() || ex.solution_explanation.trim().is_empty() {
+                failures.push(format!("{} missing solution fields", ex.id));
+                continue;
+            }
+            let mut session = ShellSession::new(DistroId::Ubuntu);
+            apply_setup(&mut session, &ex.setup_vfs);
+            let mut last = session.execute("true");
+            for cmd in &ex.solution_commands {
+                last = session.execute(cmd);
+            }
+            let rep = verify_checks(&session, &last, &ex.checks);
+            if !rep.passed {
+                failures.push(format!(
+                    "EX {} cmds={:?} stdout={:?} stderr={:?} checks={:?}",
+                    ex.id, ex.solution_commands, last.stdout, last.stderr, rep.checks
+                ));
+            }
+        }
+
+        let ch = &lesson.challenge;
+        if ch.solution_commands.is_empty() || ch.solution_explanation.trim().is_empty() {
+            failures.push(format!("{} missing solution fields", ch.id));
+            continue;
+        }
+        let mut session = ShellSession::new(DistroId::Ubuntu);
+        apply_setup(&mut session, &ch.setup_vfs);
+        let mut last = session.execute("true");
+        for cmd in &ch.solution_commands {
+            last = session.execute(cmd);
+        }
+        let rep = verify_checks(&session, &last, &ch.checks);
+        if !rep.passed {
+            failures.push(format!(
+                "CH {} cmds={:?} stdout={:?} stderr={:?} checks={:?}",
+                ch.id, ch.solution_commands, last.stdout, last.stderr, rep.checks
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "Lesson solution failures ({}):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

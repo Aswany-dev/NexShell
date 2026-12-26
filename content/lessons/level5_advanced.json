@@ -11,7 +11,11 @@
       "summary": "Perform automated replacements, column aggregation, and batched execution over stdin.",
       "duration_min": 14,
       "xp_reward": 190,
-      "commands_covered": ["sed", "awk", "xargs"],
+      "commands_covered": [
+        "sed",
+        "awk",
+        "xargs"
+      ],
       "explanation": "`sed` edits text streams non-interactively (`s/old/new/g` replaces every occurrence; `-i` writes in place). `awk` processes whitespace- or delimiter-separated records with `$1..$N`, `NR`, `NF`, pattern rules, and `END` summaries. `xargs` converts stdin items into command-line arguments for tools like `echo`, `rm`, or `stat`.",
       "why_it_exists": "These three tools turn repetitive multi-file edits and structured log parsing into crisp one-liners suitable for CI and production maintenance.",
       "syntax": [
@@ -54,13 +58,32 @@
           ],
           "xp": 45,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/streams/urls.txt", "content": "http://api.local http://docs.local\n" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/streams/urls.txt",
+              "content": "http://api.local http://docs.local\n"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "sed" },
-            { "kind": "file_contains", "path": "/tmp/streams/urls.txt", "value": "https://api.local" },
-            { "kind": "file_contains", "path": "/tmp/streams/urls.txt", "value": "https://docs.local" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "sed"
+            },
+            {
+              "kind": "file_contains",
+              "path": "/tmp/streams/urls.txt",
+              "value": "https://api.local"
+            },
+            {
+              "kind": "file_contains",
+              "path": "/tmp/streams/urls.txt",
+              "value": "https://docs.local"
+            }
+          ],
+          "solution_commands": [
+            "sed -i 's|http://|https://|g' /tmp/streams/urls.txt"
+          ],
+          "solution_explanation": "Using `|` as the `sed` delimiter avoids escaping slashes; `-i` edits the file in place."
         },
         {
           "id": "l5-str-e2",
@@ -73,9 +96,19 @@
           "xp": 45,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "awk" },
-            { "kind": "stdout_contains", "value": "198.51.100.23" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "awk"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "198.51.100.23"
+            }
+          ],
+          "solution_commands": [
+            "awk '{print $1, $9}' /var/log/nginx/access.log"
+          ],
+          "solution_explanation": "`awk` automatically splits whitespace columns so `$1` is IP and `$9` is HTTP status."
         },
         {
           "id": "l5-str-e3",
@@ -88,9 +121,19 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "xargs" },
-            { "kind": "stdout_contains", "value": "item: b" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "xargs"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "item: b"
+            }
+          ],
+          "solution_commands": [
+            "echo 'a b c' | xargs -n 1 echo item:"
+          ],
+          "solution_explanation": "`xargs -n 1` passes one token at a time as an argument to `echo item:`."
         }
       ],
       "challenge": {
@@ -104,22 +147,42 @@
         "xp": 75,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "awk" },
-          { "kind": "stdout_contains", "value": "db-01 postgres" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "awk"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "db-01 postgres"
+          }
+        ],
+        "solution_commands": [
+          "awk -F, 'NR>1 {print $1, $2}' ~/Documents/servers.csv"
+        ],
+        "solution_explanation": "`-F,` sets comma separator and `NR>1` skips the CSV header line."
       },
       "assessment": [
         {
           "id": "l5-str-q1",
           "question": "In `sed 's/foo/bar/g'`, what does the trailing `g` mean?",
-          "options": ["Case-insensitive", "Global (replace every match per line)", "Gzip output", "Go to next file"],
+          "options": [
+            "Case-insensitive",
+            "Global (replace every match per line)",
+            "Gzip output",
+            "Go to next file"
+          ],
           "correct_index": 1,
           "explanation": "Without `g`, `sed` replaces only the first occurrence on each line."
         },
         {
           "id": "l5-str-q2",
           "question": "In `awk`, what does `NR` represent?",
-          "options": ["Number of characters", "Current record (line) number", "Next regex", "Number of files"],
+          "options": [
+            "Number of characters",
+            "Current record (line) number",
+            "Next regex",
+            "Number of files"
+          ],
           "correct_index": 1,
           "explanation": "`NR` counts input lines processed so far; `NR>1` cleanly skips CSV headers."
         }
@@ -133,7 +196,11 @@
       "summary": "Write executable shell scripts with shebangs, conditionals (`if`/`fi`), and loops (`for`/`while`).",
       "duration_min": 14,
       "xp_reward": 200,
-      "commands_covered": ["bash", "chmod", "test"],
+      "commands_covered": [
+        "bash",
+        "chmod",
+        "test"
+      ],
       "explanation": "A Bash script is just a text file containing shell commands topped by a shebang (`#!/bin/bash`). Mark it executable with `chmod +x script.sh` and invoke `./script.sh`. Combine `if [ ... ]; then ... else ... fi` with `for x in ...; do ... done` to automate checks, backups, and deployments.",
       "why_it_exists": "Turning manual runbooks into tested, repeatable shell scripts eliminates human error and saves hours on routine maintenance.",
       "syntax": [
@@ -178,9 +245,19 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "env:staging" },
-            { "kind": "stdout_contains", "value": "env:prod" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "env:staging"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "env:prod"
+            }
+          ],
+          "solution_commands": [
+            "for e in dev staging prod; do echo env:$e; done"
+          ],
+          "solution_explanation": "A `for` loop iterates over each word in the list and expands `$e` on every pass."
         },
         {
           "id": "l5-scr-e2",
@@ -193,8 +270,15 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "ok" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "ok"
+            }
+          ],
+          "solution_commands": [
+            "if [ -f /etc/hosts ]; then echo ok; else echo missing; fi"
+          ],
+          "solution_explanation": "`[ -f /etc/hosts ]` tests whether the path exists as a regular file."
         },
         {
           "id": "l5-scr-e3",
@@ -206,12 +290,29 @@
           ],
           "xp": 50,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/scripts/check.sh", "content": "#!/bin/bash\nif [ -f /etc/passwd ]; then echo CHECK_PASSED; fi\n", "mode": "644" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/scripts/check.sh",
+              "content": "#!/bin/bash\nif [ -f /etc/passwd ]; then echo CHECK_PASSED; fi\n",
+              "mode": "644"
+            }
           ],
           "checks": [
-            { "kind": "file_mode", "path": "/tmp/scripts/check.sh", "value": "755" },
-            { "kind": "stdout_contains", "value": "CHECK_PASSED" }
-          ]
+            {
+              "kind": "file_mode",
+              "path": "/tmp/scripts/check.sh",
+              "value": "755"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "CHECK_PASSED"
+            }
+          ],
+          "solution_commands": [
+            "chmod 755 /tmp/scripts/check.sh",
+            "/tmp/scripts/check.sh"
+          ],
+          "solution_explanation": "Set mode `755` so the script is executable, then invoke it by its full path."
         }
       ],
       "challenge": {
@@ -225,22 +326,42 @@
         "xp": 65,
         "setup_vfs": [],
         "checks": [
-          { "kind": "stdout_contains", "value": "Hello from NexShell" },
-          { "kind": "stdout_contains", "value": "Current directory:" }
-        ]
+          {
+            "kind": "stdout_contains",
+            "value": "Hello from NexShell"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "Current directory:"
+          }
+        ],
+        "solution_commands": [
+          "bash ~/scripts/hello.sh"
+        ],
+        "solution_explanation": "Invoking `bash` executes the script even before changing its permission bits."
       },
       "assessment": [
         {
           "id": "l5-scr-q1",
           "question": "What is the purpose of `#!/bin/bash` on line 1 of a script?",
-          "options": ["It is an ignored comment", "It specifies the interpreter (shebang) used to run the script", "It marks the file executable automatically", "It loads environment variables"],
+          "options": [
+            "It is an ignored comment",
+            "It specifies the interpreter (shebang) used to run the script",
+            "It marks the file executable automatically",
+            "It loads environment variables"
+          ],
           "correct_index": 1,
           "explanation": "The shebang tells the loader which interpreter should execute the script."
         },
         {
           "id": "l5-scr-q2",
           "question": "Which `test` flag checks whether a path is a regular file?",
-          "options": ["-d", "-f", "-r", "-z"],
+          "options": [
+            "-d",
+            "-f",
+            "-r",
+            "-z"
+          ],
           "correct_index": 1,
           "explanation": "`-f` checks for a regular file, while `-d` checks for a directory."
         }
@@ -254,7 +375,16 @@
       "summary": "Inspect interfaces, listening ports, DNS resolution, HTTP endpoints, and SSH lab hosts safely.",
       "duration_min": 12,
       "xp_reward": 180,
-      "commands_covered": ["ip", "ss", "ping", "dig", "curl", "wget", "ssh", "nmap"],
+      "commands_covered": [
+        "ip",
+        "ss",
+        "ping",
+        "dig",
+        "curl",
+        "wget",
+        "ssh",
+        "nmap"
+      ],
       "explanation": "Debugging networked services requires checking layers from the bottom up: interfaces & routes (`ip addr`, `ip route`), listening sockets (`ss -tuln`), DNS (`dig`), reachability (`ping -c 2`), HTTP headers (`curl -I`), and remote login (`ssh`). All networking commands in NexShell operate strictly on **safe simulated lab fixtures** (`web-prod.local`, `db-internal.local`, `api.nexshell.local`) — no real external packets ever leave your computer.",
       "why_it_exists": "Mastering network triage commands makes diagnosing firewall blocks, stopped servers, and DNS misconfigurations methodical and fast.",
       "syntax": [
@@ -301,9 +431,19 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "ss" },
-            { "kind": "stdout_contains", "value": ":22" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "ss"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": ":22"
+            }
+          ],
+          "solution_commands": [
+            "ss -tuln"
+          ],
+          "solution_explanation": "`ss -tuln` lists listening TCP (`-t`) and UDP (`-u`) sockets with numeric ports (`-n`)."
         },
         {
           "id": "l5-net-e2",
@@ -316,9 +456,19 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "curl" },
-            { "kind": "stdout_contains", "value": "healthy" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "curl"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "healthy"
+            }
+          ],
+          "solution_commands": [
+            "curl http://api.nexshell.local"
+          ],
+          "solution_explanation": "`curl` performs an HTTP request against the simulated API endpoint and prints its JSON body."
         },
         {
           "id": "l5-net-e3",
@@ -331,9 +481,19 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "ssh" },
-            { "kind": "stdout_contains", "value": "10.10.0.5" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "ssh"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "10.10.0.5"
+            }
+          ],
+          "solution_commands": [
+            "ssh admin@web-prod.local"
+          ],
+          "solution_explanation": "`ssh user@host` simulates establishing an encrypted remote shell session."
         }
       ],
       "challenge": {
@@ -347,22 +507,42 @@
         "xp": 70,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "nmap" },
-          { "kind": "stdout_contains", "value": "5432/tcp" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "nmap"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "5432/tcp"
+          }
+        ],
+        "solution_commands": [
+          "nmap 10.10.0.10"
+        ],
+        "solution_explanation": "`nmap` scans open ports on the authorized simulated database host `10.10.0.10`."
       },
       "assessment": [
         {
           "id": "l5-net-q1",
           "question": "Which `curl` flag fetches only HTTP response headers?",
-          "options": ["-o", "-I", "-s", "-X"],
+          "options": [
+            "-o",
+            "-I",
+            "-s",
+            "-X"
+          ],
           "correct_index": 1,
           "explanation": "`curl -I` sends a HEAD request and prints only response headers."
         },
         {
           "id": "l5-net-q2",
           "question": "Which modern command replaces `netstat` for listing listening sockets?",
-          "options": ["ip", "ss", "dig", "scp"],
+          "options": [
+            "ip",
+            "ss",
+            "dig",
+            "scp"
+          ],
           "correct_index": 1,
           "explanation": "`ss -tuln` lists listening TCP/UDP sockets quickly on modern Linux kernels."
         }
@@ -376,7 +556,14 @@
       "summary": "Install, search, and inspect packages authentically using apt, dpkg, pacman, yay, and dnf.",
       "duration_min": 12,
       "xp_reward": 180,
-      "commands_covered": ["apt", "apt-get", "dpkg", "pacman", "yay", "dnf"],
+      "commands_covered": [
+        "apt",
+        "apt-get",
+        "dpkg",
+        "pacman",
+        "yay",
+        "dnf"
+      ],
       "explanation": "One of the biggest differences between Linux distributions is their package manager: **Ubuntu/Debian/Kali** use `apt` / `apt-get` + `dpkg`; **Arch Linux** uses `pacman` (plus `yay` for AUR); **Fedora** uses `dnf`. NexShell enforces this realism — running `pacman` on Ubuntu fails with `command not found`, and installing a package updates your persistent simulated database and adds `/usr/bin/<pkg>`!",
       "why_it_exists": "Switching smoothly between Debian servers, Fedora workstations, and Arch laptops means recognizing each ecosystem's package conventions.",
       "syntax": [
@@ -420,8 +607,15 @@
           "xp": 35,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "jq" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "jq"
+            }
+          ],
+          "solution_commands": [
+            "apt search jq"
+          ],
+          "solution_explanation": "`apt search jq` queries the simulated Debian/Ubuntu package catalog for `jq`."
         },
         {
           "id": "l5-pkg-e2",
@@ -434,8 +628,15 @@
           "xp": 45,
           "setup_vfs": [],
           "checks": [
-            { "kind": "package_installed", "value": "htop" }
-          ]
+            {
+              "kind": "package_installed",
+              "value": "htop"
+            }
+          ],
+          "solution_commands": [
+            "sudo apt install htop"
+          ],
+          "solution_explanation": "Package installation modifies system software and requires `sudo` privileges."
         },
         {
           "id": "l5-pkg-e3",
@@ -448,8 +649,15 @@
           "xp": 40,
           "setup_vfs": [],
           "checks": [
-            { "kind": "package_installed", "value": "tree" }
-          ]
+            {
+              "kind": "package_installed",
+              "value": "tree"
+            }
+          ],
+          "solution_commands": [
+            "sudo apt install tree"
+          ],
+          "solution_explanation": "Installing `tree` adds its binary and metadata into the simulated environment."
         }
       ],
       "challenge": {
@@ -463,22 +671,43 @@
         "xp": 70,
         "setup_vfs": [],
         "checks": [
-          { "kind": "package_installed", "value": "ripgrep" },
-          { "kind": "file_exists", "value": "/usr/bin/ripgrep" }
-        ]
+          {
+            "kind": "package_installed",
+            "value": "ripgrep"
+          },
+          {
+            "kind": "file_exists",
+            "value": "/usr/bin/ripgrep"
+          }
+        ],
+        "solution_commands": [
+          "sudo apt install ripgrep",
+          "which ripgrep"
+        ],
+        "solution_explanation": "Install `ripgrep`, then `which` confirms its path under `/usr/bin/ripgrep`."
       },
       "assessment": [
         {
           "id": "l5-pkg-q1",
           "question": "Which package manager is native to Arch Linux?",
-          "options": ["apt", "dnf", "pacman", "dpkg"],
+          "options": [
+            "apt",
+            "dnf",
+            "pacman",
+            "dpkg"
+          ],
           "correct_index": 2,
           "explanation": "Arch Linux uses `pacman` (with AUR helpers like `yay`)."
         },
         {
           "id": "l5-pkg-q2",
           "question": "Which distribution family uses `dnf`?",
-          "options": ["Ubuntu", "Debian", "Fedora", "Kali Linux"],
+          "options": [
+            "Ubuntu",
+            "Debian",
+            "Fedora",
+            "Kali Linux"
+          ],
           "correct_index": 2,
           "explanation": "Fedora and RHEL-family distributions use `dnf` for RPM packages."
         }

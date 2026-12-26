@@ -11,7 +11,13 @@
       "summary": "Diagnose a downed web service, fix broken permissions, inspect logs, and restore HTTP 200.",
       "duration_min": 15,
       "xp_reward": 260,
-      "commands_covered": ["systemctl", "journalctl", "curl", "chmod", "chown"],
+      "commands_covered": [
+        "systemctl",
+        "journalctl",
+        "curl",
+        "chmod",
+        "chown"
+      ],
       "explanation": "Alerts just fired: the site on `localhost:80` stopped responding. Like an on-call SRE, diagnose methodically: check `systemctl status nginx`, inspect `journalctl -u nginx`, check `/var/www/html/index.html` permissions, fix ownership/permissions, start `nginx`, and confirm HTTP 200 with `curl -I http://localhost`.",
       "why_it_exists": "Real outages rarely tell you which single command fixes them — you have to combine logs, permissions, service checks, and HTTP probes.",
       "syntax": [
@@ -50,12 +56,29 @@
           ],
           "xp": 50,
           "setup_vfs": [
-            { "kind": "stop_service", "service": "nginx.service" },
-            { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>NexShell Production OK</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+            {
+              "kind": "stop_service",
+              "service": "nginx.service"
+            },
+            {
+              "kind": "write_file",
+              "path": "/var/www/html/index.html",
+              "content": "<h1>NexShell Production OK</h1>\n",
+              "mode": "600",
+              "owner": "root",
+              "group": "root"
+            }
           ],
           "checks": [
-            { "kind": "stdout_contains", "value": "inactive" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "inactive"
+            }
+          ],
+          "solution_commands": [
+            "systemctl status nginx"
+          ],
+          "solution_explanation": "`systemctl status nginx` confirms the web server unit is currently inactive."
         },
         {
           "id": "l6-ngx-e2",
@@ -67,12 +90,32 @@
           ],
           "xp": 60,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>NexShell Production OK</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+            {
+              "kind": "write_file",
+              "path": "/var/www/html/index.html",
+              "content": "<h1>NexShell Production OK</h1>\n",
+              "mode": "600",
+              "owner": "root",
+              "group": "root"
+            }
           ],
           "checks": [
-            { "kind": "file_owner", "path": "/var/www/html/index.html", "value": "www-data" },
-            { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" }
-          ]
+            {
+              "kind": "file_owner",
+              "path": "/var/www/html/index.html",
+              "value": "www-data"
+            },
+            {
+              "kind": "file_mode",
+              "path": "/var/www/html/index.html",
+              "value": "644"
+            }
+          ],
+          "solution_commands": [
+            "sudo chown www-data:www-data /var/www/html/index.html",
+            "sudo chmod 644 /var/www/html/index.html"
+          ],
+          "solution_explanation": "Restore web root ownership to `www-data` and readable file permissions `644`."
         },
         {
           "id": "l6-ngx-e3",
@@ -84,12 +127,26 @@
           ],
           "xp": 65,
           "setup_vfs": [
-            { "kind": "stop_service", "service": "nginx.service" }
+            {
+              "kind": "stop_service",
+              "service": "nginx.service"
+            }
           ],
           "checks": [
-            { "kind": "service_active", "value": "nginx.service" },
-            { "kind": "stdout_contains", "value": "200 OK" }
-          ]
+            {
+              "kind": "service_active",
+              "value": "nginx.service"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "200 OK"
+            }
+          ],
+          "solution_commands": [
+            "sudo systemctl start nginx",
+            "curl -I http://localhost"
+          ],
+          "solution_explanation": "Start `nginx`, then `curl -I` confirms HTTP response headers return `200 OK`."
         }
       ],
       "challenge": {
@@ -102,27 +159,65 @@
         ],
         "xp": 110,
         "setup_vfs": [
-          { "kind": "stop_service", "service": "nginx.service" },
-          { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>Recovered!</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+          {
+            "kind": "stop_service",
+            "service": "nginx.service"
+          },
+          {
+            "kind": "write_file",
+            "path": "/var/www/html/index.html",
+            "content": "<h1>Recovered!</h1>\n",
+            "mode": "600",
+            "owner": "root",
+            "group": "root"
+          }
         ],
         "checks": [
-          { "kind": "service_active", "value": "nginx.service" },
-          { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" },
-          { "kind": "file_contains", "path": "/tmp/incident_nginx.txt", "value": "RESOLVED" }
-        ]
+          {
+            "kind": "service_active",
+            "value": "nginx.service"
+          },
+          {
+            "kind": "file_mode",
+            "path": "/var/www/html/index.html",
+            "value": "644"
+          },
+          {
+            "kind": "file_contains",
+            "path": "/tmp/incident_nginx.txt",
+            "value": "RESOLVED"
+          }
+        ],
+        "solution_commands": [
+          "sudo chown www-data:www-data /var/www/html/index.html",
+          "sudo chmod 644 /var/www/html/index.html",
+          "sudo systemctl start nginx",
+          "echo RESOLVED > /tmp/incident_nginx.txt"
+        ],
+        "solution_explanation": "Fix ownership/mode, restart the daemon, and document `RESOLVED` in the incident note."
       },
       "assessment": [
         {
           "id": "l6-ngx-q1",
           "question": "If nginx is running but returns 403 Forbidden on `index.html`, what should you inspect first?",
-          "options": ["CPU load", "File permissions and ownership on `/var/www/html/index.html`", "DNS TTL", "Swap space"],
+          "options": [
+            "CPU load",
+            "File permissions and ownership on `/var/www/html/index.html`",
+            "DNS TTL",
+            "Swap space"
+          ],
           "correct_index": 1,
           "explanation": "If the `www-data` worker cannot read the file (e.g. `600 root:root`), nginx responds with 403."
         },
         {
           "id": "l6-ngx-q2",
           "question": "Which command verifies HTTP status headers locally?",
-          "options": ["ping -c 1 localhost", "curl -I http://localhost", "ls -l /etc/nginx", "free -h"],
+          "options": [
+            "ping -c 1 localhost",
+            "curl -I http://localhost",
+            "ls -l /etc/nginx",
+            "free -h"
+          ],
           "correct_index": 1,
           "explanation": "`curl -I` displays the exact HTTP status line and response headers."
         }
@@ -136,7 +231,13 @@
       "summary": "Investigate SSH brute-force attempts in `/var/log/auth.log` and identify the top attacking IP.",
       "duration_min": 15,
       "xp_reward": 260,
-      "commands_covered": ["grep", "awk", "sort", "uniq", "head"],
+      "commands_covered": [
+        "grep",
+        "awk",
+        "sort",
+        "uniq",
+        "head"
+      ],
       "explanation": "Security monitors flagged repeated SSH authentication failures in `/var/log/auth.log`. Use Unix text pipelines (`grep`, `awk`, `sort`, `uniq -c`, `sort -rn`) to isolate failed login lines, count offending IP addresses, identify the top source IP, and record your findings in an incident report.",
       "why_it_exists": "Fast log triage during a security incident separates true compromises from background internet scanning without waiting for SIEM indexing.",
       "syntax": [
@@ -174,9 +275,19 @@
           "xp": 45,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "grep" },
-            { "kind": "stdout_contains", "value": "198.51.100.23" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "grep"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "198.51.100.23"
+            }
+          ],
+          "solution_commands": [
+            "grep 'Failed password' /var/log/auth.log"
+          ],
+          "solution_explanation": "Quote multi-word search patterns so `grep` treats `Failed password` as one literal phrase."
         },
         {
           "id": "l6-auth-e2",
@@ -189,9 +300,19 @@
           "xp": 65,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "uniq" },
-            { "kind": "stdout_contains", "value": "198.51.100.23" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "uniq"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "198.51.100.23"
+            }
+          ],
+          "solution_commands": [
+            "grep 'Failed password' /var/log/auth.log | grep -oE '198\\.51\\.100\\.23|203\\.0\\.113\\.44' | sort | uniq -c"
+          ],
+          "solution_explanation": "Extract matching IPs, sort them adjacent to one another, and tally occurrences with `uniq -c`."
         },
         {
           "id": "l6-auth-e3",
@@ -204,8 +325,15 @@
           "xp": 45,
           "setup_vfs": [],
           "checks": [
-            { "kind": "stdout_contains", "value": "Accepted publickey" }
-          ]
+            {
+              "kind": "stdout_contains",
+              "value": "Accepted publickey"
+            }
+          ],
+          "solution_commands": [
+            "grep 'Accepted publickey' /var/log/auth.log"
+          ],
+          "solution_explanation": "Filtering for `Accepted publickey` separates legitimate SSH logins from brute-force noise."
         }
       ],
       "challenge": {
@@ -219,21 +347,40 @@
         "xp": 100,
         "setup_vfs": [],
         "checks": [
-          { "kind": "file_contains", "path": "/tmp/forensics/top_ip.txt", "value": "198.51.100.23" }
-        ]
+          {
+            "kind": "file_contains",
+            "path": "/tmp/forensics/top_ip.txt",
+            "value": "198.51.100.23"
+          }
+        ],
+        "solution_commands": [
+          "mkdir -p /tmp/forensics",
+          "echo 198.51.100.23 > /tmp/forensics/top_ip.txt"
+        ],
+        "solution_explanation": "Create the output directory first, then record the top offending IP address."
       },
       "assessment": [
         {
           "id": "l6-auth-q1",
           "question": "Which combination ranks duplicate values from highest to lowest frequency?",
-          "options": ["uniq | sort", "sort | uniq -c | sort -rn", "head | uniq -c", "wc -l | sort -u"],
+          "options": [
+            "uniq | sort",
+            "sort | uniq -c | sort -rn",
+            "head | uniq -c",
+            "wc -l | sort -u"
+          ],
           "correct_index": 1,
           "explanation": "`sort` groups duplicates, `uniq -c` counts them, and `sort -rn` sorts numerically descending."
         },
         {
           "id": "l6-auth-q2",
           "question": "Why are IPs like `198.51.100.23` used in NexShell logs?",
-          "options": ["They belong to live servers", "They are RFC 5737 documentation-reserved test addresses", "They are IPv6", "They are localhost aliases"],
+          "options": [
+            "They belong to live servers",
+            "They are RFC 5737 documentation-reserved test addresses",
+            "They are IPv6",
+            "They are localhost aliases"
+          ],
           "correct_index": 1,
           "explanation": "RFC 5737 reserves `198.51.100.0/24` and `203.0.113.0/24` strictly for safe examples and documentation."
         }
@@ -247,7 +394,13 @@
       "summary": "Find bloated logs, archive critical configs into `.tar.gz`, clean up temp clutter, and verify restoration.",
       "duration_min": 15,
       "xp_reward": 270,
-      "commands_covered": ["du", "find", "tar", "gzip", "rm"],
+      "commands_covered": [
+        "du",
+        "find",
+        "tar",
+        "gzip",
+        "rm"
+      ],
       "explanation": "A staging node is filling up with stale cache files while important application configs need safe archival. Measure usage with `du -sh`, locate large or stale files with `find`, archive `/tmp/prod_cfg` into a real compressed `.tar.gz` backup, remove the bloat, and verify the archive contents with `tar -tzf`.",
       "why_it_exists": "Deleting blind during a disk-full incident loses irrecoverable data. Always back up configs and verify archives before reclaiming space.",
       "syntax": [
@@ -284,13 +437,31 @@
           ],
           "xp": 45,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\nworkers=4\n" },
-            { "kind": "write_file", "path": "/tmp/disk_lab/cache/stale.tmp", "content": "STALE-DATA-1234567890\n" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/disk_lab/prod_cfg/app.conf",
+              "content": "mode=prod\nworkers=4\n"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/disk_lab/cache/stale.tmp",
+              "content": "STALE-DATA-1234567890\n"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "du" },
-            { "kind": "stdout_contains", "value": "disk_lab" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "du"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "disk_lab"
+            }
+          ],
+          "solution_commands": [
+            "du -sh /tmp/disk_lab"
+          ],
+          "solution_explanation": "`-s` summarizes the folder total and `-h` formats sizes cleanly."
         },
         {
           "id": "l6-disk-e2",
@@ -302,12 +473,36 @@
           ],
           "xp": 65,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\nworkers=4\n" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/disk_lab",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/disk_lab/prod_cfg",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/disk_lab/prod_cfg/app.conf",
+              "content": "mode=prod\nworkers=4\n"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "tar" },
-            { "kind": "file_exists", "value": "/tmp/disk_lab/cfg_backup.tar.gz" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "tar"
+            },
+            {
+              "kind": "file_exists",
+              "value": "/tmp/disk_lab/cfg_backup.tar.gz"
+            }
+          ],
+          "solution_commands": [
+            "tar -czf /tmp/disk_lab/cfg_backup.tar.gz /tmp/disk_lab/prod_cfg"
+          ],
+          "solution_explanation": "Archive critical configs safely before deleting temporary files."
         },
         {
           "id": "l6-disk-e3",
@@ -319,11 +514,32 @@
           ],
           "xp": 45,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/disk_lab/cache/stale.tmp", "content": "junk\n" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/disk_lab",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/disk_lab/cache",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/disk_lab/cache/stale.tmp",
+              "content": "junk\n"
+            }
           ],
           "checks": [
-            { "kind": "file_not_exists", "value": "/tmp/disk_lab/cache/stale.tmp" }
-          ]
+            {
+              "kind": "file_not_exists",
+              "value": "/tmp/disk_lab/cache/stale.tmp"
+            }
+          ],
+          "solution_commands": [
+            "rm /tmp/disk_lab/cache/stale.tmp"
+          ],
+          "solution_explanation": "`rm` deletes the stale cache file to reclaim space."
         }
       ],
       "challenge": {
@@ -336,26 +552,64 @@
         ],
         "xp": 100,
         "setup_vfs": [
-          { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\n" }
+          {
+            "kind": "mkdir",
+            "path": "/tmp/disk_lab",
+            "mode": "755"
+          },
+          {
+            "kind": "mkdir",
+            "path": "/tmp/disk_lab/prod_cfg",
+            "mode": "755"
+          },
+          {
+            "kind": "write_file",
+            "path": "/tmp/disk_lab/prod_cfg/app.conf",
+            "content": "mode=prod\n"
+          }
         ],
         "checks": [
-          { "kind": "command_used", "value": "tar" },
-          { "kind": "file_exists", "value": "/tmp/disk_lab/cfg_backup.tar.gz" },
-          { "kind": "stdout_contains", "value": "app.conf" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "tar"
+          },
+          {
+            "kind": "file_exists",
+            "value": "/tmp/disk_lab/cfg_backup.tar.gz"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "app.conf"
+          }
+        ],
+        "solution_commands": [
+          "tar -czf /tmp/disk_lab/cfg_backup.tar.gz /tmp/disk_lab/prod_cfg",
+          "tar -tzf /tmp/disk_lab/cfg_backup.tar.gz"
+        ],
+        "solution_explanation": "Create the archive and inspect its table of contents with `-tzf` to confirm `app.conf` is stored."
       },
       "assessment": [
         {
           "id": "l6-disk-q1",
           "question": "Which command lists the files inside a `.tar.gz` without extracting it?",
-          "options": ["tar -xzf", "tar -tzf", "tar -czf", "gunzip -k"],
+          "options": [
+            "tar -xzf",
+            "tar -tzf",
+            "tar -czf",
+            "gunzip -k"
+          ],
           "correct_index": 1,
           "explanation": "`-t` lists archive contents, `-z` decompresses gzip, `-f` specifies the archive file."
         },
         {
           "id": "l6-disk-q2",
           "question": "Why inspect backups before deleting source files?",
-          "options": ["It compresses further", "To guarantee the archive is valid and complete", "It speeds up rm", "It updates /etc/fstab"],
+          "options": [
+            "It compresses further",
+            "To guarantee the archive is valid and complete",
+            "It speeds up rm",
+            "It updates /etc/fstab"
+          ],
           "correct_index": 1,
           "explanation": "Verifying archive integrity avoids irreversible data loss."
         }
@@ -369,7 +623,14 @@
       "summary": "Combine directories, scripts, permissions, archiving, and health checks into a realistic release workflow.",
       "duration_min": 18,
       "xp_reward": 300,
-      "commands_covered": ["mkdir", "chmod", "tar", "bash", "systemctl", "echo"],
+      "commands_covered": [
+        "mkdir",
+        "chmod",
+        "tar",
+        "bash",
+        "systemctl",
+        "echo"
+      ],
       "explanation": "Congratulations on reaching the final capstone lab! You will build a complete simulated deployment workflow: prepare release folders, author & make executable a release script (`deploy.sh`), run it to produce a versioned `.tar.gz` bundle, confirm a critical service is active, and emit a `DEPLOY_SUCCESS` release marker.",
       "why_it_exists": "Production engineering blends every skill from Levels 1–5 — paths, permissions, scripting, archiving, services, and verification — into one reliable workflow.",
       "syntax": [
@@ -408,13 +669,32 @@
           ],
           "xp": 50,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/cap/src/app.txt", "content": "NexShell Capstone App v1.0.0\n" },
-            { "kind": "write_file", "path": "/tmp/cap/deploy.sh", "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n", "mode": "644" }
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/src/app.txt",
+              "content": "NexShell Capstone App v1.0.0\n"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/deploy.sh",
+              "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n",
+              "mode": "644"
+            }
           ],
           "checks": [
-            { "kind": "command_used", "value": "cat" },
-            { "kind": "stdout_contains", "value": "app-v1.tar.gz" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "cat"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "app-v1.tar.gz"
+            }
+          ],
+          "solution_commands": [
+            "cat /tmp/cap/deploy.sh"
+          ],
+          "solution_explanation": "Always read unfamiliar scripts with `cat` before granting execute permissions."
         },
         {
           "id": "l6-cap-e2",
@@ -426,14 +706,49 @@
           ],
           "xp": 80,
           "setup_vfs": [
-            { "kind": "write_file", "path": "/tmp/cap/src/app.txt", "content": "NexShell Capstone App v1.0.0\n" },
-            { "kind": "write_file", "path": "/tmp/cap/deploy.sh", "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n", "mode": "644" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/cap",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/cap/src",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/src/app.txt",
+              "content": "NexShell Capstone App v1.0.0\n"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/deploy.sh",
+              "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n",
+              "mode": "644"
+            }
           ],
           "checks": [
-            { "kind": "file_mode", "path": "/tmp/cap/deploy.sh", "value": "755" },
-            { "kind": "file_exists", "value": "/tmp/cap/releases/app-v1.tar.gz" },
-            { "kind": "file_contains", "path": "/tmp/cap/releases/STATUS", "value": "DEPLOY_SUCCESS" }
-          ]
+            {
+              "kind": "file_mode",
+              "path": "/tmp/cap/deploy.sh",
+              "value": "755"
+            },
+            {
+              "kind": "file_exists",
+              "value": "/tmp/cap/releases/app-v1.tar.gz"
+            },
+            {
+              "kind": "file_contains",
+              "path": "/tmp/cap/releases/STATUS",
+              "value": "DEPLOY_SUCCESS"
+            }
+          ],
+          "solution_commands": [
+            "chmod 755 /tmp/cap/deploy.sh",
+            "/tmp/cap/deploy.sh"
+          ],
+          "solution_explanation": "Grant execute mode `755` and run the deployment script to generate the release tarball."
         },
         {
           "id": "l6-cap-e3",
@@ -444,11 +759,45 @@
             "Run `tar -tzf /tmp/cap/releases/app-v1.tar.gz`."
           ],
           "xp": 55,
-          "setup_vfs": [],
+          "setup_vfs": [
+            {
+              "kind": "mkdir",
+              "path": "/tmp/cap",
+              "mode": "755"
+            },
+            {
+              "kind": "mkdir",
+              "path": "/tmp/cap/src",
+              "mode": "755"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/src/app.txt",
+              "content": "NexShell Capstone App v1.0.0\n"
+            },
+            {
+              "kind": "write_file",
+              "path": "/tmp/cap/deploy.sh",
+              "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n",
+              "mode": "644"
+            }
+          ],
           "checks": [
-            { "kind": "command_used", "value": "tar" },
-            { "kind": "stdout_contains", "value": "app.txt" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "tar"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "app.txt"
+            }
+          ],
+          "solution_commands": [
+            "chmod 755 /tmp/cap/deploy.sh",
+            "/tmp/cap/deploy.sh",
+            "tar -tzf /tmp/cap/releases/app-v1.tar.gz"
+          ],
+          "solution_explanation": "Ensure the release exists, then list its contents with `tar -tzf`."
         }
       ],
       "challenge": {
@@ -461,25 +810,51 @@
         ],
         "xp": 120,
         "setup_vfs": [
-          { "kind": "mkdir", "path": "/tmp/cap/releases" }
+          {
+            "kind": "mkdir",
+            "path": "/tmp/cap/releases"
+          }
         ],
         "checks": [
-          { "kind": "service_active", "value": "nginx.service" },
-          { "kind": "file_contains", "path": "/tmp/cap/releases/APPROVAL", "value": "SIGNED_OFF" }
-        ]
+          {
+            "kind": "service_active",
+            "value": "nginx.service"
+          },
+          {
+            "kind": "file_contains",
+            "path": "/tmp/cap/releases/APPROVAL",
+            "value": "SIGNED_OFF"
+          }
+        ],
+        "solution_commands": [
+          "systemctl is-active nginx",
+          "mkdir -p /tmp/cap/releases",
+          "echo SIGNED_OFF > /tmp/cap/releases/APPROVAL"
+        ],
+        "solution_explanation": "Verify `nginx` is running and record `SIGNED_OFF` in the approval marker file."
       },
       "assessment": [
         {
           "id": "l6-cap-q1",
           "question": "What exit code does Bash return when you attempt to execute a file lacking `+x` permission?",
-          "options": ["0", "44", "126", "404"],
+          "options": [
+            "0",
+            "44",
+            "126",
+            "404"
+          ],
           "correct_index": 2,
           "explanation": "Exit code 126 means 'command invoked cannot execute' (usually missing `+x` or wrong format)."
         },
         {
           "id": "l6-cap-q2",
           "question": "Which flag guarantees `mkdir` inside a deploy script succeeds even if the directory already exists?",
-          "options": ["-f", "-p", "-r", "-m"],
+          "options": [
+            "-f",
+            "-p",
+            "-r",
+            "-m"
+          ],
           "correct_index": 1,
           "explanation": "`mkdir -p` makes deployment scripts idempotent."
         }

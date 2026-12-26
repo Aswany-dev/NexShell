@@ -1,6 +1,23 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, RefreshCw, Download, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import type { ApplyReport, UpdateCheckResponse } from '../../api/types';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/Dialog';
 
 function fmtBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -29,8 +46,6 @@ export const UpdateModal: React.FC<Props> = ({
   const [report, setReport] = useState<ApplyReport | null>(null);
   const [applyErr, setApplyErr] = useState<string | null>(null);
 
-  if (!open) return null;
-
   const handleInstall = async () => {
     setApplying(true);
     setApplyErr(null);
@@ -47,29 +62,24 @@ export const UpdateModal: React.FC<Props> = ({
   const plan = updateState?.plan;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>NexShell Incremental Updater</div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              GitHub Releases · {updateState?.repo || 'Aswany-dev/NexShell'}
-            </div>
-          </div>
-          <button className="icon-btn" onClick={onClose}>
-            <X size={14} />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>NexShell Incremental Updater</DialogTitle>
+          <DialogDescription>
+            GitHub Releases · {updateState?.repo || 'Aswany-dev/NexShell'}
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="modal-body">
+        <DialogBody>
           {checking && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)' }}>
-              <RefreshCw size={14} /> Checking GitHub Releases for a newer manifest...
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)', fontSize: 12.5 }}>
+              <RefreshCw size={14} /> Checking GitHub Releases for a newer signed manifest...
             </div>
           )}
 
           {!checking && updateState?.error && (
-            <div className="notice-banner">
+            <div className="notice-banner" role="alert">
               <AlertTriangle size={14} />
               <span>{updateState.error}</span>
             </div>
@@ -79,7 +89,7 @@ export const UpdateModal: React.FC<Props> = ({
             <div className="check-item pass">
               <CheckCircle2 size={16} />
               <div>
-                <div style={{ fontWeight: 700 }}>You are up to date (v{plan.current_version})</div>
+                <div style={{ fontWeight: 600 }}>You are up to date (v{plan.current_version})</div>
                 <div style={{ fontSize: 12, opacity: 0.85 }}>No newer release manifest found on GitHub.</div>
               </div>
             </div>
@@ -87,26 +97,23 @@ export const UpdateModal: React.FC<Props> = ({
 
           {!checking && plan?.status === 'incremental' && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <span className="tag">v{plan.from_version}</span>
-                  <span style={{ margin: '0 8px', color: 'var(--text-muted)' }}>→</span>
-                  <span className="tag green">v{plan.to_version}</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Badge mono>v{plan.from_version}</Badge>
+                  <span style={{ color: 'var(--text-muted)' }}>→</span>
+                  <Badge tone="accent" mono>v{plan.to_version}</Badge>
                 </div>
-                <span
-                  className={`tag ${plan.signature_status === 'verified' ? 'green' : 'red'}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
+                <Badge tone={plan.signature_status === 'verified' ? 'accent' : 'danger'}>
                   <ShieldCheck size={12} />
                   {plan.signature_status === 'verified'
-                    ? 'Ed25519 Verified + Size & SHA-256'
+                    ? 'Ed25519 Verified + SHA-256'
                     : 'Unverified Signature'}
-                </span>
+                </Badge>
               </div>
 
-              <div className="panel-card" style={{ padding: 12 }}>
+              <div className="panel-card" style={{ padding: 14 }}>
                 <div className="dock-section-title">File-Level Diff Summary</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 12 }} className="tabular">
                   <div><strong style={{ color: 'var(--accent)' }}>{plan.added.length}</strong> added</div>
                   <div><strong style={{ color: 'var(--cyan)' }}>{plan.modified.length}</strong> modified</div>
                   <div><strong style={{ color: 'var(--danger)' }}>{plan.deleted.length}</strong> deleted</div>
@@ -115,7 +122,7 @@ export const UpdateModal: React.FC<Props> = ({
                 <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
                   Download size: <strong>{fmtBytes(plan.download_bytes)}</strong> of {fmtBytes(plan.total_release_bytes)} total
                   {plan.total_release_bytes > 0 && (
-                    <span style={{ color: 'var(--accent)', marginLeft: 6 }}>
+                    <span style={{ color: 'var(--accent)', marginInlineStart: 6 }}>
                       ({Math.round((plan.bytes_saved / plan.total_release_bytes) * 100)}% bandwidth saved)
                     </span>
                   )}
@@ -125,21 +132,21 @@ export const UpdateModal: React.FC<Props> = ({
               {plan.release_notes && (
                 <div>
                   <div className="dock-section-title">Release Notes</div>
-                  <div className="code-block" style={{ fontFamily: 'sans-serif', maxHeight: 160, overflowY: 'auto' }}>
+                  <div className="code-block" style={{ fontFamily: 'var(--font-ui)', maxHeight: 160, overflowY: 'auto' }}>
                     {plan.release_notes}
                   </div>
                 </div>
               )}
 
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Safety guarantee: Manifests require a valid Ed25519 signature. Files are staged and verified by exact byte size and SHA-256 before apply, logged to <code>update-install.log</code>, backed up automatically, and rolled back on any error. Your settings, progress, and virtual filesystems are never touched.
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Manifests require a valid Ed25519 signature. Files are staged and verified by exact byte size and SHA-256 before apply, logged to <code className="inline-code">update-install.log</code>, backed up automatically, and rolled back on any error. Your settings, progress, and virtual filesystems are never touched.
               </div>
             </>
           )}
 
           {!checking && plan?.status === 'full_fallback_required' && (
             <div className="notice-banner" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AlertTriangle size={14} /> Full Replacement Required (v{plan.from_version} → v{plan.to_version})
               </div>
               <div>{plan.reason}</div>
@@ -152,7 +159,7 @@ export const UpdateModal: React.FC<Props> = ({
           )}
 
           {applyErr && (
-            <div className="notice-banner">
+            <div className="notice-banner" role="alert">
               <AlertTriangle size={14} /> {applyErr}
             </div>
           )}
@@ -161,7 +168,7 @@ export const UpdateModal: React.FC<Props> = ({
             <div className="check-item pass">
               <CheckCircle2 size={16} />
               <div>
-                <div style={{ fontWeight: 700 }}>Updated to v{report.updated_to}</div>
+                <div style={{ fontWeight: 600 }}>Updated to v{report.updated_to}</div>
                 <div style={{ fontSize: 12 }}>
                   Downloaded {report.files_downloaded} file(s) ({fmtBytes(report.bytes_downloaded)}), removed {report.files_removed}.
                   {report.restart_required ? ' Restart NexShell to finish loading the updated binary.' : ''}
@@ -169,24 +176,26 @@ export const UpdateModal: React.FC<Props> = ({
               </div>
             </div>
           )}
-        </div>
+        </DialogBody>
 
-        <div className="modal-foot">
-          <button className="icon-btn" disabled={checking || applying} onClick={onRecheck}>
+        <DialogFooter>
+          <Button variant="secondary" disabled={checking || applying} onClick={onRecheck}>
             <RefreshCw size={13} /> Recheck
-          </button>
+          </Button>
           {plan?.status === 'incremental' && !report && (
-            <button
-              className="icon-btn primary"
+            <Button
+              variant="primary"
               disabled={applying || plan.signature_status !== 'verified'}
               onClick={() => void handleInstall()}
             >
               <Download size={13} /> {applying ? 'Staging & Verifying...' : 'Download & Apply Update'}
-            </button>
+            </Button>
           )}
-          <button className="icon-btn" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

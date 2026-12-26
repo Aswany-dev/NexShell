@@ -11,7 +11,13 @@
       "summary": "Discover your identity, host machine, system clock, and command history inside the shell.",
       "duration_min": 8,
       "xp_reward": 100,
-      "commands_covered": ["whoami", "hostname", "date", "history", "clear"],
+      "commands_covered": [
+        "whoami",
+        "hostname",
+        "date",
+        "history",
+        "clear"
+      ],
       "explanation": "The Linux terminal is a text-based interface that lets you communicate directly with the system shell. Instead of clicking icons, you type short, composable commands. Before making changes, experienced engineers always confirm who they are logged in as (`whoami`), which machine they are connected to (`hostname`), and the current system time (`date`). Everything you type here runs safely inside NexShell's isolated virtual Linux environment.",
       "why_it_exists": "When administering remote servers over SSH, you often manage dozens of machines with similar prompts. Confirming identity, host, and time prevents running destructive commands on the wrong system.",
       "syntax": [
@@ -69,9 +75,19 @@
           "xp": 25,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "whoami" },
-            { "kind": "exit_code", "value": "0" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "whoami"
+            },
+            {
+              "kind": "exit_code",
+              "value": "0"
+            }
+          ],
+          "solution_commands": [
+            "whoami"
+          ],
+          "solution_explanation": "`whoami` asks the shell for your active effective username."
         },
         {
           "id": "l1-intro-e2",
@@ -86,9 +102,19 @@
           "xp": 25,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "hostname" },
-            { "kind": "exit_code", "value": "0" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "hostname"
+            },
+            {
+              "kind": "exit_code",
+              "value": "0"
+            }
+          ],
+          "solution_commands": [
+            "hostname"
+          ],
+          "solution_explanation": "`hostname` prints the network name of the current Linux host."
         },
         {
           "id": "l1-intro-e3",
@@ -103,9 +129,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "date" },
-            { "kind": "stdout_regex", "value": "\\d{4}-\\d{2}-\\d{2}" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "date"
+            },
+            {
+              "kind": "stdout_regex",
+              "value": "\\d{4}-\\d{2}-\\d{2}"
+            }
+          ],
+          "solution_commands": [
+            "date +%Y-%m-%d"
+          ],
+          "solution_explanation": "The `+` format string tells `date` to print year (`%Y`), month (`%m`), and day (`%d`)."
         }
       ],
       "challenge": {
@@ -120,23 +156,46 @@
         "xp": 50,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "whoami" },
-          { "kind": "command_used", "value": "hostname" },
-          { "kind": "exit_code", "value": "0" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "whoami"
+          },
+          {
+            "kind": "command_used",
+            "value": "hostname"
+          },
+          {
+            "kind": "exit_code",
+            "value": "0"
+          }
+        ],
+        "solution_commands": [
+          "whoami && hostname && date"
+        ],
+        "solution_explanation": "`&&` chains commands left-to-right, stopping if any step fails."
       },
       "assessment": [
         {
           "id": "l1-intro-q1",
           "question": "Which command prints your current effective username?",
-          "options": ["hostname", "whoami", "pwd", "uname"],
+          "options": [
+            "hostname",
+            "whoami",
+            "pwd",
+            "uname"
+          ],
           "correct_index": 1,
           "explanation": "`whoami` prints the username associated with the current effective user ID."
         },
         {
           "id": "l1-intro-q2",
           "question": "Are Linux commands case-sensitive?",
-          "options": ["No, never", "Only on Arch Linux", "Yes, always", "Only for flags"],
+          "options": [
+            "No, never",
+            "Only on Arch Linux",
+            "Yes, always",
+            "Only for flags"
+          ],
           "correct_index": 2,
           "explanation": "Linux treats `LS`, `Ls`, and `ls` as completely different names; standard commands are lowercase."
         }
@@ -150,7 +209,11 @@
       "summary": "Move confidently through the Linux directory tree using absolute and relative paths.",
       "duration_min": 10,
       "xp_reward": 120,
-      "commands_covered": ["pwd", "ls", "cd"],
+      "commands_covered": [
+        "pwd",
+        "ls",
+        "cd"
+      ],
       "explanation": "Linux organizes every file under a single root directory called `/`. Unlike Windows drive letters (`C:\\`), everything branches downward from `/`: user files live in `/home/<user>` (shortened to `~`), configuration lives in `/etc`, and logs live in `/var/log`. Use `pwd` to print your working directory, `ls` to list entries, and `cd` to move around. `.` means the current directory and `..` means the parent directory.",
       "why_it_exists": "Knowing where you are and how to jump between absolute (`/var/log`) and relative (`../scripts`) paths is the foundation of every terminal workflow.",
       "syntax": [
@@ -206,9 +269,19 @@
           "xp": 25,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "pwd" },
-            { "kind": "exit_code", "value": "0" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "pwd"
+            },
+            {
+              "kind": "exit_code",
+              "value": "0"
+            }
+          ],
+          "solution_commands": [
+            "pwd"
+          ],
+          "solution_explanation": "`pwd` prints the full absolute path of your current working directory."
         },
         {
           "id": "l1-nav-e2",
@@ -223,9 +296,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "ls" },
-            { "kind": "stdout_contains", "value": ".hidden_note" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "ls"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": ".hidden_note"
+            }
+          ],
+          "solution_commands": [
+            "ls -la"
+          ],
+          "solution_explanation": "`-l` switches to long format (permissions, owner, size) and `-a` reveals hidden dotfiles."
         },
         {
           "id": "l1-nav-e3",
@@ -239,8 +322,15 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "cwd_equals", "value": "/var/log/nginx" }
-          ]
+            {
+              "kind": "cwd_equals",
+              "value": "/var/log/nginx"
+            }
+          ],
+          "solution_commands": [
+            "cd /var/log/nginx"
+          ],
+          "solution_explanation": "A leading `/` tells `cd` to follow an absolute path starting from the root directory."
         }
       ],
       "challenge": {
@@ -254,23 +344,47 @@
         "xp": 55,
         "setup_vfs": [],
         "checks": [
-          { "kind": "cwd_equals", "value": "/etc/ssh" },
-          { "kind": "command_used", "value": "ls" },
-          { "kind": "stdout_contains", "value": "sshd_config" }
-        ]
+          {
+            "kind": "cwd_equals",
+            "value": "/etc/ssh"
+          },
+          {
+            "kind": "command_used",
+            "value": "ls"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "sshd_config"
+          }
+        ],
+        "solution_commands": [
+          "cd /etc/ssh",
+          "ls -lh"
+        ],
+        "solution_explanation": "First change to `/etc/ssh`, then `ls -lh` shows files with human-readable sizes."
       },
       "assessment": [
         {
           "id": "l1-nav-q1",
           "question": "What does `..` represent in a Linux path?",
-          "options": ["The root directory `/`", "Your home directory", "The parent directory", "Hidden files"],
+          "options": [
+            "The root directory `/`",
+            "Your home directory",
+            "The parent directory",
+            "Hidden files"
+          ],
           "correct_index": 2,
           "explanation": "`..` always refers to one level up (the parent directory), while `.` refers to the current directory."
         },
         {
           "id": "l1-nav-q2",
           "question": "Which flag causes `ls` to include filenames starting with a dot `.`?",
-          "options": ["-d", "-h", "-a", "-r"],
+          "options": [
+            "-d",
+            "-h",
+            "-a",
+            "-r"
+          ],
           "correct_index": 2,
           "explanation": "`ls -a` shows all entries including hidden dotfiles."
         }
@@ -284,7 +398,11 @@
       "summary": "Build organized project hierarchies with mkdir, touch, and output creation via echo.",
       "duration_min": 10,
       "xp_reward": 120,
-      "commands_covered": ["mkdir", "touch", "echo"],
+      "commands_covered": [
+        "mkdir",
+        "touch",
+        "echo"
+      ],
       "explanation": "Building projects from the command line is faster than using file explorers once you master `mkdir` and `touch`. Use `mkdir -p` to create nested directory paths in a single command without failing if parent directories already exist. Use `touch` to create empty files or update timestamps, and `echo` with `>` to write initial text into a file.",
       "why_it_exists": "Automated build pipelines, scaffolding scripts, and server setup routines rely on creating predictable directory trees and config files non-interactively.",
       "syntax": [
@@ -340,8 +458,15 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "dir_exists", "value": "/tmp/nexlab/alpha/beta" }
-          ]
+            {
+              "kind": "dir_exists",
+              "value": "/tmp/nexlab/alpha/beta"
+            }
+          ],
+          "solution_commands": [
+            "mkdir -p /tmp/nexlab/alpha/beta"
+          ],
+          "solution_explanation": "`mkdir -p` creates missing parent directories automatically without failing."
         },
         {
           "id": "l1-files-e2",
@@ -354,11 +479,21 @@
           ],
           "xp": 25,
           "setup_vfs": [
-            { "kind": "mkdir", "path": "/tmp/nexlab" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/nexlab"
+            }
           ],
           "checks": [
-            { "kind": "file_exists", "value": "/tmp/nexlab/todo.txt" }
-          ]
+            {
+              "kind": "file_exists",
+              "value": "/tmp/nexlab/todo.txt"
+            }
+          ],
+          "solution_commands": [
+            "touch /tmp/nexlab/todo.txt"
+          ],
+          "solution_explanation": "`touch` creates a new empty file if it does not exist yet."
         },
         {
           "id": "l1-files-e3",
@@ -371,11 +506,22 @@
           ],
           "xp": 30,
           "setup_vfs": [
-            { "kind": "mkdir", "path": "/tmp/nexlab" }
+            {
+              "kind": "mkdir",
+              "path": "/tmp/nexlab"
+            }
           ],
           "checks": [
-            { "kind": "file_contains", "path": "/tmp/nexlab/status.txt", "value": "ready" }
-          ]
+            {
+              "kind": "file_contains",
+              "path": "/tmp/nexlab/status.txt",
+              "value": "ready"
+            }
+          ],
+          "solution_commands": [
+            "echo ready > /tmp/nexlab/status.txt"
+          ],
+          "solution_explanation": "`>` redirects stdout from `echo` into the target file, creating or overwriting it."
         }
       ],
       "challenge": {
@@ -389,23 +535,48 @@
         "xp": 60,
         "setup_vfs": [],
         "checks": [
-          { "kind": "dir_exists", "value": "/tmp/webapp/public" },
-          { "kind": "dir_exists", "value": "/tmp/webapp/config" },
-          { "kind": "file_contains", "path": "/tmp/webapp/config/app.env", "value": "ENV=production" }
-        ]
+          {
+            "kind": "dir_exists",
+            "value": "/tmp/webapp/public"
+          },
+          {
+            "kind": "dir_exists",
+            "value": "/tmp/webapp/config"
+          },
+          {
+            "kind": "file_contains",
+            "path": "/tmp/webapp/config/app.env",
+            "value": "ENV=production"
+          }
+        ],
+        "solution_commands": [
+          "mkdir -p /tmp/webapp/public /tmp/webapp/config",
+          "echo ENV=production > /tmp/webapp/config/app.env"
+        ],
+        "solution_explanation": "`mkdir -p` creates both folders at once, and `>` writes `ENV=production` into `app.env`."
       },
       "assessment": [
         {
           "id": "l1-files-q1",
           "question": "Which flag allows `mkdir` to create missing parent directories automatically?",
-          "options": ["-r", "-p", "-a", "-f"],
+          "options": [
+            "-r",
+            "-p",
+            "-a",
+            "-f"
+          ],
           "correct_index": 1,
           "explanation": "`mkdir -p` creates parent directories as needed and does not error if they already exist."
         },
         {
           "id": "l1-files-q2",
           "question": "What does `touch notes.txt` do if `notes.txt` already exists?",
-          "options": ["Deletes it", "Clears its contents", "Updates its modification timestamp", "Throws an error"],
+          "options": [
+            "Deletes it",
+            "Clears its contents",
+            "Updates its modification timestamp",
+            "Throws an error"
+          ],
           "correct_index": 2,
           "explanation": "`touch` preserves existing contents and only updates access/modification timestamps."
         }
@@ -419,7 +590,14 @@
       "summary": "Inspect text files with cat, head, tail, wc, and learn to look up docs using man and help.",
       "duration_min": 10,
       "xp_reward": 120,
-      "commands_covered": ["cat", "head", "tail", "wc", "man", "help"],
+      "commands_covered": [
+        "cat",
+        "head",
+        "tail",
+        "wc",
+        "man",
+        "help"
+      ],
       "explanation": "Before editing configs or debugging logs, you need to inspect files quickly. `cat` prints an entire short file (`-n` adds line numbers). For large logs, `head -n N` previews the first lines while `tail -n N` shows the most recent lines. `wc -l` counts lines. Whenever you forget a flag, run `man <command>` or `help`.",
       "why_it_exists": "Printing a 500MB log file with `cat` floods your terminal. `head`, `tail`, and `wc` let you inspect arbitrarily large files cleanly and precisely.",
       "syntax": [
@@ -471,9 +649,19 @@
           "xp": 25,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "cat" },
-            { "kind": "stdout_contains", "value": "PRETTY_NAME" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "cat"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "PRETTY_NAME"
+            }
+          ],
+          "solution_commands": [
+            "cat /etc/os-release"
+          ],
+          "solution_explanation": "`cat` prints the full contents of `/etc/os-release` straight to stdout."
         },
         {
           "id": "l1-read-e2",
@@ -487,9 +675,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "tail" },
-            { "kind": "stdout_contains", "value": "Failed password" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "tail"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "Failed password"
+            }
+          ],
+          "solution_commands": [
+            "tail -n 2 /var/log/auth.log"
+          ],
+          "solution_explanation": "`tail -n 2` shows only the final two lines of a log file."
         },
         {
           "id": "l1-read-e3",
@@ -502,9 +700,19 @@
           "xp": 30,
           "setup_vfs": [],
           "checks": [
-            { "kind": "command_used", "value": "wc" },
-            { "kind": "stdout_contains", "value": "syslog" }
-          ]
+            {
+              "kind": "command_used",
+              "value": "wc"
+            },
+            {
+              "kind": "stdout_contains",
+              "value": "syslog"
+            }
+          ],
+          "solution_commands": [
+            "wc -l /var/log/syslog"
+          ],
+          "solution_explanation": "`wc -l` counts newline characters to tell you how many lines a file contains."
         }
       ],
       "challenge": {
@@ -518,22 +726,42 @@
         "xp": 50,
         "setup_vfs": [],
         "checks": [
-          { "kind": "command_used", "value": "man" },
-          { "kind": "stdout_contains", "value": "chmod" }
-        ]
+          {
+            "kind": "command_used",
+            "value": "man"
+          },
+          {
+            "kind": "stdout_contains",
+            "value": "chmod"
+          }
+        ],
+        "solution_commands": [
+          "man chmod"
+        ],
+        "solution_explanation": "`man` opens the built-in offline reference page for a command."
       },
       "assessment": [
         {
           "id": "l1-read-q1",
           "question": "Which command prints only the last 5 lines of a log file?",
-          "options": ["head -n 5 file", "tail -n 5 file", "wc -l 5 file", "cat -n 5 file"],
+          "options": [
+            "head -n 5 file",
+            "tail -n 5 file",
+            "wc -l 5 file",
+            "cat -n 5 file"
+          ],
           "correct_index": 1,
           "explanation": "`tail -n 5` outputs the final 5 lines of a file or pipe stream."
         },
         {
           "id": "l1-read-q2",
           "question": "What does `wc -l file.txt` print?",
-          "options": ["File size in MB", "Longest line length", "Total line count", "List of words"],
+          "options": [
+            "File size in MB",
+            "Longest line length",
+            "Total line count",
+            "List of words"
+          ],
           "correct_index": 2,
           "explanation": "`-l` tells `wc` (word count) to print the newline count."
         }

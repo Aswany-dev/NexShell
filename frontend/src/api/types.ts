@@ -4,6 +4,9 @@ export type TerminalMode = 'learn' | 'pro';
 export type ErrorMode = 'educational' | 'standard';
 export type SplitMode = 'none' | 'vertical' | 'horizontal';
 export type UiLanguage = 'en' | 'ar';
+export type AccentColor = 'emerald' | 'sky' | 'amber' | 'coral' | 'teal' | 'slate';
+export type CursorStyle = 'bar' | 'block' | 'underline';
+export type ExperienceLevel = 'beginner' | 'some_experience' | 'developer';
 
 export interface WorkspaceLayout {
   active_tab_id: string;
@@ -53,6 +56,18 @@ export interface AppSettings {
   auto_check_updates: boolean;
   active_distro: DistroId;
   line_height: number;
+  accent_color: AccentColor;
+  cursor_style: CursorStyle;
+  ghost_opacity: number;
+  sound_enabled: boolean;
+  sound_volume: number;
+  sound_errors: boolean;
+  sound_achievements: boolean;
+  animations_enabled: boolean;
+  reduced_motion: boolean;
+  onboarding_completed: boolean;
+  experience_level: ExperienceLevel;
+  show_welcome_on_start: boolean;
 }
 
 export interface TabSnapshot {

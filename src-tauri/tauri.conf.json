@@ -12,18 +12,18 @@
   "app": {
     "windows": [
       {
-        "title": "NexShell — Linux Simulator & Interactive Academy",
-        "width": 1340,
-        "height": 840,
-        "minWidth": 960,
-        "minHeight": 620,
+        "title": "NexShell",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 640,
         "resizable": true,
         "fullscreen": false,
-        "backgroundColor": "#0d1117"
+        "backgroundColor": "#0b0d11"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: asset: https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: asset: https://asset.localhost; media-src 'self' data: blob: asset: https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -42,10 +42,16 @@
     },
     "publisher": "Aswany-dev",
     "shortDescription": "Interactive Linux terminal simulator and progressive command-line learning environment",
-    "longDescription": "NexShell simulates 5 Linux distributions in pure Rust with a persistent virtual filesystem, Learn While Typing hints, smart error explanations, 12 learning tracks (30 lessons & 8 realistic challenges), a Bash scripting playground, environment snapshots, sandboxed plugins, offline documentation, English/Arabic RTL localization, and a hardened Ed25519-signed incremental GitHub updater.",
+    "longDescription": "NexShell simulates 5 Linux distributions in pure Rust with a persistent virtual filesystem, live ghost-text Learn While Typing guidance, smart error explanations, an integrated 3-area Lesson Studio across 12 learning tracks (30 lessons & 8 realistic challenges), a Bash scripting playground, environment snapshots, sandboxed plugins, local audio feedback, offline documentation, English/Arabic RTL localization, and a hardened Ed25519-signed incremental GitHub updater.",
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "both",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "startMenuFolder": "NexShell",
+        "displayLanguageSelector": false,
+        "compression": "lzma"
       }
     }
   }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileUp, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ChallengeScenario, CheckRule, VfsSetupAction } from '../../api/types';
+import { Dialog, DialogContent, DialogTitle } from '../ui/Dialog';
 
 interface Props {
   initialMode: 'create' | 'edit' | 'import';
@@ -261,11 +262,11 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card creator-modal" onClick={(e) => e.stopPropagation()}>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent size="lg" className="creator-modal" aria-describedby={undefined}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <strong>{editingChallenge ? 'Edit Custom Challenge' : 'Custom Challenge Creator'}</strong>
+            <DialogTitle>{editingChallenge ? 'Edit Custom Challenge' : 'Custom Challenge Creator'}</DialogTitle>
             <div className="mode-toggle">
               <button
                 type="button"
@@ -289,7 +290,7 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
               </button>
             </div>
           </div>
-          <button type="button" className="tab-close" onClick={onClose} aria-label="Close modal">
+          <button type="button" className="ui-icon-close" onClick={onClose} aria-label="Close modal">
             <X size={16} />
           </button>
         </div>
@@ -553,7 +554,7 @@ export const ChallengeCreatorModal: React.FC<Props> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };
