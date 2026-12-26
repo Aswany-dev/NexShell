@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG_PATH = ROOT / "CHANGELOG.md"
 CARGO_TOML_PATH = ROOT / "Cargo.toml"
 PACKAGE_JSON_PATH = ROOT / "frontend" / "package.json"
+TAURI_CONF_PATH = ROOT / "src-tauri" / "tauri.conf.json"
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 RELEASE_HEADING_RE = re.compile(
@@ -68,6 +69,14 @@ def read_frontend_version() -> str:
     return ver
 
 
+def read_tauri_version() -> str:
+    data = json.loads(TAURI_CONF_PATH.read_text(encoding="utf-8"))
+    ver = data.get("version")
+    if not isinstance(ver, str) or not ver:
+        raise ValueError("Could not find version in src-tauri/tauri.conf.json")
+    return ver
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate CHANGELOG.md and version tags.")
     parser.add_argument("--tag", help="Release tag to validate (e.g. v1.0.0)")
@@ -103,9 +112,11 @@ def main() -> int:
 
     cargo_ver = read_cargo_version()
     frontend_ver = read_frontend_version()
-    if cargo_ver != frontend_ver:
+    tauri_ver = read_tauri_version()
+    if len({cargo_ver, frontend_ver, tauri_ver}) != 1:
         print(
-            f"ERROR: version mismatch between Cargo.toml ({cargo_ver}) and frontend/package.json ({frontend_ver})",
+            f"ERROR: version mismatch between Cargo.toml ({cargo_ver}), "
+            f"frontend/package.json ({frontend_ver}), and src-tauri/tauri.conf.json ({tauri_ver})",
             file=sys.stderr,
         )
         return 1

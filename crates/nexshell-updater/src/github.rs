@@ -145,14 +145,25 @@ impl GitHubUpdateClient {
             .await
             .map_err(|e| UpdateError::Network(format!("invalid release JSON: {}", e)))?;
 
+        let preferred_manifest_name = if cfg!(target_os = "linux") {
+            "update-manifest-linux-x64.json"
+        } else {
+            "update-manifest.json"
+        };
         let manifest_asset = release
             .assets
             .iter()
-            .find(|a| a.name == "update-manifest.json")
+            .find(|a| a.name == preferred_manifest_name)
+            .or_else(|| {
+                release
+                    .assets
+                    .iter()
+                    .find(|a| a.name == "update-manifest.json")
+            })
             .ok_or_else(|| {
                 UpdateError::General(format!(
-                    "release {} does not publish update-manifest.json",
-                    release.tag_name
+                    "release {} does not publish {} or update-manifest.json",
+                    release.tag_name, preferred_manifest_name
                 ))
             })?;
 
@@ -160,10 +171,8 @@ impl GitHubUpdateClient {
             .download_bytes(&manifest_asset.browser_download_url)
             .await?;
 
-        let sig_asset = release
-            .assets
-            .iter()
-            .find(|a| a.name == "update-manifest.json.sig");
+        let expected_sig_name = format!("{}.sig", manifest_asset.name);
+        let sig_asset = release.assets.iter().find(|a| a.name == expected_sig_name);
 
         let configured_key = self
             .public_key_b64

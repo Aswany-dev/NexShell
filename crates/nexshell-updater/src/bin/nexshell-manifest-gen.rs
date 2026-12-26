@@ -59,6 +59,19 @@ fn main() -> ExitCode {
     };
     let repo = get("--repo").unwrap_or_else(|| "Aswany-dev/NexShell".to_string());
     let require_sig = has("--require-signature");
+    let release_notes = get("--notes-file")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            format!(
+                "NexShell v{} release with signed incremental file-level update manifest.",
+                clean_ver
+            )
+        });
+    let min_incremental_version = get("--min-incremental-version")
+        .map(|s| s.trim().trim_start_matches('v').to_string())
+        .filter(|s| !s.is_empty());
 
     let assets_dir = out_dir.join("files");
     fs::create_dir_all(&assets_dir).expect("create assets out dir");
@@ -82,12 +95,9 @@ fn main() -> ExitCode {
         platform,
         release_url: format!("https://github.com/{}/releases/tag/v{}", repo, clean_ver),
         published_at: Utc::now().to_rfc3339(),
-        release_notes: format!(
-            "NexShell v{} release with signed incremental file-level update manifest.",
-            clean_ver
-        ),
+        release_notes,
         changelog: ChangelogNotes::default(),
-        min_incremental_version: None,
+        min_incremental_version,
         fallback_installer: None,
         files: entries,
     };

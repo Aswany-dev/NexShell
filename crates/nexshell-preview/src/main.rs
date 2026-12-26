@@ -16,9 +16,29 @@ async fn main() {
     let addr = format!("127.0.0.1:{}", port);
     let server = Server::http(&addr).expect("bind preview bridge");
 
-    let data_dir = PathBuf::from(".nexshell-dev-data");
+    let data_dir = std::env::var("NEXSHELL_PREVIEW_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(".nexshell-dev-data"));
     let resources_dir = PathBuf::from("content");
     let mut app = AppState::initialize(data_dir, Some(resources_dir));
+    if let Ok(install_dir) = std::env::var("NEXSHELL_PREVIEW_INSTALL_DIR") {
+        if !install_dir.trim().is_empty() {
+            app.install_dir = PathBuf::from(install_dir);
+        }
+    }
+    if let (Ok(base_url), Ok(pubkey)) = (
+        std::env::var("NEXSHELL_PREVIEW_UPDATE_BASE_URL"),
+        std::env::var("NEXSHELL_PREVIEW_UPDATE_PUBKEY"),
+    ) {
+        if !base_url.trim().is_empty() && !pubkey.trim().is_empty() {
+            app.updater_config = nexshell_updater::UpdaterConfig::for_testing(
+                &base_url,
+                "Aswany-dev/NexShell",
+                Some(pubkey),
+                false,
+            );
+        }
+    }
 
     println!("NexShell preview bridge listening on http://{}", addr);
 

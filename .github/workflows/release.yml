@@ -126,9 +126,12 @@ jobs:
           $tag = "${{ steps.ver.outputs.tag }}"
           $ver = "${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist-stage/resources/content/lessons | Out-Null
+          New-Item -ItemType Directory -Force -Path dist-stage/resources/content/challenges | Out-Null
           Copy-Item target/release/nexshell-desktop.exe dist-stage/nexshell.exe
           Copy-Item content/lessons/*.json dist-stage/resources/content/lessons/
+          Copy-Item content/challenges/*.json dist-stage/resources/content/challenges/
 
+          python scripts/validate_changelog.py --tag $tag --extract-notes release-notes.md
           $baseUrl = "https://github.com/${{ github.repository }}/releases/download/$tag"
           ./target/release/nexshell-manifest-gen.exe `
             --dir dist-stage `
@@ -136,6 +139,7 @@ jobs:
             --platform windows-x64 `
             --base-url $baseUrl `
             --repo "${{ github.repository }}" `
+            --notes-file release-notes.md `
             --out release-assets `
             --require-signature
 
@@ -209,11 +213,13 @@ jobs:
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           VER="${{ steps.ver.outputs.version }}"
-          mkdir -p linux-stage/resources/content/lessons linux-upload
+          mkdir -p linux-stage/resources/content/lessons linux-stage/resources/content/challenges linux-upload
           cp target/release/nexshell-desktop linux-stage/nexshell
           chmod 755 linux-stage/nexshell
           cp content/lessons/*.json linux-stage/resources/content/lessons/
+          cp content/challenges/*.json linux-stage/resources/content/challenges/
 
+          python3 scripts/validate_changelog.py --tag "$TAG" --extract-notes release-notes.md
           BASE_URL="https://github.com/${{ github.repository }}/releases/download/$TAG"
           ./target/release/nexshell-manifest-gen \
             --dir linux-stage \
@@ -221,6 +227,7 @@ jobs:
             --platform linux-x64 \
             --base-url "$BASE_URL" \
             --repo "${{ github.repository }}" \
+            --notes-file release-notes.md \
             --out linux-manifest-out \
             --require-signature
 
