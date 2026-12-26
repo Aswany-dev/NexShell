@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, ShieldCheck, RefreshCw, Download, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ApplyReport, UpdateCheckResponse } from '../../api/types';
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, useRestoreFocusOnClose } from '../ui/primitives';
 
 function fmtBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -28,8 +29,8 @@ export const UpdateModal: React.FC<Props> = ({
   const [applying, setApplying] = useState(false);
   const [report, setReport] = useState<ApplyReport | null>(null);
   const [applyErr, setApplyErr] = useState<string | null>(null);
+  useRestoreFocusOnClose(open);
 
-  if (!open) return null;
 
   const handleInstall = async () => {
     setApplying(true);
@@ -47,18 +48,20 @@ export const UpdateModal: React.FC<Props> = ({
   const plan = updateState?.plan;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent aria-describedby={undefined}>
         <div className="modal-head">
           <div>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>NexShell Incremental Updater</div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            <DialogTitle>NexShell Incremental Updater</DialogTitle>
+            <DialogDescription>
               GitHub Releases · {updateState?.repo || 'Aswany-dev/NexShell'}
-            </div>
+            </DialogDescription>
           </div>
-          <button className="icon-btn" onClick={onClose}>
-            <X size={14} />
-          </button>
+          <DialogClose asChild>
+            <Button variant="ghost" aria-label="Close updater">
+              <X size={14} />
+            </Button>
+          </DialogClose>
         </div>
 
         <div className="modal-body">
@@ -172,21 +175,21 @@ export const UpdateModal: React.FC<Props> = ({
         </div>
 
         <div className="modal-foot">
-          <button className="icon-btn" disabled={checking || applying} onClick={onRecheck}>
+          <Button disabled={checking || applying} onClick={onRecheck}>
             <RefreshCw size={13} /> Recheck
-          </button>
+          </Button>
           {plan?.status === 'incremental' && !report && (
-            <button
-              className="icon-btn primary"
+            <Button
+              variant="primary"
               disabled={applying || plan.signature_status !== 'verified'}
               onClick={() => void handleInstall()}
             >
               <Download size={13} /> {applying ? 'Staging & Verifying...' : 'Download & Apply Update'}
-            </button>
+            </Button>
           )}
-          <button className="icon-btn" onClick={onClose}>Close</button>
+          <Button onClick={onClose}>Close</Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

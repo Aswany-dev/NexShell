@@ -13,11 +13,15 @@ export const EN_DICT = {
   'tb.learn': 'Learn',
   'tb.pro': 'Pro',
   'tb.guided': 'Guided',
-  'tb.subtle': 'Subtle',
-  'tb.off': 'Off',
+  'tb.subtle': 'Assisted',
+  'tb.off': 'Independent',
   'tb.updates': 'Updates',
   'tb.update': 'Update',
   'tb.switchLang': 'Switch language to Arabic',
+  'tb.assistanceLevel': 'Assistance level',
+  'tb.guidedHint': 'Full guidance while you type',
+  'tb.assistedHint': 'Syntax and partial suggestions',
+  'tb.independentHint': 'No automatic suggestions',
 
   // Terminal / Errors / Assistant
   'term.resetFs': 'Reset FS',
