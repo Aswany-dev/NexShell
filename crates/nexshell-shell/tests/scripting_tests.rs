@@ -70,3 +70,88 @@ fn output_size_cap_prevents_unbounded_growth() {
     );
     assert!(res.stdout.contains("output truncated"));
 }
+
+#[test]
+fn bash_functions_local_return_and_arithmetic() {
+    let mut s = ShellSession::new(DistroId::Ubuntu);
+    let script = r#"
+NAME=global
+greet() {
+    local NAME=$1
+    echo "Hello $NAME ($#)"
+}
+function add {
+    local sum=$(($1 + $2))
+    echo "$sum"
+    return 7
+}
+greet Alice
+echo "after=$NAME"
+add 19 23
+echo "rc=$?"
+"#;
+    let res = s.execute_script_traced(script, vec![], false);
+    assert_eq!(res.exit_code, 0);
+    assert_eq!(res.stdout, "Hello Alice (1)\nafter=global\n42\nrc=7\n");
+
+    // Pipe/redirect on function call
+    let piped = s.execute("shout() { echo hello world; }; shout | tr a-z A-Z");
+    assert_eq!(piped.stdout, "HELLO WORLD\n");
+
+    // Early return skips remaining lines inside function
+    let early = s.execute("check() { echo first; return 42; echo never; }; check");
+    assert_eq!(early.stdout, "first\n");
+    assert_eq!(early.exit_code, 42);
+
+    // Arithmetic inside while loop
+    let loop_arith = s.execute(
+        "I=1; SUM=0; while [ $I -le 5 ]; do SUM=$((SUM + I)); I=$((I + 1)); done; echo $SUM",
+    );
+    assert_eq!(loop_arith.stdout, "15\n");
+
+    // Division by zero safety
+    assert_eq!(s.execute("echo $((10 / 0))").stdout, "0\n");
+    assert_eq!(s.execute("echo $((10 % 0))").stdout, "0\n");
+
+    // Nested parenthesized arithmetic and unary negation
+    assert_eq!(s.execute("echo $((-(2 + 3) * 4))").stdout, "-20\n");
+
+    // Function recursion guard
+    let rec = s.execute("boom() { boom; }; boom");
+    assert_eq!(rec.exit_code, 1);
+    assert!(rec.stderr.contains("recursion limit"));
+}
+
+#[test]
+fn traced_script_execution_records_steps_and_variables() {
+    let mut s = ShellSession::new(DistroId::Ubuntu);
+    let script = r#"
+TARGET=$1
+COUNT=0
+while [ $COUNT -lt 2 ]; do
+    COUNT=$((COUNT + 1))
+    echo "iter $COUNT -> $TARGET"
+done
+"#;
+    let res = s.execute_script_traced(script, vec!["nex".into()], true);
+    assert_eq!(res.exit_code, 0);
+    assert_eq!(res.stdout, "iter 1 -> nex\niter 2 -> nex\n");
+    assert!(!res.trace.is_empty());
+    assert!(res
+        .trace
+        .iter()
+        .any(|t| t.kind == "assignment" && t.summary.contains("TARGET=nex")));
+    assert!(res.trace.iter().any(|t| t.kind == "while"));
+    assert_eq!(
+        res.final_variables.get("COUNT").map(String::as_str),
+        Some("2")
+    );
+    assert_eq!(
+        res.final_variables.get("TARGET").map(String::as_str),
+        Some("nex")
+    );
+    assert_eq!(
+        res.final_variables.get("1").map(String::as_str),
+        Some("nex")
+    );
+}

@@ -18,10 +18,40 @@ use nexshell_distro::{build_initial_vfs, get_profile, DistroId, DistroProfile, P
 use nexshell_vfs::{UserContext, Vfs};
 use serde::{Deserialize, Serialize};
 
+use crate::ast::List;
 use crate::eval::eval_list;
 use crate::lexer::tokenize;
 use crate::parser::parse;
 use crate::runtime::{ProcessTable, ServiceManager};
+
+const DEFAULT_ENV_KEYS: &[&str] = &[
+    "PATH", "TERM", "LANG", "SHELL", "EDITOR", "PAGER", "USER", "HOME", "HOSTNAME", "DISTRO",
+];
+pub const MAX_TRACE_STEPS: usize = 500;
+
+/// Single step captured when running a script in Bash Playground debugger trace mode.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TraceStep {
+    pub step: usize,
+    pub depth: usize,
+    pub kind: String,
+    pub summary: String,
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub variables: BTreeMap<String, String>,
+}
+
+/// Result returned by `ShellSession::execute_script_traced`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScriptRunResult {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+    pub trace: Vec<TraceStep>,
+    pub final_variables: BTreeMap<String, String>,
+}
 
 /// Result returned by executing a command line inside `ShellSession`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,11 +81,16 @@ pub struct ShellSession {
     pub prev_cwd: String,
     pub env: BTreeMap<String, String>,
     pub aliases: BTreeMap<String, String>,
+    pub functions: BTreeMap<String, List>,
+    pub return_signal: Option<i32>,
+    pub local_scopes: Vec<BTreeMap<String, Option<String>>>,
     pub history: Vec<String>,
     pub last_exit_code: i32,
     pub umask: u16,
     pub positional_args: Vec<String>,
     pub parsed_commands_acc: Vec<String>,
+    pub trace_enabled: bool,
+    pub trace_log: Vec<TraceStep>,
 }
 
 impl ShellSession {
@@ -104,11 +139,16 @@ impl ShellSession {
             prev_cwd: home,
             env,
             aliases,
+            functions: BTreeMap::new(),
+            return_signal: None,
+            local_scopes: Vec::new(),
             history: Vec::new(),
             last_exit_code: 0,
             umask: 0o022,
             positional_args: Vec::new(),
             parsed_commands_acc: Vec::new(),
+            trace_enabled: false,
+            trace_log: Vec::new(),
         }
     }
 
@@ -120,12 +160,67 @@ impl ShellSession {
         self.profile.render_prompt(&self.user.username, &self.cwd)
     }
 
+    /// Captures user-defined script variables plus positional params and `$?` for debugger views.
+    pub fn snapshot_script_vars(&self) -> BTreeMap<String, String> {
+        let mut vars = BTreeMap::new();
+        for (k, v) in &self.env {
+            if !DEFAULT_ENV_KEYS.contains(&k.as_str()) {
+                vars.insert(k.clone(), v.clone());
+            }
+        }
+        for (i, a) in self.positional_args.iter().enumerate() {
+            vars.insert((i + 1).to_string(), a.clone());
+        }
+        vars.insert("#".into(), self.positional_args.len().to_string());
+        vars.insert("?".into(), self.last_exit_code.to_string());
+        vars
+    }
+
+    pub fn push_trace(
+        &mut self,
+        depth: usize,
+        kind: &str,
+        summary: String,
+        stdout: &str,
+        stderr: &str,
+        exit_code: i32,
+    ) {
+        if !self.trace_enabled || self.trace_log.len() >= MAX_TRACE_STEPS {
+            return;
+        }
+        let step = self.trace_log.len() + 1;
+        let clip = |s: &str| {
+            let trimmed = s.trim_end_matches('\n');
+            if trimmed.len() > 240 {
+                let mut cut = 240;
+                while cut > 0 && !trimmed.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                format!("{}…", &trimmed[..cut])
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let variables = self.snapshot_script_vars();
+        self.trace_log.push(TraceStep {
+            step,
+            depth,
+            kind: kind.to_string(),
+            summary,
+            stdout: clip(stdout),
+            stderr: clip(stderr),
+            exit_code,
+            variables,
+        });
+    }
+
     /// Executes a command line strictly inside the virtual environment.
     pub fn execute(&mut self, input: &str) -> ExecResult {
         let start = Instant::now();
         let trimmed = input.trim();
         let old_cwd = self.cwd.clone();
         self.parsed_commands_acc.clear();
+        self.return_signal = None;
 
         if trimmed.is_empty() {
             return ExecResult {
@@ -163,6 +258,7 @@ impl ShellSession {
             Err(e) => (String::new(), format!("bash: {}\n", e), 2, false),
         };
 
+        self.return_signal = None;
         self.last_exit_code = exit_code;
         let duration_ms = start.elapsed().as_millis() as u64;
         let cwd_changed = self.cwd != old_cwd;
@@ -189,6 +285,7 @@ impl ShellSession {
         depth: usize,
     ) -> (String, String, i32) {
         let prev_args = std::mem::replace(&mut self.positional_args, args);
+        let prev_ret = self.return_signal.take();
         let (out, err, code, _) = match tokenize(script) {
             Ok(toks) if !toks.is_empty() => match parse(toks) {
                 Ok(ast) => eval_list(self, &ast, "", depth + 1),
@@ -197,8 +294,45 @@ impl ShellSession {
             Ok(_) => (String::new(), String::new(), 0, false),
             Err(e) => (String::new(), format!("bash: {}\n", e), 2, false),
         };
+        let ret_override = self.return_signal.take();
+        self.return_signal = prev_ret;
         self.positional_args = prev_args;
-        (out, err, code)
+        (out, err, ret_override.unwrap_or(code))
+    }
+
+    /// Executes a script inside the simulator with optional step-by-step trace capture for the Bash Playground debugger.
+    pub fn execute_script_traced(
+        &mut self,
+        script: &str,
+        args: Vec<String>,
+        trace: bool,
+    ) -> ScriptRunResult {
+        let start = Instant::now();
+        let prev_trace = self.trace_enabled;
+        let prev_log = std::mem::take(&mut self.trace_log);
+        let prev_funcs = self.functions.clone();
+        self.trace_enabled = trace;
+        self.trace_log.clear();
+
+        let (stdout, stderr, exit_code) = self.execute_script(script, args.clone(), 0);
+        self.last_exit_code = exit_code;
+        let prev_args = std::mem::replace(&mut self.positional_args, args);
+        let final_variables = self.snapshot_script_vars();
+        self.positional_args = prev_args;
+
+        let captured = std::mem::take(&mut self.trace_log);
+        self.trace_enabled = prev_trace;
+        self.trace_log = prev_log;
+        self.functions = prev_funcs;
+
+        ScriptRunResult {
+            stdout,
+            stderr,
+            exit_code,
+            duration_ms: start.elapsed().as_millis() as u64,
+            trace: captured,
+            final_variables,
+        }
     }
 
     /// Resets the virtual filesystem and runtime state back to a clean distro snapshot.

@@ -1,0 +1,698 @@
+{
+  "level": 7,
+  "title": "Track Specializations",
+  "description": "Focused deep-dive lessons powering the 12 structured NexShell learning tracks across navigation, packages, processes, networking, Bash scripting, and production workflows.",
+  "lessons": [
+    {
+      "id": "t4-paths-globs",
+      "level": 7,
+      "order": 1,
+      "title": "Paths, Globbing & Directory Shortcuts",
+      "summary": "Navigate faster with relative paths, cd -, tilde expansion, and shell glob wildcards.",
+      "duration_min": 10,
+      "xp_reward": 140,
+      "commands_covered": ["cd", "ls", "pwd", "echo", "find"],
+      "explanation": "Mastering path resolution saves hundreds of keystrokes every day. Absolute paths start at `/`, relative paths resolve from `$PWD`, `~` expands to your home directory, `cd -` jumps back to `$OLDPWD`, and unquoted globs like `*.log` or `app?.conf` expand against directory entries before a command executes.",
+      "why_it_exists": "Shell globbing and directory shortcuts let you operate on groups of files cleanly without typing every path manually.",
+      "syntax": [
+        "cd -",
+        "cd ~",
+        "ls *.log",
+        "echo /var/log/*.log"
+      ],
+      "examples": [
+        {
+          "command": "cd /var/log && cd -",
+          "output": "/home/learner",
+          "annotation": "Returns immediately to the previous working directory ($OLDPWD)."
+        },
+        {
+          "command": "ls /tmp/globs/*.txt",
+          "output": "/tmp/globs/a.txt\n/tmp/globs/b.txt",
+          "annotation": "Matches only files ending in .txt while leaving quotes literal when escaped."
+        }
+      ],
+      "hints": [
+        "Use single quotes `'*.txt'` or backslash `\\*` when you want a literal asterisk.",
+        "Run `cd -` to toggle between two working directories."
+      ],
+      "expected_output": "Matched files expanded cleanly by the shell and working directory switched via shortcuts.",
+      "common_mistakes": [
+        {
+          "mistake": "Quoting a glob when expansion is expected",
+          "why": "Inside `'...'` or `\"...\"`, the shell treats `*` as a literal character instead of a wildcard.",
+          "fix": "Leave glob patterns unquoted when matching filenames in the current directory."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t4-pg-e1",
+          "title": "Match only .log files with globbing",
+          "prompt": "List only `.log` files inside `/tmp/navlab` using a wildcard glob (`*.log`).",
+          "expected_output": "Output listing `api.log` and `app.log` without `notes.txt`.",
+          "hints": ["Run `ls /tmp/navlab/*.log`."],
+          "xp": 40,
+          "setup_vfs": [
+            { "kind": "mkdir", "path": "/tmp/navlab" },
+            { "kind": "write_file", "path": "/tmp/navlab/api.log", "content": "ok\n" },
+            { "kind": "write_file", "path": "/tmp/navlab/app.log", "content": "ok\n" },
+            { "kind": "write_file", "path": "/tmp/navlab/notes.txt", "content": "ignore\n" }
+          ],
+          "checks": [
+            { "kind": "stdout_contains", "value": "api.log" },
+            { "kind": "stdout_contains", "value": "app.log" }
+          ],
+          "solution_explanation": "Unquoted `*.log` expands to every matching `.log` entry in `/tmp/navlab` before `ls` executes.",
+          "solution_commands": ["ls /tmp/navlab/*.log"]
+        },
+        {
+          "id": "t4-pg-e2",
+          "title": "Copy text files into backup dir",
+          "prompt": "Copy all `.txt` files from `/tmp/navlab` into `/tmp/navlab_bak` in a single command.",
+          "expected_output": "`a.txt` and `b.txt` exist inside `/tmp/navlab_bak`.",
+          "hints": ["Use `cp /tmp/navlab/*.txt /tmp/navlab_bak/`."],
+          "xp": 45,
+          "setup_vfs": [
+            { "kind": "mkdir", "path": "/tmp/navlab" },
+            { "kind": "mkdir", "path": "/tmp/navlab_bak" },
+            { "kind": "write_file", "path": "/tmp/navlab/a.txt", "content": "A\n" },
+            { "kind": "write_file", "path": "/tmp/navlab/b.txt", "content": "B\n" }
+          ],
+          "checks": [
+            { "kind": "file_exists", "value": "/tmp/navlab_bak/a.txt" },
+            { "kind": "file_exists", "value": "/tmp/navlab_bak/b.txt" }
+          ],
+          "solution_explanation": "The shell expands `/tmp/navlab/*.txt` to both paths and passes them as source operands to `cp`.",
+          "solution_commands": ["cp /tmp/navlab/*.txt /tmp/navlab_bak/"]
+        }
+      ],
+      "challenge": {
+        "id": "t4-pg-ch",
+        "title": "Organize Mixed Assets",
+        "prompt": "Move every `.cfg` file from `/tmp/assets` into `/tmp/assets/configs`, then change into `/tmp/assets/configs`.",
+        "expected_output": "Both `.cfg` files are inside `/tmp/assets/configs` and `$PWD` equals `/tmp/assets/configs`.",
+        "hints": ["Use `mv /tmp/assets/*.cfg /tmp/assets/configs/ && cd /tmp/assets/configs`."],
+        "xp": 75,
+        "setup_vfs": [
+          { "kind": "mkdir", "path": "/tmp/assets" },
+          { "kind": "mkdir", "path": "/tmp/assets/configs" },
+          { "kind": "write_file", "path": "/tmp/assets/web.cfg", "content": "port=80\n" },
+          { "kind": "write_file", "path": "/tmp/assets/db.cfg", "content": "port=5432\n" }
+        ],
+        "checks": [
+          { "kind": "file_exists", "value": "/tmp/assets/configs/web.cfg" },
+          { "kind": "file_exists", "value": "/tmp/assets/configs/db.cfg" },
+          { "kind": "cwd_equals", "value": "/tmp/assets/configs" }
+        ],
+        "solution_explanation": "Globbing selects all `.cfg` files cleanly and moves them into the subdirectory before changing working directory.",
+        "solution_commands": [
+          "mv /tmp/assets/*.cfg /tmp/assets/configs/",
+          "cd /tmp/assets/configs"
+        ]
+      },
+      "assessment": [
+        {
+          "id": "t4-pg-q1",
+          "question": "Which command switches back to your previous working directory?",
+          "options": ["cd ..", "cd -", "cd ~", "pwd -P"],
+          "correct_index": 1,
+          "explanation": "`cd -` switches to `$OLDPWD`, the directory you were in before the last `cd`."
+        },
+        {
+          "id": "t4-pg-q2",
+          "question": "When does shell glob expansion (`*.log`) happen?",
+          "options": ["Inside the kernel", "In the shell before running the command", "After stdout redirects", "Only when using sudo"],
+          "correct_index": 1,
+          "explanation": "The shell expands unquoted wildcard patterns into matching paths before invoking the command."
+        },
+        {
+          "id": "t4-pg-q3",
+          "question": "How do you pass a literal asterisk `*` without expanding filenames?",
+          "options": ["Use **", "Quote it ('*') or escape it (\\*)", "Use chmod", "Run ls -a"],
+          "correct_index": 1,
+          "explanation": "Single quotes or a backslash prevent glob expansion."
+        }
+      ]
+    },
+    {
+      "id": "t5-pkg-audit",
+      "level": 7,
+      "order": 2,
+      "title": "Package Queries, Dependencies & Maintenance",
+      "summary": "Audit installed packages, inspect metadata, and maintain clean software catalogs across distros.",
+      "duration_min": 10,
+      "xp_reward": 150,
+      "commands_covered": ["apt", "apt-get", "dpkg", "pacman", "dnf"],
+      "explanation": "Beyond installing packages, Linux administrators routinely query what is installed, verify versions, search descriptions, and remove unused tools. Debian/Ubuntu use `apt list`/`dpkg -l`, Arch uses `pacman -Q`/`-Ss`, and Fedora uses `dnf list`/`dnf search`.",
+      "why_it_exists": "Knowing what software is installed keeps servers minimal, predictable, and easier to troubleshoot or patch.",
+      "syntax": [
+        "apt search <keyword>",
+        "apt list --installed",
+        "dpkg -l",
+        "sudo apt remove <package>"
+      ],
+      "examples": [
+        {
+          "command": "apt search monitor",
+          "output": "htop - interactive process viewer (simulated)",
+          "annotation": "Searches available repository metadata without installing anything."
+        }
+      ],
+      "hints": [
+        "Match the package manager to your active simulated distro (`apt`, `pacman`, or `dnf`).",
+        "Use `sudo` before installing or removing packages."
+      ],
+      "expected_output": "Queried repository metadata and updated package state safely.",
+      "common_mistakes": [
+        {
+          "mistake": "Running `apt` on Arch Linux or `pacman` on Ubuntu",
+          "why": "Package databases and toolchains differ across distribution families.",
+          "fix": "Use the native package manager shown in your distro profile."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t5-pa-e1",
+          "title": "Audit installed packages",
+          "prompt": "List currently installed packages using `dpkg -l` (or `apt list`) and save the output to `/tmp/installed_pkgs.txt`.",
+          "expected_output": "`/tmp/installed_pkgs.txt` contains `curl` or `coreutils`.",
+          "hints": ["Run `dpkg -l > /tmp/installed_pkgs.txt`."],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "file_contains_any", "path": "/tmp/installed_pkgs.txt", "values": ["coreutils", "curl", "bash"] }
+          ],
+          "solution_explanation": "Redirecting `dpkg -l` captures an auditable inventory of installed packages inside the VFS.",
+          "solution_commands": ["dpkg -l > /tmp/installed_pkgs.txt"]
+        },
+        {
+          "id": "t5-pa-e2",
+          "title": "Install jq for JSON workflows",
+          "prompt": "Install `jq` using your distribution's package manager (Ubuntu/Debian/Kali: `sudo apt install jq`).",
+          "expected_output": "Package `jq` is installed.",
+          "hints": ["Run `sudo apt install jq`."],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "package_installed", "value": "jq" }
+          ],
+          "solution_explanation": "`sudo apt install jq` resolves metadata and adds `jq` to the simulated installed package DB.",
+          "solution_commands": ["sudo apt install jq"]
+        }
+      ],
+      "challenge": {
+        "id": "t5-pa-ch",
+        "title": "Baseline Tooling Setup",
+        "prompt": "Install `htop` and record the active package manager inventory into `/tmp/pkg_audit.txt` containing `htop`.",
+        "expected_output": "`htop` installed and listed in `/tmp/pkg_audit.txt`.",
+        "hints": ["Install `htop`, then pipe or redirect `dpkg -l` to `/tmp/pkg_audit.txt`."],
+        "xp": 80,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "package_installed", "value": "htop" },
+          { "kind": "file_contains", "path": "/tmp/pkg_audit.txt", "value": "htop" }
+        ],
+        "solution_explanation": "Combining package installation with an audit snapshot verifies that the desired baseline package is recorded.",
+        "solution_commands": ["sudo apt install htop", "dpkg -l > /tmp/pkg_audit.txt"]
+      },
+      "assessment": [
+        {
+          "id": "t5-pa-q1",
+          "question": "Which flag lists installed packages in `dpkg`?",
+          "options": ["-i", "-l", "-r", "-x"],
+          "correct_index": 1,
+          "explanation": "`dpkg -l` lists installed packages along with version and description."
+        },
+        {
+          "id": "t5-pa-q2",
+          "question": "Which package manager is native to Arch Linux?",
+          "options": ["apt", "dnf", "pacman", "zypper"],
+          "correct_index": 2,
+          "explanation": "Arch Linux uses `pacman` (and community helpers like `yay` for the AUR)."
+        },
+        {
+          "id": "t5-pa-q3",
+          "question": "Why is `sudo` required when installing system packages?",
+          "options": ["Packages download faster", "System binaries and databases belong to root", "To enable globbing", "To colorize output"],
+          "correct_index": 1,
+          "explanation": "Modifying system-wide packages requires root privileges."
+        }
+      ]
+    },
+    {
+      "id": "t6-jobs-signals",
+      "level": 7,
+      "order": 3,
+      "title": "Signals, Process Inspection & Cleanup",
+      "summary": "Find PIDs with ps/grep, choose between SIGTERM and SIGKILL, and protect PID 1.",
+      "duration_min": 11,
+      "xp_reward": 150,
+      "commands_covered": ["ps", "kill", "pkill", "top", "htop"],
+      "explanation": "Every running program on Linux is a process identified by a PID. Use `ps aux` or `ps aux | grep <name>` to inspect processes, send graceful `SIGTERM` (`kill <pid>`) first so apps flush state, and reserve `SIGKILL` (`kill -9 <pid>`) for unresponsive processes. PID 1 (`init`/`systemd`) is protected.",
+      "why_it_exists": "Stopping stuck workers cleanly prevents data corruption and frees memory without rebooting the entire host.",
+      "syntax": [
+        "ps aux | grep <pattern>",
+        "kill <PID>",
+        "kill -9 <PID>",
+        "pkill <name>"
+      ],
+      "examples": [
+        {
+          "command": "ps aux | grep nginx",
+          "output": "root 518 ... nginx: master process",
+          "annotation": "Filters the process table to locate target PIDs quickly."
+        }
+      ],
+      "hints": [
+        "Prefer `kill <pid>` (SIGTERM) before resorting to `kill -9 <pid>`.",
+        "PID 1 cannot be killed."
+      ],
+      "expected_output": "Unwanted worker terminated cleanly while system services remain healthy.",
+      "common_mistakes": [
+        {
+          "mistake": "Jumping immediately to `kill -9`",
+          "why": "SIGKILL cannot be caught, preventing cleanup handlers and temp-file removal.",
+          "fix": "Send SIGTERM (`kill <pid>`) first."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t6-js-e1",
+          "title": "Capture process snapshot",
+          "prompt": "Save the full `ps aux` output to `/tmp/procs.txt`.",
+          "expected_output": "`/tmp/procs.txt` contains `systemd` or `init`.",
+          "hints": ["Run `ps aux > /tmp/procs.txt`."],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "file_contains", "path": "/tmp/procs.txt", "value": "init" }
+          ],
+          "solution_explanation": "Redirecting `ps aux` captures a point-in-time snapshot for incident reports.",
+          "solution_commands": ["ps aux > /tmp/procs.txt"]
+        },
+        {
+          "id": "t6-js-e2",
+          "title": "Stop a stale batch job",
+          "prompt": "Locate `stale_sync.py` in `ps aux` and terminate it with `kill` or `pkill`.",
+          "expected_output": "`stale_sync.py` no longer appears in `ps aux`.",
+          "hints": ["Run `ps aux | grep stale_sync`, then `kill <pid>` or `pkill stale_sync`."],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "spawn_process", "user": "learner", "command": "python3 /opt/apps/stale_sync.py" }
+          ],
+          "checks": [
+            { "kind": "process_absent", "value": "stale_sync.py" }
+          ],
+          "solution_explanation": "Locating the PID with `ps aux` and sending `SIGTERM` stops the stale job safely.",
+          "solution_commands": ["ps aux | grep stale_sync", "pkill stale_sync"]
+        }
+      ],
+      "challenge": {
+        "id": "t6-js-ch",
+        "title": "Clean Up Zombie Impostor",
+        "prompt": "Stop `runaway_export.py` without stopping `nginx`, and write `CLEANED` to `/tmp/proc_report.txt`.",
+        "expected_output": "`runaway_export.py` stopped, `nginx` active, `/tmp/proc_report.txt` created.",
+        "hints": ["Use `pkill runaway_export` and verify `systemctl status nginx`."],
+        "xp": 80,
+        "setup_vfs": [
+          { "kind": "spawn_process", "user": "learner", "command": "python3 /opt/apps/runaway_export.py" },
+          { "kind": "start_service", "service": "nginx.service" }
+        ],
+        "checks": [
+          { "kind": "process_absent", "value": "runaway_export.py" },
+          { "kind": "service_active", "value": "nginx.service" },
+          { "kind": "file_contains", "path": "/tmp/proc_report.txt", "value": "CLEANED" }
+        ],
+        "solution_explanation": "Targeting only the runaway worker stops resource consumption without disrupting production web traffic.",
+        "solution_commands": ["pkill runaway_export", "echo CLEANED > /tmp/proc_report.txt"]
+      },
+      "assessment": [
+        {
+          "id": "t6-js-q1",
+          "question": "Which signal does `kill <pid>` send by default?",
+          "options": ["SIGKILL (9)", "SIGTERM (15)", "SIGHUP (1)", "SIGINT (2)"],
+          "correct_index": 1,
+          "explanation": "Default `kill` sends SIGTERM (15), allowing graceful shutdown."
+        },
+        {
+          "id": "t6-js-q2",
+          "question": "Which signal cannot be caught or ignored by a process?",
+          "options": ["SIGTERM", "SIGINT", "SIGKILL", "SIGHUP"],
+          "correct_index": 2,
+          "explanation": "SIGKILL (9) terminates the process immediately via the kernel."
+        },
+        {
+          "id": "t6-js-q3",
+          "question": "Which PID belongs to the root init/systemd process?",
+          "options": ["0", "1", "1000", "9999"],
+          "correct_index": 1,
+          "explanation": "PID 1 is `init`/`systemd`, the ancestor of user-space processes."
+        }
+      ]
+    },
+    {
+      "id": "t8-net-diag",
+      "level": 7,
+      "order": 4,
+      "title": "Sockets, DNS & HTTP Diagnostics",
+      "summary": "Debug network layers methodically with ip, ss, dig, ping, and curl (simulated lab).",
+      "duration_min": 12,
+      "xp_reward": 160,
+      "commands_covered": ["ip", "ss", "ping", "dig", "curl"],
+      "explanation": "Good network troubleshooting works layer by layer: check local interfaces (`ip addr`), confirm listening sockets (`ss -tuln`), test name resolution (`dig`), verify reachability (`ping`), and probe application responses (`curl -I http://localhost`). All network calls in NexShell run deterministically inside the simulator with zero host sockets.",
+      "why_it_exists": "Structured layer-by-layer checks pinpoint whether a failure is local configuration, a stopped daemon, DNS, or HTTP.",
+      "syntax": [
+        "ip addr",
+        "ss -tuln",
+        "dig example.com",
+        "curl -I http://localhost"
+      ],
+      "examples": [
+        {
+          "command": "ss -tuln",
+          "output": "tcp LISTEN 0 511 0.0.0.0:80",
+          "annotation": "Lists active simulated listening TCP/UDP ports."
+        }
+      ],
+      "hints": [
+        "Check `ss -tuln` to see if port 80 is listening before running `curl`."
+      ],
+      "expected_output": "Interface, socket, DNS, and HTTP state inspected accurately.",
+      "common_mistakes": [
+        {
+          "mistake": "Assuming an HTTP failure is DNS without checking listening ports",
+          "why": "If the service is stopped locally, `localhost` won't accept connections even when DNS works.",
+          "fix": "Check `ss -tuln` and `systemctl status` alongside `curl -I`."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t8-nd-e1",
+          "title": "Inspect listening ports",
+          "prompt": "Save the listening socket summary from `ss -tuln` to `/tmp/sockets.txt`.",
+          "expected_output": "`/tmp/sockets.txt` contains `LISTEN` or `22`.",
+          "hints": ["Run `ss -tuln > /tmp/sockets.txt`."],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "file_contains_any", "path": "/tmp/sockets.txt", "values": ["LISTEN", "22", "80"] }
+          ],
+          "solution_explanation": "`ss -tuln` reveals which TCP/UDP ports are currently bound inside the simulator.",
+          "solution_commands": ["ss -tuln > /tmp/sockets.txt"]
+        },
+        {
+          "id": "t8-nd-e2",
+          "title": "Probe local HTTP headers",
+          "prompt": "Ensure `nginx` is running and save `curl -I http://localhost` output into `/tmp/http_check.txt`.",
+          "expected_output": "`/tmp/http_check.txt` contains `200 OK`.",
+          "hints": ["Run `sudo systemctl start nginx && curl -I http://localhost > /tmp/http_check.txt`."],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "stop_service", "service": "nginx.service" }
+          ],
+          "checks": [
+            { "kind": "service_active", "value": "nginx.service" },
+            { "kind": "file_contains", "path": "/tmp/http_check.txt", "value": "200 OK" }
+          ],
+          "solution_explanation": "Starting `nginx` binds simulated port 80 so `curl -I` returns HTTP 200 headers.",
+          "solution_commands": ["sudo systemctl start nginx", "curl -I http://localhost > /tmp/http_check.txt"]
+        }
+      ],
+      "challenge": {
+        "id": "t8-nd-ch",
+        "title": "Full Layer Diagnostic Report",
+        "prompt": "Save `ip addr` to `/tmp/net_ip.txt`, confirm `nginx` is active, and save `curl -I http://localhost` containing `200` to `/tmp/net_http.txt`.",
+        "expected_output": "Both diagnostic files exist and `nginx` is active.",
+        "hints": ["Inspect interfaces with `ip addr`, start nginx if stopped, then probe with `curl -I`."],
+        "xp": 85,
+        "setup_vfs": [
+          { "kind": "stop_service", "service": "nginx.service" }
+        ],
+        "checks": [
+          { "kind": "file_exists", "value": "/tmp/net_ip.txt" },
+          { "kind": "service_active", "value": "nginx.service" },
+          { "kind": "file_contains", "path": "/tmp/net_http.txt", "value": "200" }
+        ],
+        "solution_explanation": "Documenting interface state alongside live HTTP verification provides a complete baseline network snapshot.",
+        "solution_commands": [
+          "ip addr > /tmp/net_ip.txt",
+          "sudo systemctl start nginx",
+          "curl -I http://localhost > /tmp/net_http.txt"
+        ]
+      },
+      "assessment": [
+        {
+          "id": "t8-nd-q1",
+          "question": "Which command lists listening TCP and UDP sockets cleanly?",
+          "options": ["ip addr", "ss -tuln", "dig", "chmod"],
+          "correct_index": 1,
+          "explanation": "`ss -tuln` lists listening TCP (`-t`), UDP (`-u`), listening (`-l`), numeric (`-n`) sockets."
+        },
+        {
+          "id": "t8-nd-q2",
+          "question": "What does `curl -I` request?",
+          "options": ["Only HTTP response headers", "Recursive site mirror", "DNS zone transfer", "SSH login"],
+          "correct_index": 0,
+          "explanation": "`-I` sends a HEAD request and prints HTTP response headers."
+        },
+        {
+          "id": "t8-nd-q3",
+          "question": "Do NexShell networking commands open real sockets on your host OS?",
+          "options": ["Yes, always", "No, they are deterministically simulated inside NexShell", "Only on Linux", "Only with sudo"],
+          "correct_index": 1,
+          "explanation": "All network commands in NexShell are pure-Rust educational simulations with zero outbound sockets."
+        }
+      ]
+    },
+    {
+      "id": "t9-bash-functions",
+      "level": 7,
+      "order": 5,
+      "title": "Bash Functions, Loops & Exit Codes",
+      "summary": "Write modular, reusable shell scripts with functions, local variables, arithmetic, and return codes.",
+      "duration_min": 14,
+      "xp_reward": 180,
+      "commands_covered": ["bash", "chmod", "echo", "test"],
+      "explanation": "Real automation scripts stay maintainable when repeated logic lives in Bash functions (`deploy() { ... }`), variables stay scoped with `local`, counters use integer arithmetic `$((i + 1))`, and functions signal status with `return <code>` checked via `$?` or `&&`/`||`.",
+      "why_it_exists": "Functions, local scope, and explicit exit codes turn ad-hoc command sequences into reliable operational tools.",
+      "syntax": [
+        "greet() { local name=$1; echo \"Hi $name\"; }",
+        "COUNT=$((COUNT + 1))",
+        "return 0"
+      ],
+      "examples": [
+        {
+          "command": "add() { echo $(($1 + $2)); }; add 3 4",
+          "output": "7",
+          "annotation": "Functions receive their own positional arguments ($1, $2, $#) and evaluate integer math."
+        }
+      ],
+      "hints": [
+        "Use `chmod +x script.sh` before invoking `./script.sh`.",
+        "Use `local` inside functions so temporary variables don't overwrite globals."
+      ],
+      "expected_output": "Modular script executed with functions, arithmetic, and expected exit code.",
+      "common_mistakes": [
+        {
+          "mistake": "Forgetting spaces around `[` and `]`",
+          "why": "`[` is a command in Bash, so `[ $A -eq 1 ]` requires whitespace after `[` and before `]`.",
+          "fix": "Always put spaces inside test brackets."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t9-bf-e1",
+          "title": "Evaluate arithmetic loop output",
+          "prompt": "Run a loop using `$((...))` that writes the sum of 1..4 (`10`) to `/tmp/sum_out.txt`.",
+          "expected_output": "`/tmp/sum_out.txt` contains `10`.",
+          "hints": ["Try `I=1; S=0; while [ $I -le 4 ]; do S=$((S + I)); I=$((I + 1)); done; echo $S > /tmp/sum_out.txt`."],
+          "xp": 55,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "file_contains", "path": "/tmp/sum_out.txt", "value": "10" }
+          ],
+          "solution_explanation": "Integer arithmetic `$((S + I))` executes directly inside the simulator without spawning external commands.",
+          "solution_commands": ["I=1; S=0; while [ $I -le 4 ]; do S=$((S + I)); I=$((I + 1)); done; echo $S > /tmp/sum_out.txt"]
+        },
+        {
+          "id": "t9-bf-e2",
+          "title": "Create an executable greeting script",
+          "prompt": "Create `/tmp/greeter.sh` with a Bash function `greet()`, mark it executable, and run it so `/tmp/greet.txt` contains `HELLO_FUNC`.",
+          "expected_output": "`/tmp/greeter.sh` is executable and `/tmp/greet.txt` contains `HELLO_FUNC`.",
+          "hints": ["Write a script using `echo` + `>`, run `chmod +x /tmp/greeter.sh`, then `/tmp/greeter.sh`."],
+          "xp": 60,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "file_executable", "path": "/tmp/greeter.sh" },
+            { "kind": "file_contains", "path": "/tmp/greet.txt", "value": "HELLO_FUNC" }
+          ],
+          "solution_explanation": "Marking the script `+x` lets the shell execute it directly via its path, producing `/tmp/greet.txt`.",
+          "solution_commands": [
+            "echo -e '#!/bin/bash\\ngreet() { echo HELLO_FUNC; }\\ngreet > /tmp/greet.txt' > /tmp/greeter.sh",
+            "chmod +x /tmp/greeter.sh",
+            "/tmp/greeter.sh"
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "t9-bf-ch",
+        "title": "Parameterized Backup Helper Script",
+        "prompt": "Build an executable script `~/count_ok.sh` using a function and loop that writes `TOTAL=3` to `/tmp/script_summary.txt`.",
+        "expected_output": "Executable script exists and `/tmp/script_summary.txt` contains `TOTAL=3`.",
+        "hints": ["Open the **Scripts** Playground (`Ctrl+7`) to author, debug, and save directly into `~/scripts/` or `~/count_ok.sh`!"],
+        "xp": 95,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "file_executable", "path": "~/count_ok.sh" },
+          { "kind": "file_contains", "path": "/tmp/script_summary.txt", "value": "TOTAL=3" }
+        ],
+        "solution_explanation": "Combining `for`, arithmetic `$((...))`, and a function gives a clean, debuggable script saved in the live VFS.",
+        "solution_commands": [
+          "echo -e '#!/bin/bash\\ncount_items() {\\n  local total=0\\n  for x in a b c; do total=$((total + 1)); done\\n  echo \"TOTAL=$total\"\\n}\\ncount_items > /tmp/script_summary.txt' > ~/count_ok.sh",
+          "chmod +x ~/count_ok.sh",
+          "~/count_ok.sh"
+        ]
+      },
+      "assessment": [
+        {
+          "id": "t9-bf-q1",
+          "question": "Why should helper variables inside Bash functions use `local`?",
+          "options": ["Makes scripts faster", "Prevents clobbering global variables of the same name", "Enables sudo", "Exports to child processes"],
+          "correct_index": 1,
+          "explanation": "`local` scopes a variable to the enclosing function call frame."
+        },
+        {
+          "id": "t9-bf-q2",
+          "question": "Which variable holds the exit code of the last executed command?",
+          "options": ["$#", "$@", "$?", "$$"],
+          "correct_index": 2,
+          "explanation": "`$?` always contains the numeric exit status of the most recent command or function."
+        },
+        {
+          "id": "t9-bf-q3",
+          "question": "How do you evaluate integer addition in Bash?",
+          "options": ["$[a+b] only", "$((a + b))", "eval(a + b)", "math a b"],
+          "correct_index": 1,
+          "explanation": "POSIX/Bash arithmetic expansion uses `$((expression))`."
+        }
+      ]
+    },
+    {
+      "id": "t12-ops-workflow",
+      "level": 7,
+      "order": 6,
+      "title": "Automated Backups, Logs & Release Checks",
+      "summary": "Chain verification, log checks, tar.gz archiving, and service health into repeatable workflows.",
+      "duration_min": 14,
+      "xp_reward": 190,
+      "commands_covered": ["tar", "grep", "chmod", "systemctl", "echo"],
+      "explanation": "Professional Linux workflows treat operations like code: validate preconditions, back up existing state with `tar -czf`, filter logs for errors with `grep`, confirm service health with `systemctl`, and emit a clear completion marker only when every step succeeds (`&&`).",
+      "why_it_exists": "Chaining checks with `&&` guarantees partial failures stop early before overwriting production assets.",
+      "syntax": [
+        "tar -czf backup.tar.gz /path/to/dir",
+        "grep -i error /var/log/app.log",
+        "cmd1 && cmd2 && echo OK"
+      ],
+      "examples": [
+        {
+          "command": "tar -czf /tmp/cfg.tar.gz /etc/hostname && echo BACKUP_OK",
+          "output": "BACKUP_OK",
+          "annotation": "Prints BACKUP_OK only if the archive succeeded."
+        }
+      ],
+      "hints": [
+        "Test individual steps first, then combine them with `&&` inside a script or one-liner."
+      ],
+      "expected_output": "Verified archive created, logs filtered, and release status recorded.",
+      "common_mistakes": [
+        {
+          "mistake": "Using `;` instead of `&&` for critical deployment steps",
+          "why": "`;` continues running even if an earlier backup or validation step failed.",
+          "fix": "Use `&&` so failures halt the chain immediately."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "t12-ow-e1",
+          "title": "Create a real config backup archive",
+          "prompt": "Archive `/tmp/opscfg` into `/tmp/opscfg_bak.tar.gz` using `tar -czf`.",
+          "expected_output": "`/tmp/opscfg_bak.tar.gz` exists.",
+          "hints": ["Run `tar -czf /tmp/opscfg_bak.tar.gz /tmp/opscfg`."],
+          "xp": 55,
+          "setup_vfs": [
+            { "kind": "mkdir", "path": "/tmp/opscfg" },
+            { "kind": "write_file", "path": "/tmp/opscfg/app.conf", "content": "env=prod\n" }
+          ],
+          "checks": [
+            { "kind": "file_exists", "value": "/tmp/opscfg_bak.tar.gz" }
+          ],
+          "solution_explanation": "NexShell creates a genuine in-memory gzip-compressed `.tar.gz` archive inside the virtual filesystem.",
+          "solution_commands": ["tar -czf /tmp/opscfg_bak.tar.gz /tmp/opscfg"]
+        },
+        {
+          "id": "t12-ow-e2",
+          "title": "Gate release check on error scan",
+          "prompt": "Extract lines containing `ERROR` from `/tmp/ops_deploy.log` into `/tmp/ops_errors.txt`.",
+          "expected_output": "`/tmp/ops_errors.txt` contains `TIMEOUT`.",
+          "hints": ["Run `grep ERROR /tmp/ops_deploy.log > /tmp/ops_errors.txt`."],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/ops_deploy.log", "content": "INFO start\nERROR db TIMEOUT\nINFO retry ok\n" }
+          ],
+          "checks": [
+            { "kind": "file_contains", "path": "/tmp/ops_errors.txt", "value": "TIMEOUT" }
+          ],
+          "solution_explanation": "Filtering deployment logs isolates failure signatures quickly before rollout approval.",
+          "solution_commands": ["grep ERROR /tmp/ops_deploy.log > /tmp/ops_errors.txt"]
+        }
+      ],
+      "challenge": {
+        "id": "t12-ow-ch",
+        "title": "Production Readiness Pipeline",
+        "prompt": "Archive `/tmp/release_src` to `/tmp/release_bundle.tar.gz`, confirm `nginx` is active, and write `READY` to `/tmp/release_gate.txt`.",
+        "expected_output": "Bundle exists, `nginx` active, `/tmp/release_gate.txt` contains `READY`.",
+        "hints": ["Chain `tar -czf`, `sudo systemctl start nginx`, and `echo READY > /tmp/release_gate.txt`."],
+        "xp": 100,
+        "setup_vfs": [
+          { "kind": "mkdir", "path": "/tmp/release_src" },
+          { "kind": "write_file", "path": "/tmp/release_src/index.html", "content": "<h1>v2</h1>\n" },
+          { "kind": "stop_service", "service": "nginx.service" }
+        ],
+        "checks": [
+          { "kind": "file_exists", "value": "/tmp/release_bundle.tar.gz" },
+          { "kind": "service_active", "value": "nginx.service" },
+          { "kind": "file_contains", "path": "/tmp/release_gate.txt", "value": "READY" }
+        ],
+        "solution_explanation": "Pairing artifact backup with live service confirmation ensures clean rollback safety before declaring a release ready.",
+        "solution_commands": [
+          "tar -czf /tmp/release_bundle.tar.gz /tmp/release_src",
+          "sudo systemctl start nginx",
+          "echo READY > /tmp/release_gate.txt"
+        ]
+      },
+      "assessment": [
+        {
+          "id": "t12-ow-q1",
+          "question": "Which operator runs the second command only when the first exits 0?",
+          "options": [";", "||", "&&", "|"],
+          "correct_index": 2,
+          "explanation": "`&&` short-circuits on non-zero exit codes, protecting subsequent workflow steps."
+        },
+        {
+          "id": "t12-ow-q2",
+          "question": "Which flags create a gzip-compressed tar archive?",
+          "options": ["-xzf", "-czf", "-tvf", "-rf"],
+          "correct_index": 1,
+          "explanation": "`-c` creates, `-z` compresses with gzip, and `-f` specifies the output file."
+        },
+        {
+          "id": "t12-ow-q3",
+          "question": "Why take a backup before deploying updates?",
+          "options": ["Increases disk usage", "Enables fast, reliable rollback if validation fails", "Replaces chmod", "Skips logging"],
+          "correct_index": 1,
+          "explanation": "A verified backup guarantees you can restore known-good state quickly."
+        }
+      ]
+    }
+  ]
+}

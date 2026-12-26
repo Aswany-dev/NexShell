@@ -18,17 +18,19 @@ import { Sidebar, type NavView } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import type { HistoryEntry } from './components/terminal/TerminalPane';
-import { AcademyView } from './components/academy/AcademyView';
+import { AcademyView, type AcademyMode } from './components/academy/AcademyView';
 import { CommandLibrary } from './components/reference/CommandLibrary';
 import { ProgressView } from './components/progress/ProgressView';
 import { DistroSelector } from './components/distro/DistroSelector';
 import { SettingsView } from './components/settings/SettingsView';
+import { BashPlaygroundView } from './components/playground/BashPlaygroundView';
 import { UpdateModal } from './components/updater/UpdateModal';
 
 export default function App() {
   const [boot, setBoot] = useState<BootstrapState | null>(null);
   const [bootErr, setBootErr] = useState<string | null>(null);
   const [view, setView] = useState<NavView>('terminal');
+  const [academyMode, setAcademyMode] = useState<AcademyMode>('tracks');
   const [tabs, setTabs] = useState<TabSnapshot[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('tab-1');
   const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
@@ -241,6 +243,7 @@ export default function App() {
           '4': 'progress',
           '5': 'distros',
           '6': 'settings',
+          '7': 'playground',
         };
         if (map[e.key]) {
           e.preventDefault();
@@ -418,9 +421,29 @@ export default function App() {
     setView('terminal');
   };
 
+  const handleStartScenario = async (scenarioId: string) => {
+    const lab = await api.startScenario(focusedTabId, scenarioId);
+    setActiveLab(lab);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
+    setView('terminal');
+  };
+
+  const handleLabHintRevealed = async () => {
+    try {
+      await api.recordLabHint();
+      void refreshProgress();
+    } catch {
+      // Ignore if lab was closed concurrently
+    }
+  };
+
   const handleResetLab = async () => {
     if (!activeLab) return;
-    if (activeLab.is_challenge) {
+    if (activeLab.is_scenario) {
+      await handleStartScenario(activeLab.item_id);
+    } else if (activeLab.is_challenge) {
       await handleStartChallenge(activeLab.lesson_id);
     } else {
       const lesson = await api.getLessonDetail(activeLab.lesson_id);
@@ -528,8 +551,14 @@ export default function App() {
               }}
               onOpenLesson={(lid) => {
                 setSelectedLessonId(lid);
+                setAcademyMode('tracks');
                 setView('academy');
               }}
+              onOpenChallenges={() => {
+                setAcademyMode('challenges');
+                setView('academy');
+              }}
+              onHintRevealed={() => void handleLabHintRevealed()}
               onToggleErrorMode={handleToggleErrorMode}
               notify={notify}
             />
@@ -538,13 +567,17 @@ export default function App() {
           {view === 'academy' && (
             <AcademyView
               levels={boot.levels}
+              tracks={boot.tracks}
+              scenarios={boot.scenarios}
               initialLessonId={selectedLessonId}
+              initialMode={academyMode}
               completedLessons={completedLessons}
               completedExercises={completedExercises}
               completedChallenges={completedChallenges}
               passedAssessments={passedAssessments}
               onStartExercise={(lid, idx) => void handleStartExercise(lid, idx)}
               onStartChallenge={(lid) => void handleStartChallenge(lid)}
+              onStartScenario={(sid) => void handleStartScenario(sid)}
               onAssessmentSubmitted={handleAssessmentSubmitted}
             />
           )}
@@ -559,7 +592,43 @@ export default function App() {
             />
           )}
 
-          {view === 'progress' && <ProgressView report={progressReport} />}
+          {view === 'progress' && (
+            <ProgressView
+              report={progressReport}
+              onOpenLesson={(lid) => {
+                setSelectedLessonId(lid);
+                setAcademyMode('tracks');
+                setView('academy');
+              }}
+              onLaunchScenario={(sid) => void handleStartScenario(sid)}
+              onTryCommand={(cmd) => {
+                setPrefillCommand(cmd);
+                setView('terminal');
+              }}
+              onOpenPlayground={() => setView('playground')}
+            />
+          )}
+
+          {view === 'playground' && focusedTab && (
+            <BashPlaygroundView
+              tabId={focusedTab.id}
+              homeDir={`/home/${focusedTab.user || boot.active_distro.default_user}`}
+              vfsRevision={vfsRevision}
+              onVfsMutated={(rev) => setVfsRevision(rev)}
+              onProgressUpdated={(p, unlocked) => {
+                setBoot((b) => (b ? { ...b, progress: p } : b));
+                for (const ach of unlocked) {
+                  notify(`Achievement unlocked: ${ach.title}`);
+                }
+                void refreshProgress();
+              }}
+              onOpenInTerminal={(cmd) => {
+                setPrefillCommand(cmd);
+                setView('terminal');
+              }}
+              notify={notify}
+            />
+          )}
 
           {view === 'distros' && (
             <DistroSelector

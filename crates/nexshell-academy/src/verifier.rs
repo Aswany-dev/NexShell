@@ -1,5 +1,7 @@
+use chrono::Utc;
+use nexshell_shell::runtime::JournalEntry;
 use nexshell_shell::{ExecResult, ShellSession};
-use nexshell_vfs::{Mode, UserContext};
+use nexshell_vfs::{expand_tilde, Mode, UserContext};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -19,23 +21,25 @@ pub struct VerificationReport {
     pub feedback: String,
 }
 
-/// Applies lab fixture setup actions strictly inside the isolated VFS and simulated service table.
+/// Applies lab fixture setup actions strictly inside the isolated VFS and simulated runtime tables.
 pub fn apply_setup(session: &mut ShellSession, actions: &[VfsSetupAction]) {
     let root = UserContext::root();
     let default_user = session.profile.default_user.clone();
+    let home = session.home();
 
     for action in actions {
         match action {
             VfsSetupAction::Mkdir { path, mode } => {
+                let resolved = expand_tilde(path, &home);
                 let m = mode
                     .as_deref()
                     .and_then(|s| u16::from_str_radix(s, 8).ok())
                     .map(Mode::new)
                     .unwrap_or_else(|| Mode::new(0o755));
-                let _ = session.vfs.mkdir_all("/", path, m, &root);
+                let _ = session.vfs.mkdir_all("/", &resolved, m, &root);
                 let _ = session.vfs.chown(
                     "/",
-                    path,
+                    &resolved,
                     Some(&default_user),
                     Some(&default_user),
                     false,
@@ -49,6 +53,7 @@ pub fn apply_setup(session: &mut ShellSession, actions: &[VfsSetupAction]) {
                 owner,
                 group,
             } => {
+                let resolved = expand_tilde(path, &home);
                 let m = mode
                     .as_deref()
                     .and_then(|s| u16::from_str_radix(s, 8).ok())
@@ -72,7 +77,7 @@ pub fn apply_setup(session: &mut ShellSession, actions: &[VfsSetupAction]) {
                 };
                 let _ = session
                     .vfs
-                    .write_file_as(path, content.as_bytes(), m, o, g, uid, gid);
+                    .write_file_as(&resolved, content.as_bytes(), m, o, g, uid, gid);
             }
             VfsSetupAction::StopService { service } => {
                 if let Some(u) = session.services.units.get_mut(service) {
@@ -87,6 +92,35 @@ pub fn apply_setup(session: &mut ShellSession, actions: &[VfsSetupAction]) {
                     u.main_pid = Some(518);
                 }
             }
+            VfsSetupAction::SpawnProcess { user, command } => {
+                let exists = session
+                    .processes
+                    .processes
+                    .iter()
+                    .any(|p| p.command == *command);
+                if !exists {
+                    let _ = session.processes.spawn(user, command);
+                }
+            }
+            VfsSetupAction::AddJournalLog {
+                unit,
+                priority,
+                message,
+            } => {
+                let exists = session
+                    .services
+                    .journal
+                    .iter()
+                    .any(|j| j.unit == *unit && j.message == *message);
+                if !exists {
+                    session.services.journal.push(JournalEntry {
+                        timestamp: Utc::now().format("%b %d %H:%M:%S").to_string(),
+                        unit: unit.clone(),
+                        priority: priority.clone(),
+                        message: message.clone(),
+                    });
+                }
+            }
         }
     }
 }
@@ -98,6 +132,7 @@ pub fn verify_checks(
     checks: &[CheckRule],
 ) -> VerificationReport {
     let root = UserContext::root();
+    let home = session.home();
     let mut results = Vec::new();
     let mut all_passed = true;
 
@@ -155,7 +190,8 @@ pub fn verify_checks(
                 )
             }
             CheckRule::CwdEquals { value } => {
-                let ok = session.cwd == *value;
+                let resolved = expand_tilde(value, &home);
+                let ok = session.cwd == resolved;
                 (
                     format!("Directory is `{}`", value),
                     ok,
@@ -163,7 +199,11 @@ pub fn verify_checks(
                 )
             }
             CheckRule::FileExists { value } => {
-                let ok = session.vfs.stat("/", value).is_ok_and(|s| s.kind.is_file());
+                let resolved = expand_tilde(value, &home);
+                let ok = session
+                    .vfs
+                    .stat("/", &resolved)
+                    .is_ok_and(|s| s.kind.is_file());
                 (
                     format!("File exists: `{}`", value),
                     ok,
@@ -171,7 +211,8 @@ pub fn verify_checks(
                 )
             }
             CheckRule::FileNotExists { value } => {
-                let ok = !session.vfs.exists("/", value);
+                let resolved = expand_tilde(value, &home);
+                let ok = !session.vfs.exists("/", &resolved);
                 (
                     format!("Removed: `{}`", value),
                     ok,
@@ -183,7 +224,8 @@ pub fn verify_checks(
                 )
             }
             CheckRule::DirExists { value } => {
-                let ok = session.vfs.is_dir("/", value);
+                let resolved = expand_tilde(value, &home);
+                let ok = session.vfs.is_dir("/", &resolved);
                 (
                     format!("Directory exists: `{}`", value),
                     ok,
@@ -191,9 +233,10 @@ pub fn verify_checks(
                 )
             }
             CheckRule::FileContains { path, value } => {
+                let resolved = expand_tilde(path, &home);
                 let ok = session
                     .vfs
-                    .read_to_string("/", path, &root)
+                    .read_to_string("/", &resolved, &root)
                     .is_ok_and(|c| c.contains(value));
                 (
                     format!("`{}` contains `{}`", path, value),
@@ -205,9 +248,30 @@ pub fn verify_checks(
                     },
                 )
             }
+            CheckRule::FileContainsAny { path, values } => {
+                let resolved = expand_tilde(path, &home);
+                let ok = session
+                    .vfs
+                    .read_to_string("/", &resolved, &root)
+                    .is_ok_and(|c| values.iter().any(|v| c.contains(v)));
+                (
+                    format!("`{}` contains one of [{}]", path, values.join(", ")),
+                    ok,
+                    if ok {
+                        "Matched".into()
+                    } else {
+                        "None of the expected tokens found".into()
+                    },
+                )
+            }
             CheckRule::FileMode { path, value } => {
+                let resolved = expand_tilde(path, &home);
                 let expected = u16::from_str_radix(value.trim_start_matches('0'), 8).unwrap_or(0);
-                let actual = session.vfs.stat("/", path).ok().map(|s| s.meta.mode.bits());
+                let actual = session
+                    .vfs
+                    .stat("/", &resolved)
+                    .ok()
+                    .map(|s| s.meta.mode.bits());
                 let ok = actual == Some(expected);
                 (
                     format!("Permissions on `{}` are `{}`", path, value),
@@ -218,14 +282,71 @@ pub fn verify_checks(
                     },
                 )
             }
+            CheckRule::FileModeOneOf { path, values } => {
+                let resolved = expand_tilde(path, &home);
+                let actual = session
+                    .vfs
+                    .stat("/", &resolved)
+                    .ok()
+                    .map(|s| s.meta.mode.bits());
+                let ok = actual.is_some_and(|a| {
+                    values
+                        .iter()
+                        .any(|v| u16::from_str_radix(v.trim_start_matches('0'), 8).ok() == Some(a))
+                });
+                (
+                    format!(
+                        "Permissions on `{}` are one of [{}]",
+                        path,
+                        values.join(", ")
+                    ),
+                    ok,
+                    match actual {
+                        Some(m) => format!("Current mode: {:03o}", m),
+                        None => "File not found".into(),
+                    },
+                )
+            }
+            CheckRule::FileExecutable { path } => {
+                let resolved = expand_tilde(path, &home);
+                let actual = session
+                    .vfs
+                    .stat("/", &resolved)
+                    .ok()
+                    .map(|s| s.meta.mode.bits());
+                let ok = actual.is_some_and(|m| m & 0o111 != 0);
+                (
+                    format!("`{}` is executable", path),
+                    ok,
+                    match actual {
+                        Some(m) if ok => format!("Executable ({:03o})", m),
+                        Some(m) => format!("Not executable ({:03o})", m),
+                        None => "File not found".into(),
+                    },
+                )
+            }
             CheckRule::FileOwner { path, value } => {
-                let actual = session.vfs.stat("/", path).ok().map(|s| s.meta.owner);
+                let resolved = expand_tilde(path, &home);
+                let actual = session.vfs.stat("/", &resolved).ok().map(|s| s.meta.owner);
                 let ok = actual.as_deref() == Some(value.as_str());
                 (
                     format!("Owner of `{}` is `{}`", path, value),
                     ok,
                     format!(
                         "Current owner: {}",
+                        actual.unwrap_or_else(|| "missing".into())
+                    ),
+                )
+            }
+            CheckRule::FileGroup { path, value } => {
+                let resolved = expand_tilde(path, &home);
+                let actual = session.vfs.stat("/", &resolved).ok().map(|s| s.meta.group);
+                let ok = actual.as_deref() == Some(value.as_str());
+                (
+                    format!("Group of `{}` is `{}`", path, value),
+                    ok,
+                    format!(
+                        "Current group: {}",
                         actual.unwrap_or_else(|| "missing".into())
                     ),
                 )

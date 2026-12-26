@@ -41,6 +41,10 @@ pub enum Command {
         cond: List,
         body: List,
     },
+    FunctionDef {
+        name: String,
+        body: List,
+    },
 }
 
 #[derive(Debug, Clone)]

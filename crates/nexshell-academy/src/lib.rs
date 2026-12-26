@@ -15,11 +15,12 @@ pub use command_db::{
 };
 pub use loader::LessonCatalog;
 pub use progress::{
-    achievement_catalog, AchievementDef, CommandStats, MasteryTier, ProgressSummary,
-    UnlockedAchievement, UserProgress,
+    achievement_catalog, AchievementDef, ChallengeAttempt, CommandStats, LearningRecommendation,
+    MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress,
 };
 pub use schema::{
-    AssessmentQuestion, Challenge, CheckRule, CommonMistake, Exercise, Lesson, LessonExample,
-    LessonSummary, LevelIndex, LevelPack, VfsSetupAction,
+    AssessmentQuestion, Challenge, ChallengeScenario, CheckRule, CommonMistake, Exercise,
+    LearningTrackIndex, Lesson, LessonExample, LessonSummary, LevelIndex, LevelPack,
+    VfsSetupAction,
 };
 pub use verifier::{apply_setup, strip_ansi, verify_checks, CheckResult, VerificationReport};

@@ -9,6 +9,7 @@ import type {
   ExecuteResponse,
   InputAnalysis,
   Lesson,
+  PlaygroundRunResponse,
   ProgressReport,
   ProgressSummary,
   TabSnapshot,
@@ -85,12 +86,20 @@ export const api = {
     call<ActiveLab>('start_lesson_exercise', { tabId, lessonId, exerciseIndex }),
   startLessonChallenge: (tabId: string, lessonId: string) =>
     call<ActiveLab>('start_lesson_challenge', { tabId, lessonId }),
+  startScenario: (tabId: string, scenarioId: string) =>
+    call<ActiveLab>('start_scenario', { tabId, scenarioId }),
+  recordLabHint: () => call<number>('record_lab_hint'),
   clearActiveLab: () => call<void>('clear_active_lab'),
   submitAssessment: (lessonId: string, answers: number[]) =>
     call<AssessmentSubmission>('submit_assessment', { lessonId, answers }),
   getProgressReport: () => call<ProgressReport>('get_progress_report'),
   exportProgress: () => call<string>('export_progress'),
   importProgress: (rawJson: string) => call<ProgressSummary>('import_progress', { rawJson }),
+  listPlaygroundScripts: (tabId: string) => call<string[]>('list_playground_scripts', { tabId }),
+  savePlaygroundScript: (tabId: string, path: string, content: string) =>
+    call<VfsMutationResult>('save_playground_script', { tabId, path, content }),
+  runPlaygroundScript: (tabId: string, script: string, args: string[], trace: boolean) =>
+    call<PlaygroundRunResponse>('run_playground_script', { tabId, script, args, trace }),
   updateSettings: (settings: AppSettings) => call<AppSettings>('update_settings', { settings }),
   checkForUpdates: () => call<UpdateCheckResponse>('check_for_updates'),
   applyAvailableUpdate: () => call<ApplyReport>('apply_available_update'),

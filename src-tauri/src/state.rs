@@ -1,18 +1,21 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
-    find_command, verify_checks, AchievementDef, AnalysisContext, AssistantMode, CommandDoc,
-    ErrorDiagnosis, ErrorMode, InputAnalysis, Lesson, LessonCatalog, LevelIndex, MasteryTier,
-    ProgressSummary, TerminalMode, UnlockedAchievement, UserProgress, VerificationReport,
+    find_command, verify_checks, AchievementDef, AnalysisContext, AssistantMode, ChallengeAttempt,
+    ChallengeScenario, CommandDoc, ErrorDiagnosis, ErrorMode, InputAnalysis,
+    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
+    ProgressSummary, SkillLevel, TerminalMode, UnlockedAchievement, UserProgress,
+    VerificationReport,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
 };
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
-use nexshell_shell::{ExecResult, ShellSession};
+use nexshell_shell::{ExecResult, ShellSession, TraceStep};
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
     FetchedManifest, GitHubUpdateClient, UpdatePlan, UpdaterConfig,
@@ -28,6 +31,22 @@ const MAX_PREVIEW_BYTES: usize = 128 * 1024;
 const MAX_SEARCH_RESULTS: usize = 200;
 const MAX_PERSISTED_HISTORY: usize = 200;
 const MAX_TAB_TITLE_LEN: usize = 48;
+
+fn now_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn difficulty_for_level(level: u8) -> &'static str {
+    match level {
+        1..=2 => "Beginner",
+        3..=4 => "Intermediate",
+        5 => "Advanced",
+        _ => "Professional",
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -126,11 +145,25 @@ pub struct ActiveLab {
     pub lesson_title: String,
     pub item_id: String,
     pub is_challenge: bool,
+    #[serde(default)]
+    pub is_scenario: bool,
+    #[serde(default)]
+    pub difficulty: String,
+    #[serde(default)]
+    pub scenario_context: Option<String>,
     pub title: String,
     pub prompt: String,
     pub expected_output: String,
     pub hints: Vec<String>,
     pub xp: u32,
+    #[serde(default)]
+    pub commands_covered: Vec<String>,
+    #[serde(default)]
+    pub solution_explanation: String,
+    #[serde(default)]
+    pub solution_commands: Vec<String>,
+    #[serde(default)]
+    pub hints_revealed: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,6 +178,8 @@ pub struct BootstrapState {
     pub workspace_layout: WorkspaceLayout,
     pub vfs_revision: u64,
     pub levels: Vec<LevelIndex>,
+    pub tracks: Vec<LearningTrackIndex>,
+    pub scenarios: Vec<ChallengeScenario>,
     pub active_lab: Option<ActiveLab>,
     pub data_dir: String,
 }
@@ -215,16 +250,56 @@ pub struct MasteryRow {
     pub flags_count: usize,
     pub tier: MasteryTier,
     pub needs_practice: bool,
+    pub hints_used: u32,
+    pub exercises_passed: u32,
+    pub challenges_passed: u32,
+    pub accuracy_pct: u32,
+    pub skill_level: SkillLevel,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrackProgressRow {
+    pub id: String,
+    pub order: u8,
+    pub title: String,
+    pub difficulty: String,
+    pub completed_lessons: usize,
+    pub total_lessons: usize,
+    pub completed_challenges: usize,
+    pub total_challenges: usize,
+    pub pct: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaygroundRunResponse {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+    pub trace: Vec<TraceStep>,
+    pub final_variables: BTreeMap<String, String>,
+    pub unlocked_achievements: Vec<UnlockedAchievement>,
+    pub progress: ProgressSummary,
+    pub vfs_revision: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProgressReport {
     pub summary: ProgressSummary,
+    pub overall_proficiency_pct: u32,
+    pub total_lessons: usize,
+    pub total_scenarios: usize,
+    pub avg_challenge_duration_secs: Option<u64>,
+    pub total_hints_used: u32,
     pub daily_log: BTreeMap<String, u32>,
     pub completed_lessons: Vec<String>,
     pub completed_exercises: Vec<String>,
     pub completed_challenges: Vec<String>,
     pub passed_assessments: Vec<String>,
+    pub challenge_history: Vec<ChallengeAttempt>,
+    pub track_progress: Vec<TrackProgressRow>,
+    pub recommendations: Vec<LearningRecommendation>,
+    pub weak_commands: Vec<MasteryRow>,
     pub mastery: Vec<MasteryRow>,
     pub unlocked_achievements: Vec<UnlockedAchievement>,
     pub all_achievements: Vec<AchievementDef>,
@@ -272,6 +347,8 @@ pub struct AppState {
     pub workspace_layout: WorkspaceLayout,
     pub active_lab: Option<ActiveLab>,
     pub active_lab_checks: Vec<nexshell_academy::CheckRule>,
+    pub active_lab_started_at: Option<i64>,
+    pub active_lab_hints_used: u32,
     pub last_fetched_update: Option<(UpdatePlan, FetchedManifest)>,
 }
 
@@ -313,6 +390,8 @@ impl AppState {
             workspace_layout: WorkspaceLayout::default(),
             active_lab: None,
             active_lab_checks: Vec::new(),
+            active_lab_started_at: None,
+            active_lab_hints_used: 0,
             last_fetched_update: None,
         };
 
@@ -533,6 +612,8 @@ impl AppState {
 
     pub fn get_bootstrap_state(&mut self) -> Result<BootstrapState, String> {
         let levels = self.catalog.index()?;
+        let tracks = self.catalog.tracks()?;
+        let scenarios = self.catalog.scenarios()?;
         let tabs: Vec<TabSnapshot> = self
             .tab_order
             .iter()
@@ -549,6 +630,8 @@ impl AppState {
             workspace_layout: self.workspace_layout.clone(),
             vfs_revision: self.vfs_revision,
             levels,
+            tracks,
+            scenarios,
             active_lab: self.active_lab.clone(),
             data_dir: self.data_dir.to_string_lossy().to_string(),
         })
@@ -662,13 +745,29 @@ impl AppState {
         let mut unlocked_extra = Vec::new();
         let mut lab_done_now = false;
         if lab_passed_flag {
-            if let Some(lab) = &self.active_lab {
+            if let Some(lab) = self.active_lab.clone() {
                 if lab.is_challenge {
-                    let (is_new, ach) = self.progress.mark_challenge_done(&lab.item_id, lab.xp);
+                    let duration_secs = self
+                        .active_lab_started_at
+                        .map(|t| now_unix_secs().saturating_sub(t).max(0) as u64)
+                        .unwrap_or(0);
+                    let (is_new, ach) = self.progress.record_challenge_attempt(
+                        &lab.item_id,
+                        &lab.title,
+                        &lab.difficulty,
+                        duration_secs,
+                        self.active_lab_hints_used,
+                        lab.xp,
+                        &lab.commands_covered,
+                    );
                     lab_done_now = is_new;
                     unlocked_extra = ach;
                 } else {
-                    let (is_new, ach) = self.progress.mark_exercise_done(&lab.item_id, lab.xp);
+                    let (is_new, ach) = self.progress.record_exercise_completion(
+                        &lab.item_id,
+                        lab.xp,
+                        &lab.commands_covered,
+                    );
                     lab_done_now = is_new;
                     unlocked_extra = ach;
                 }
@@ -799,6 +898,7 @@ impl AppState {
         exercise_index: Option<usize>,
     ) -> Result<ActiveLab, String> {
         let lesson = self.catalog.get_lesson(lesson_id)?;
+        let difficulty = difficulty_for_level(lesson.level).to_string();
         let (lab, setup, checks) = match exercise_index {
             Some(idx) => {
                 let ex = lesson
@@ -811,11 +911,18 @@ impl AppState {
                         lesson_title: lesson.title.clone(),
                         item_id: ex.id.clone(),
                         is_challenge: false,
+                        is_scenario: false,
+                        difficulty,
+                        scenario_context: None,
                         title: ex.title.clone(),
                         prompt: ex.prompt.clone(),
                         expected_output: ex.expected_output.clone(),
                         hints: ex.hints.clone(),
                         xp: ex.xp,
+                        commands_covered: lesson.commands_covered.clone(),
+                        solution_explanation: ex.solution_explanation.clone(),
+                        solution_commands: ex.solution_commands.clone(),
+                        hints_revealed: 0,
                     },
                     ex.setup_vfs.clone(),
                     ex.checks.clone(),
@@ -827,11 +934,18 @@ impl AppState {
                     lesson_title: lesson.title.clone(),
                     item_id: lesson.challenge.id.clone(),
                     is_challenge: true,
+                    is_scenario: false,
+                    difficulty,
+                    scenario_context: None,
                     title: lesson.challenge.title.clone(),
                     prompt: lesson.challenge.prompt.clone(),
                     expected_output: lesson.challenge.expected_output.clone(),
                     hints: lesson.challenge.hints.clone(),
                     xp: lesson.challenge.xp,
+                    commands_covered: lesson.commands_covered.clone(),
+                    solution_explanation: lesson.challenge.solution_explanation.clone(),
+                    solution_commands: lesson.challenge.solution_commands.clone(),
+                    hints_revealed: 0,
                 },
                 lesson.challenge.setup_vfs.clone(),
                 lesson.challenge.checks.clone(),
@@ -847,12 +961,67 @@ impl AppState {
 
         self.active_lab = Some(lab.clone());
         self.active_lab_checks = checks;
+        self.active_lab_started_at = Some(now_unix_secs());
+        self.active_lab_hints_used = 0;
         Ok(lab)
+    }
+
+    pub fn start_scenario(&mut self, tab_id: &str, scenario_id: &str) -> Result<ActiveLab, String> {
+        let sc = self.catalog.get_scenario(scenario_id)?;
+        let lab = ActiveLab {
+            lesson_id: sc.track_id.clone(),
+            lesson_title: format!("Challenge #{}", sc.number),
+            item_id: sc.id.clone(),
+            is_challenge: true,
+            is_scenario: true,
+            difficulty: sc.difficulty.clone(),
+            scenario_context: Some(sc.scenario.clone()),
+            title: sc.title.clone(),
+            prompt: sc.prompt.clone(),
+            expected_output: sc.expected_output.clone(),
+            hints: sc.hints.clone(),
+            xp: sc.xp,
+            commands_covered: sc.commands_covered.clone(),
+            solution_explanation: sc.solution_explanation.clone(),
+            solution_commands: sc.solution_commands.clone(),
+            hints_revealed: 0,
+        };
+        let setup = sc.setup_vfs.clone();
+        let checks = sc.checks.clone();
+
+        self.with_live_session(tab_id, |session| {
+            apply_setup(session, &setup);
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+
+        self.active_lab = Some(lab.clone());
+        self.active_lab_checks = checks;
+        self.active_lab_started_at = Some(now_unix_secs());
+        self.active_lab_hints_used = 0;
+        Ok(lab)
+    }
+
+    pub fn record_lab_hint(&mut self) -> Result<u32, String> {
+        let cmds = match self.active_lab.as_mut() {
+            Some(lab) => {
+                lab.hints_revealed = lab.hints_revealed.saturating_add(1);
+                lab.commands_covered.clone()
+            }
+            None => return Err("No active lab to record a hint for.".into()),
+        };
+        self.active_lab_hints_used = self.active_lab_hints_used.saturating_add(1);
+        self.progress.record_hint_used(&cmds);
+        self.persist_meta();
+        Ok(self.active_lab_hints_used)
     }
 
     pub fn clear_active_lab(&mut self) {
         self.active_lab = None;
         self.active_lab_checks.clear();
+        self.active_lab_started_at = None;
+        self.active_lab_hints_used = 0;
     }
 
     // --- Live Visual Filesystem Explorer API (directly backed by `self.shared_vfs`) ---
@@ -1206,7 +1375,12 @@ impl AppState {
         })
     }
 
-    pub fn progress_report(&self) -> ProgressReport {
+    pub fn progress_report(&mut self) -> ProgressReport {
+        let tracks = self.catalog.tracks().unwrap_or_default();
+        let scenarios = self.catalog.scenarios().unwrap_or_default();
+        let total_lessons = self.catalog.all_lessons().map(|l| l.len()).unwrap_or(30);
+        let total_scenarios = scenarios.len();
+
         let mut mastery: Vec<MasteryRow> = self
             .progress
             .command_mastery
@@ -1219,22 +1393,170 @@ impl AppState {
                 flags_count: s.flags_used.len(),
                 tier: s.tier(),
                 needs_practice: s.needs_practice(),
+                hints_used: s.hints_used,
+                exercises_passed: s.exercises_passed,
+                challenges_passed: s.challenges_passed,
+                accuracy_pct: s.accuracy_pct(),
+                skill_level: s.skill_level(),
             })
             .collect();
         mastery.sort_by_key(|a| std::cmp::Reverse(a.executions));
 
+        let weak_commands: Vec<MasteryRow> = mastery
+            .iter()
+            .filter(|r| r.needs_practice)
+            .cloned()
+            .collect();
+
+        let track_progress: Vec<TrackProgressRow> = tracks
+            .iter()
+            .map(|t| {
+                let done_l = t
+                    .lesson_summaries
+                    .iter()
+                    .filter(|l| self.progress.completed_lessons.contains(&l.id))
+                    .count();
+                let total_l = t.lesson_summaries.len();
+                let done_c = t
+                    .challenge_ids
+                    .iter()
+                    .filter(|cid| self.progress.completed_challenges.contains(*cid))
+                    .count();
+                let total_c = t.challenge_ids.len();
+                let denom = (total_l + total_c).max(1);
+                let pct = (((done_l + done_c) * 100) / denom) as u32;
+                TrackProgressRow {
+                    id: t.id.clone(),
+                    order: t.order,
+                    title: t.title.clone(),
+                    difficulty: t.difficulty.clone(),
+                    completed_lessons: done_l,
+                    total_lessons: total_l,
+                    completed_challenges: done_c,
+                    total_challenges: total_c,
+                    pct,
+                }
+            })
+            .collect();
+
+        let mut challenge_history = self.progress.challenge_history.clone();
+        challenge_history.reverse();
+        let recommendations = self.progress.generate_recommendations(&tracks, &scenarios);
+        let overall_proficiency_pct = self
+            .progress
+            .overall_proficiency_pct(total_lessons, total_scenarios);
+        let avg_challenge_duration_secs = self.progress.avg_challenge_duration_secs();
+
         ProgressReport {
             summary: self.progress.summary(),
+            overall_proficiency_pct,
+            total_lessons,
+            total_scenarios,
+            avg_challenge_duration_secs,
+            total_hints_used: self.progress.total_hints_used,
             daily_log: self.progress.daily_log.clone(),
             completed_lessons: self.progress.completed_lessons.iter().cloned().collect(),
             completed_exercises: self.progress.completed_exercises.iter().cloned().collect(),
             completed_challenges: self.progress.completed_challenges.iter().cloned().collect(),
             passed_assessments: self.progress.passed_assessments.iter().cloned().collect(),
+            challenge_history,
+            track_progress,
+            recommendations,
+            weak_commands,
             mastery,
             unlocked_achievements: self.progress.achievements.clone(),
             all_achievements: achievement_catalog().to_vec(),
             distros_visited: self.progress.distros_visited.iter().cloned().collect(),
         }
+    }
+
+    // --- Bash Scripting Playground API (strictly simulated inside shared_vfs) ---
+
+    pub fn list_playground_scripts(&mut self, tab_id: &str) -> Result<Vec<String>, String> {
+        let user = self.tab_user(tab_id)?;
+        let home = self
+            .tabs
+            .get(tab_id)
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))?
+            .home();
+        let scripts_dir = format!("{}/scripts", home.trim_end_matches('/'));
+        if !self.shared_vfs.exists("/", &scripts_dir)
+            && self
+                .shared_vfs
+                .mkdir_all("/", &scripts_dir, Mode::new(0o755), &user)
+                .is_ok()
+        {
+            self.vfs_revision += 1;
+            self.persist_shared_env();
+        }
+
+        let mut paths = Vec::new();
+        for dir in [&scripts_dir, &home] {
+            if let Ok(entries) = self.shared_vfs.list_dir("/", dir, &user) {
+                for de in entries {
+                    if !de.kind.is_dir() && de.name.ends_with(".sh") {
+                        paths.push(format!("{}/{}", dir.trim_end_matches('/'), de.name));
+                    }
+                }
+            }
+        }
+        paths.sort();
+        paths.dedup();
+        Ok(paths)
+    }
+
+    pub fn save_playground_script(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let (parent, _) = split_parent_name(&abs);
+        if !parent.is_empty() && parent != "/" && !self.shared_vfs.exists("/", &parent) {
+            self.shared_vfs
+                .mkdir_all("/", &parent, Mode::new(0o755), &user)
+                .map_err(|e| e.to_string())?;
+        }
+        self.shared_vfs
+            .write_file("/", &abs, content.as_bytes(), &user)
+            .map_err(|e| e.to_string())?;
+        let _ = self.shared_vfs.chmod("/", &abs, "755", false, &user);
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn run_playground_script(
+        &mut self,
+        tab_id: &str,
+        script: &str,
+        args: Vec<String>,
+        trace: bool,
+    ) -> Result<PlaygroundRunResponse, String> {
+        let res = self.with_live_session(tab_id, |session| {
+            session.execute_script_traced(script, args, trace)
+        })?;
+        self.ensure_valid_tab_cwds(None, None);
+        let unlocked_achievements = self.progress.record_script_run();
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_meta();
+        Ok(PlaygroundRunResponse {
+            stdout: res.stdout,
+            stderr: res.stderr,
+            exit_code: res.exit_code,
+            duration_ms: res.duration_ms,
+            trace: res.trace,
+            final_variables: res.final_variables,
+            unlocked_achievements,
+            progress: self.progress.summary(),
+            vfs_revision: self.vfs_revision,
+        })
     }
 
     pub fn update_settings(&mut self, settings: AppSettings) -> AppSettings {
@@ -1569,5 +1891,80 @@ mod tests {
         assert!(!pro_a.completions.is_empty());
         let pro_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
         assert!(pro_err.diagnosis.is_none());
+    }
+
+    #[test]
+    fn scenario_hints_duration_and_analytics_flow() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        let lab = state.start_scenario(&tab, "ch-fix-script-perms").unwrap();
+        assert!(lab.is_scenario);
+        assert!(lab.is_challenge);
+        assert!(lab.scenario_context.is_some());
+        assert!(!lab.solution_commands.is_empty());
+
+        let hints = state.record_lab_hint().unwrap();
+        assert_eq!(hints, 1);
+
+        // Solve using solution commands
+        let mut completed = false;
+        for cmd in lab.solution_commands {
+            let res = state.execute_command(&tab, &cmd).unwrap();
+            if res.lab_completed_now {
+                completed = true;
+            }
+        }
+        assert!(completed, "Expected ch-fix-script-perms to complete");
+
+        let report = state.progress_report();
+        assert_eq!(report.track_progress.len(), 12);
+        assert_eq!(report.total_lessons, 30);
+        assert_eq!(report.total_scenarios, 8);
+        assert!(report.overall_proficiency_pct > 0);
+        assert_eq!(report.total_hints_used, 1);
+        assert!(!report.recommendations.is_empty());
+        assert_eq!(report.challenge_history.len(), 1);
+        assert_eq!(report.challenge_history[0].id, "ch-fix-script-perms");
+        assert_eq!(report.challenge_history[0].hints_used, 1);
+    }
+
+    #[test]
+    fn playground_save_run_trace_and_vfs_visibility() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        let script = r#"#!/bin/bash
+add_ten() {
+  local base=$1
+  echo "RESULT=$((base + 10))"
+  return 0
+}
+add_ten "$1"
+"#;
+        let saved = state
+            .save_playground_script(&tab, "~/scripts/demo.sh", script)
+            .unwrap();
+        let scripts = state.list_playground_scripts(&tab).unwrap();
+        assert!(scripts.contains(&saved.path));
+
+        let run = state
+            .run_playground_script(&tab, script, vec!["32".into()], true)
+            .unwrap();
+        assert_eq!(run.exit_code, 0);
+        assert_eq!(run.stdout.trim(), "RESULT=42");
+        assert!(!run.trace.is_empty(), "Expected debugger trace steps");
+        assert_eq!(run.final_variables.get("1").map(String::as_str), Some("32"));
+        assert!(run
+            .unlocked_achievements
+            .iter()
+            .any(|a| a.id == "script_writer"));
+
+        // Verify saved executable script runs identically from the live terminal tab
+        let term_res = state.execute_command(&tab, "~/scripts/demo.sh 32").unwrap();
+        assert_eq!(term_res.exec.exit_code, 0);
+        assert_eq!(term_res.exec.stdout.trim(), "RESULT=42");
     }
 }

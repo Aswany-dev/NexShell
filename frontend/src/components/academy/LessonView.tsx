@@ -130,13 +130,26 @@ export const LessonView: React.FC<Props> = ({
                   background: 'var(--bg-term)',
                 }}
               >
-                <div>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                     {done && <CheckCircle2 size={14} color="var(--accent)" />}
                     {ex.title}
                     <span className="tag green">+{ex.xp} XP</span>
                   </div>
                   <div style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 3 }}>{ex.prompt}</div>
+                  {done && (ex.solution_explanation || (ex.solution_commands && ex.solution_commands.length > 0)) && (
+                    <details style={{ marginTop: 6, fontSize: 11, color: 'var(--text-muted)' }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--cyan)' }}>Reference Solution</summary>
+                      {ex.solution_explanation && (
+                        <p style={{ marginTop: 4, lineHeight: 1.5, color: 'var(--text-secondary)' }}>{ex.solution_explanation}</p>
+                      )}
+                      {ex.solution_commands && ex.solution_commands.length > 0 && (
+                        <div className="code-block" style={{ marginTop: 4, fontSize: 11 }}>
+                          {ex.solution_commands.map((c) => `$ ${c}`).join('\n')}
+                        </div>
+                      )}
+                    </details>
+                  )}
                 </div>
                 <button className="icon-btn primary" onClick={() => onStartExercise(lesson.id, idx)}>
                   <Play size={12} /> {done ? 'Practice' : 'Launch Lab'}
@@ -173,7 +186,7 @@ export const LessonView: React.FC<Props> = ({
       {/* 9. Practical Challenge */}
       <div className="panel-card" style={{ marginBottom: 14, borderColor: 'rgba(34,211,238,0.35)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="dock-section-title" style={{ color: 'var(--cyan)' }}>
               <Trophy size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
               9. Practical Challenge · +{lesson.challenge.xp} XP
@@ -185,6 +198,23 @@ export const LessonView: React.FC<Props> = ({
               {lesson.challenge.title}
             </div>
             <p style={{ color: 'var(--text-secondary)', lineHeight: 1.5 }}>{lesson.challenge.prompt}</p>
+            {completedChallenges.has(lesson.challenge.id) &&
+              (lesson.challenge.solution_explanation ||
+                (lesson.challenge.solution_commands && lesson.challenge.solution_commands.length > 0)) && (
+                <details style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)' }}>
+                  <summary style={{ cursor: 'pointer', color: 'var(--cyan)' }}>Reference Solution</summary>
+                  {lesson.challenge.solution_explanation && (
+                    <p style={{ marginTop: 4, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                      {lesson.challenge.solution_explanation}
+                    </p>
+                  )}
+                  {lesson.challenge.solution_commands && lesson.challenge.solution_commands.length > 0 && (
+                    <div className="code-block" style={{ marginTop: 4, fontSize: 11 }}>
+                      {lesson.challenge.solution_commands.map((c) => `$ ${c}`).join('\n')}
+                    </div>
+                  )}
+                </details>
+              )}
           </div>
           <button className="icon-btn primary" onClick={() => onStartChallenge(lesson.id)}>
             <Play size={12} /> Start Challenge

@@ -215,6 +215,15 @@ async fn main() {
                 app.start_lab(tid, lid, None)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "start_scenario" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let sid = args.get("scenarioId").and_then(Value::as_str).unwrap_or("");
+                app.start_scenario(tid, sid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "record_lab_hint" => app
+                .record_lab_hint()
+                .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
             "clear_active_lab" => {
                 app.clear_active_lab();
                 Ok(json!(null))
@@ -238,6 +247,29 @@ async fn main() {
             "import_progress" => {
                 let raw = args.get("rawJson").and_then(Value::as_str).unwrap_or("");
                 app.import_progress_json(raw)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "list_playground_scripts" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.list_playground_scripts(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "save_playground_script" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+                app.save_playground_script(tid, path, content)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "run_playground_script" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let script = args.get("script").and_then(Value::as_str).unwrap_or("");
+                let script_args: Vec<String> = args
+                    .get("args")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let trace = args.get("trace").and_then(Value::as_bool).unwrap_or(false);
+                app.run_playground_script(tid, script, script_args, trace)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
             "update_settings" => {

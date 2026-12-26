@@ -6,9 +6,17 @@ import {
   Trophy,
   Layers,
   Settings,
+  FileCode2,
 } from 'lucide-react';
 
-export type NavView = 'terminal' | 'academy' | 'commands' | 'progress' | 'distros' | 'settings';
+export type NavView =
+  | 'terminal'
+  | 'academy'
+  | 'commands'
+  | 'progress'
+  | 'distros'
+  | 'settings'
+  | 'playground';
 
 interface Props {
   active: NavView;
@@ -22,6 +30,7 @@ const ITEMS: { id: NavView; label: string; shortcut: string; icon: React.FC<{ si
   { id: 'progress', label: 'Progress', shortcut: 'Ctrl+4', icon: Trophy },
   { id: 'distros', label: 'Distros', shortcut: 'Ctrl+5', icon: Layers },
   { id: 'settings', label: 'Settings', shortcut: 'Ctrl+6', icon: Settings },
+  { id: 'playground', label: 'Scripts', shortcut: 'Ctrl+7', icon: FileCode2 },
 ];
 
 export const Sidebar: React.FC<Props> = ({ active, onSelect }) => {

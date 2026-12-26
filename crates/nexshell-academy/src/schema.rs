@@ -18,6 +18,18 @@ pub struct LevelIndex {
     pub lesson_summaries: Vec<LessonSummary>,
 }
 
+/// Structured learning track grouping lessons and related realistic challenges.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LearningTrackIndex {
+    pub id: String,
+    pub order: u8,
+    pub title: String,
+    pub description: String,
+    pub difficulty: String,
+    pub lesson_summaries: Vec<LessonSummary>,
+    pub challenge_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LessonSummary {
     pub id: String,
@@ -78,6 +90,10 @@ pub struct Exercise {
     #[serde(default)]
     pub setup_vfs: Vec<VfsSetupAction>,
     pub checks: Vec<CheckRule>,
+    #[serde(default)]
+    pub solution_explanation: String,
+    #[serde(default)]
+    pub solution_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +104,32 @@ pub struct Challenge {
     pub expected_output: String,
     pub hints: Vec<String>,
     pub xp: u32,
+    #[serde(default)]
+    pub setup_vfs: Vec<VfsSetupAction>,
+    pub checks: Vec<CheckRule>,
+    #[serde(default)]
+    pub solution_explanation: String,
+    #[serde(default)]
+    pub solution_commands: Vec<String>,
+}
+
+/// Standalone realistic Linux troubleshooting/administration challenge scenario.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChallengeScenario {
+    pub id: String,
+    pub number: u8,
+    pub title: String,
+    pub track_id: String,
+    pub difficulty: String,
+    pub estimated_min: u32,
+    pub xp: u32,
+    pub scenario: String,
+    pub prompt: String,
+    pub expected_output: String,
+    pub commands_covered: Vec<String>,
+    pub hints: Vec<String>,
+    pub solution_explanation: String,
+    pub solution_commands: Vec<String>,
     #[serde(default)]
     pub setup_vfs: Vec<VfsSetupAction>,
     pub checks: Vec<CheckRule>,
@@ -127,6 +169,15 @@ pub enum VfsSetupAction {
     StartService {
         service: String,
     },
+    SpawnProcess {
+        user: String,
+        command: String,
+    },
+    AddJournalLog {
+        unit: String,
+        priority: String,
+        message: String,
+    },
 }
 
 /// Declarative verification check evaluated against live VFS state and execution output.
@@ -142,8 +193,12 @@ pub enum CheckRule {
     FileNotExists { value: String },
     DirExists { value: String },
     FileContains { path: String, value: String },
+    FileContainsAny { path: String, values: Vec<String> },
     FileMode { path: String, value: String },
+    FileModeOneOf { path: String, values: Vec<String> },
+    FileExecutable { path: String },
     FileOwner { path: String, value: String },
+    FileGroup { path: String, value: String },
     ServiceActive { value: String },
     ProcessAbsent { value: String },
     PackageInstalled { value: String },

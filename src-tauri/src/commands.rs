@@ -8,8 +8,8 @@ use tokio::sync::Mutex;
 
 use crate::state::{
     ActiveLab, AppSettings, AppState, AssessmentSubmission, BootstrapState, ExecuteResponse,
-    ProgressReport, TabSnapshot, UpdateCheckResponse, VfsDirListing, VfsFilePreview,
-    VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
+    PlaygroundRunResponse, ProgressReport, TabSnapshot, UpdateCheckResponse, VfsDirListing,
+    VfsFilePreview, VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
 };
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -222,6 +222,20 @@ pub async fn start_lesson_challenge(
 }
 
 #[tauri::command]
+pub async fn start_scenario(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    scenario_id: String,
+) -> Result<ActiveLab, String> {
+    state.lock().await.start_scenario(&tab_id, &scenario_id)
+}
+
+#[tauri::command]
+pub async fn record_lab_hint(state: State<'_, SharedState>) -> Result<u32, String> {
+    state.lock().await.record_lab_hint()
+}
+
+#[tauri::command]
 pub async fn clear_active_lab(state: State<'_, SharedState>) -> Result<(), String> {
     state.lock().await.clear_active_lab();
     Ok(())
@@ -252,6 +266,41 @@ pub async fn import_progress(
     raw_json: String,
 ) -> Result<ProgressSummary, String> {
     state.lock().await.import_progress_json(&raw_json)
+}
+
+#[tauri::command]
+pub async fn list_playground_scripts(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<Vec<String>, String> {
+    state.lock().await.list_playground_scripts(&tab_id)
+}
+
+#[tauri::command]
+pub async fn save_playground_script(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    content: String,
+) -> Result<VfsMutationResult, String> {
+    state
+        .lock()
+        .await
+        .save_playground_script(&tab_id, &path, &content)
+}
+
+#[tauri::command]
+pub async fn run_playground_script(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    script: String,
+    args: Vec<String>,
+    trace: bool,
+) -> Result<PlaygroundRunResponse, String> {
+    state
+        .lock()
+        .await
+        .run_playground_script(&tab_id, &script, args, trace)
 }
 
 #[tauri::command]

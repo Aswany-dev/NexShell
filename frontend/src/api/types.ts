@@ -108,6 +108,88 @@ export interface CommonMistake {
   fix: string;
 }
 
+export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'mastered';
+
+export interface LearningTrackIndex {
+  id: string;
+  order: number;
+  title: string;
+  description: string;
+  difficulty: string;
+  lesson_summaries: LessonSummary[];
+  challenge_ids: string[];
+}
+
+export interface ChallengeScenario {
+  id: string;
+  number: number;
+  title: string;
+  track_id: string;
+  difficulty: string;
+  estimated_min: number;
+  xp: number;
+  scenario: string;
+  prompt: string;
+  expected_output: string;
+  commands_covered: string[];
+  hints: string[];
+  solution_explanation: string;
+  solution_commands: string[];
+}
+
+export interface ChallengeAttempt {
+  id: string;
+  title: string;
+  difficulty: string;
+  completed_at: string;
+  duration_secs: number;
+  hints_used: number;
+  xp_earned: number;
+}
+
+export interface LearningRecommendation {
+  kind: string;
+  title: string;
+  reason: string;
+  action_label: string;
+  target_id: string;
+}
+
+export interface TrackProgressRow {
+  id: string;
+  order: number;
+  title: string;
+  difficulty: string;
+  completed_lessons: number;
+  total_lessons: number;
+  completed_challenges: number;
+  total_challenges: number;
+  pct: number;
+}
+
+export interface TraceStep {
+  step: number;
+  depth: number;
+  kind: string;
+  summary: string;
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  variables: Record<string, string>;
+}
+
+export interface PlaygroundRunResponse {
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  duration_ms: number;
+  trace: TraceStep[];
+  final_variables: Record<string, string>;
+  unlocked_achievements: UnlockedAchievement[];
+  progress: ProgressSummary;
+  vfs_revision: number;
+}
+
 export interface Exercise {
   id: string;
   title: string;
@@ -115,6 +197,8 @@ export interface Exercise {
   expected_output: string;
   hints: string[];
   xp: number;
+  solution_explanation?: string;
+  solution_commands?: string[];
 }
 
 export interface AssessmentQuestion {
@@ -151,11 +235,18 @@ export interface ActiveLab {
   lesson_title: string;
   item_id: string;
   is_challenge: boolean;
+  is_scenario: boolean;
+  difficulty: string;
+  scenario_context: string | null;
   title: string;
   prompt: string;
   expected_output: string;
   hints: string[];
   xp: number;
+  commands_covered: string[];
+  solution_explanation: string;
+  solution_commands: string[];
+  hints_revealed: number;
 }
 
 export interface BootstrapState {
@@ -169,6 +260,8 @@ export interface BootstrapState {
   workspace_layout: WorkspaceLayout;
   vfs_revision: number;
   levels: LevelIndex[];
+  tracks: LearningTrackIndex[];
+  scenarios: ChallengeScenario[];
   active_lab: ActiveLab | null;
   data_dir: string;
 }
@@ -357,6 +450,11 @@ export interface MasteryRow {
   flags_count: number;
   tier: 'novice' | 'practicing' | 'proficient' | 'mastered';
   needs_practice: boolean;
+  hints_used: number;
+  exercises_passed: number;
+  challenges_passed: number;
+  accuracy_pct: number;
+  skill_level: SkillLevel;
 }
 
 export interface AchievementDef {
@@ -369,11 +467,20 @@ export interface AchievementDef {
 
 export interface ProgressReport {
   summary: ProgressSummary;
+  overall_proficiency_pct: number;
+  total_lessons: number;
+  total_scenarios: number;
+  avg_challenge_duration_secs: number | null;
+  total_hints_used: number;
   daily_log: Record<string, number>;
   completed_lessons: string[];
   completed_exercises: string[];
   completed_challenges: string[];
   passed_assessments: string[];
+  challenge_history: ChallengeAttempt[];
+  track_progress: TrackProgressRow[];
+  recommendations: LearningRecommendation[];
+  weak_commands: MasteryRow[];
   mastery: MasteryRow[];
   unlocked_achievements: UnlockedAchievement[];
   all_achievements: AchievementDef[];

@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use nexshell_academy::{
     all_commands_ref, analyze_input, apply_setup, diagnose_error, find_command_ref, verify_checks,
-    AssistantMode, LessonCatalog, MasteryTier, UserProgress,
+    AssistantMode, LessonCatalog, MasteryTier, SkillLevel, UserProgress,
 };
 use nexshell_distro::DistroId;
 use nexshell_shell::registry::command_counts;
@@ -12,10 +12,51 @@ use tempfile::tempdir;
 fn all_six_levels_and_24_lessons_have_all_ten_required_fields() {
     let mut catalog = LessonCatalog::new(None);
     let idx = catalog.index().unwrap();
-    assert_eq!(idx.len(), 6, "Expected 6 curriculum levels");
+    assert_eq!(idx.len(), 6, "Expected 6 core curriculum levels");
+    let core_count: usize = idx.iter().map(|l| l.lesson_count).sum();
+    assert_eq!(core_count, 24, "Expected 24 core lessons (4 per level)");
 
     let lessons = catalog.all_lessons().unwrap();
-    assert_eq!(lessons.len(), 24, "Expected 24 total lessons (4 per level)");
+    assert_eq!(
+        lessons.len(),
+        30,
+        "Expected 30 total lessons (24 core + 6 track expansion)"
+    );
+
+    let tracks = catalog.tracks().unwrap();
+    assert_eq!(tracks.len(), 12, "Expected 12 structured learning tracks");
+    for (i, t) in tracks.iter().enumerate() {
+        assert_eq!(t.order as usize, i + 1, "Track order should be sequential");
+        assert!(
+            t.lesson_summaries.len() >= 2,
+            "Track '{}' should have at least 2 lessons",
+            t.id
+        );
+    }
+
+    let scenarios = catalog.scenarios().unwrap();
+    assert_eq!(
+        scenarios.len(),
+        8,
+        "Expected 8 realistic challenge scenarios"
+    );
+    for (i, sc) in scenarios.iter().enumerate() {
+        assert_eq!(sc.number as usize, i + 1);
+        assert!(!sc.scenario.trim().is_empty(), "{} missing scenario", sc.id);
+        assert!(!sc.prompt.trim().is_empty(), "{} missing prompt", sc.id);
+        assert!(!sc.hints.is_empty(), "{} missing hints", sc.id);
+        assert!(
+            !sc.solution_explanation.trim().is_empty(),
+            "{} missing solution_explanation",
+            sc.id
+        );
+        assert!(
+            !sc.solution_commands.is_empty(),
+            "{} missing solution_commands",
+            sc.id
+        );
+        assert!(!sc.checks.is_empty(), "{} missing checks", sc.id);
+    }
 
     for l in &lessons {
         assert!(
@@ -486,4 +527,162 @@ fn smart_error_explanations_include_parent_check_root_cause_and_resources() {
     )
     .unwrap();
     assert!(diag_im.headline.contains("Invalid `chmod`"));
+}
+
+#[test]
+fn all_eight_realistic_challenges_solve_end_to_end() {
+    let mut catalog = LessonCatalog::new(None);
+    let scenarios = catalog.scenarios().unwrap();
+    assert_eq!(scenarios.len(), 8);
+
+    for sc in &scenarios {
+        let mut session = ShellSession::new(DistroId::Ubuntu);
+        apply_setup(&mut session, &sc.setup_vfs);
+
+        // Verify initial state does NOT already pass
+        let init_exec = session.execute("pwd");
+        assert!(
+            !verify_checks(&session, &init_exec, &sc.checks).passed,
+            "Scenario {} should fail before running solution commands",
+            sc.id
+        );
+
+        let mut last = init_exec;
+        for cmd in &sc.solution_commands {
+            last = session.execute(cmd);
+        }
+        let rep = verify_checks(&session, &last, &sc.checks);
+        assert!(
+            rep.passed,
+            "Scenario {} failed after solution_commands {:?}: {:?}",
+            sc.id, sc.solution_commands, rep.checks
+        );
+    }
+
+    // Cross-distro verification: ch-bash-log-rotator uses ~/ so it must pass on Kali (`kali`)
+    let ch8 = catalog.get_scenario("ch-bash-log-rotator").unwrap();
+    let mut kali = ShellSession::new(DistroId::Kali);
+    apply_setup(&mut kali, &ch8.setup_vfs);
+    let mut last = kali.execute("pwd");
+    for cmd in &ch8.solution_commands {
+        last = kali.execute(cmd);
+    }
+    let rep_kali = verify_checks(&kali, &last, &ch8.checks);
+    assert!(
+        rep_kali.passed,
+        "ch-bash-log-rotator should pass on Kali: {:?}",
+        rep_kali.checks
+    );
+}
+
+#[test]
+fn level7_expansion_labs_solve_end_to_end() {
+    let mut catalog = LessonCatalog::new(None);
+    let pack = catalog.load_level(7).unwrap().clone();
+    assert_eq!(pack.lessons.len(), 6);
+
+    for lesson in &pack.lessons {
+        for ex in &lesson.exercises {
+            let mut session = ShellSession::new(DistroId::Ubuntu);
+            apply_setup(&mut session, &ex.setup_vfs);
+            let mut last = session.execute("pwd");
+            for cmd in &ex.solution_commands {
+                last = session.execute(cmd);
+            }
+            let rep = verify_checks(&session, &last, &ex.checks);
+            assert!(
+                rep.passed,
+                "Exercise {} ({}) failed: {:?}",
+                ex.id, ex.title, rep.checks
+            );
+        }
+
+        let ch = &lesson.challenge;
+        let mut session = ShellSession::new(DistroId::Ubuntu);
+        apply_setup(&mut session, &ch.setup_vfs);
+        let mut last = session.execute("pwd");
+        for cmd in &ch.solution_commands {
+            last = session.execute(cmd);
+        }
+        let rep = verify_checks(&session, &last, &ch.checks);
+        assert!(
+            rep.passed,
+            "Challenge {} ({}) failed: {:?}",
+            ch.id, ch.title, rep.checks
+        );
+    }
+}
+
+#[test]
+fn skill_level_requires_practical_proof_and_analytics_work() {
+    let mut catalog = LessonCatalog::new(None);
+    let tracks = catalog.tracks().unwrap();
+    let scenarios = catalog.scenarios().unwrap();
+
+    let mut p = UserProgress::default();
+    // 20 successful runs with flags but ZERO labs/challenges must stay <= Intermediate
+    for _ in 0..20 {
+        p.record_command("grep -in error app.log", &["grep".into()], 0);
+    }
+    assert_eq!(
+        p.command_mastery["grep"].skill_level(),
+        SkillLevel::Intermediate
+    );
+
+    // Passing 1 exercise still stays Intermediate (needs 2 exercises or 1 challenge for Advanced)
+    p.record_exercise_completion("ex-1", 40, &["grep".into()]);
+    assert_eq!(
+        p.command_mastery["grep"].skill_level(),
+        SkillLevel::Intermediate
+    );
+
+    // Passing a realistic scenario with 0 hints unlocks no_hint_hero and promotes grep to Mastered
+    let (_, ach1) = p.record_challenge_attempt(
+        "ch-log-investigation",
+        "Log Investigation",
+        "Intermediate",
+        45,
+        0,
+        160,
+        &["grep".into()],
+    );
+    assert_eq!(
+        p.command_mastery["grep"].skill_level(),
+        SkillLevel::Mastered
+    );
+    assert!(ach1.iter().any(|a| a.id == "no_hint_hero"));
+
+    // 2 more realistic challenges unlock incident_responder
+    p.record_challenge_attempt(
+        "ch-fix-script-perms",
+        "Fix File Permissions",
+        "Beginner",
+        30,
+        1,
+        120,
+        &["chmod".into()],
+    );
+    let (_, ach3) = p.record_challenge_attempt(
+        "ch-disk-space",
+        "Disk Space Investigation",
+        "Beginner",
+        60,
+        2,
+        140,
+        &["du".into(), "find".into()],
+    );
+    assert!(ach3.iter().any(|a| a.id == "incident_responder"));
+
+    // Hints telemetry + script achievement
+    p.record_hint_used(&["chmod".into()]);
+    assert_eq!(p.total_hints_used, 1);
+    assert_eq!(p.command_mastery["chmod"].hints_used, 1);
+    let ach_script = p.record_script_run();
+    assert!(ach_script.iter().any(|a| a.id == "script_writer"));
+
+    // Analytics metrics
+    assert_eq!(p.avg_challenge_duration_secs(), Some(45));
+    assert!(p.overall_proficiency_pct(30, 8) > 0);
+    let recs = p.generate_recommendations(&tracks, &scenarios);
+    assert!(!recs.is_empty());
 }

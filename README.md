@@ -51,10 +51,11 @@ Local-first XP, levels, daily XP goals, streak tracking, per-command mastery mat
 ## Features
 
 - **Pure-Rust Simulation Engine**: Zero VMs, zero Docker, zero WSL, sub-3 ms startup, and ~3.4 MiB idle RSS (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
-- **Proper Shell Interpreter**: Quote-aware lexer, recursive-descent AST parser, and evaluator supporting single/double quotes, backslash escapes, environment variables (`$VAR`, `${VAR}`, `$?`), command substitution `$(...)`, VFS glob expansion, redirections (`>`, `>>`, `<`, `2>`, `2>&1`, `&>` honoring `/dev/null`), pipelines (`|`), logical chains (`&&`, `||`, `;`), and Bash control flow (`if`/`elif`/`else`/`fi`, `for`, `while`) with loop, recursion, and 2 MiB output safety guards.
+- **Proper Shell Interpreter**: Quote-aware lexer, recursive-descent AST parser, and evaluator supporting single/double quotes, backslash escapes, environment variables (`$VAR`, `${VAR}`, `$?`), integer arithmetic `$((...))`, command substitution `$(...)`, VFS glob expansion, redirections (`>`, `>>`, `<`, `2>`, `2>&1`, `&>` honoring `/dev/null`), pipelines (`|`), logical chains (`&&`, `||`, `;`), and Bash scripting (`if`/`elif`/`else`/`fi`, `for`, `while`, functions, `local`, `return`, positional args `$1..$n`/`$#`) with loop, recursion, function-depth, and 2 MiB output safety guards plus step-by-step trace debugging.
 - **Persistent Virtual Linux Filesystem (`nexshell-vfs`)**: Pure POSIX `/` path semantics across Windows 10/11 and Linux, root traversal clamping, octal & symbolic `chmod`, ownership (`chown`/`chgrp`), hidden dotfiles, symbolic links with loop detection, `/dev/*`, `/proc/*`, `/sys/*` virtual nodes, binary-safe persistence (for real in-memory `.tar.gz` archives), and one-click environment reset.
 - **<!-- BEGIN:COMMAND_COUNT -->98<!-- END:COMMAND_COUNT --> Documented Linux Commands**: <!-- BEGIN:COMMAND_BREAKDOWN -->98 canonical commands (9 aliases, 107 total invocable: 63 implemented, 6 partial, 29 simulated)<!-- END:COMMAND_BREAKDOWN -->. From `pwd`, `ls`, `mkdir`, and `cat` through `find`, `grep`, `chmod`, `ps`, `kill`, `tar`/`gzip`, `awk`, `sed`, `xargs`, `systemctl`, `journalctl`, simulated networking (`curl`, `wget`, `ssh`, `ping`, `ip`, `ss`, `dig`, `nmap` lab-only), and distro-enforced package managers (`apt`, `apt-get`, `dpkg`, `pacman`, `yay`, `dnf`). See [docs/COMMANDS.md](docs/COMMANDS.md).
 - **Learn While Typing, Smart Errors & Advanced Autocomplete**: Real-time syntax highlighting, registry-powered contextual hints and interactive token breakdowns (including `chmod` octal/symbolic bits, `chown`, combined flags, operators, and live VFS file checks), parent-aware error diagnosis with root cause, suggested fix, related commands, and Academy lesson links (toggleable **Educational** / **Standard**), and context-aware `Tab` / `Ctrl+Space` autocomplete (directories-only for `cd`, live `systemctl` units, distro packages, `kill` PIDs, `${VAR}`, and history) active in both **Learn Mode** and **Pro Mode** (`Ctrl+Shift+M`).
+- **Bash Scripting Playground & Analytics Dashboard**: Dedicated **Scripts** workspace (`Ctrl+7`) with VFS script management (`~/scripts`), 8 runnable templates, executable saving (`+x`), step-by-step trace debugger, and live variable inspector. Practical-exercise-driven `SkillLevel` mastery (`Beginner → Intermediate → Advanced → Mastered`), 14-day activity bar chart, 12-track progress overview, actionable recommendations, weak-area detection, challenge timing history, and 19 achievements.
 - **Live Visual Filesystem Explorer & Desktop UX (Tauri v2 + React 19 + TypeScript)**: 6 terminal color themes (`NexShell Dark`, `Ubuntu Yaru`, `Kali Tactical`, `Arch Nord`, `Gruvbox Dark`, `Catppuccin Mocha`), live VFS-backed Explorer panel (`Ctrl+Shift+E` / `Ctrl+B`) with tree navigation, hidden dotfiles toggle, CRUD, inline rename/delete, search, metadata inspector, and text preview/editing; multi-tab terminals (`Ctrl+Shift+T`/`W`), inline tab renaming (`F2`), vertical (`Ctrl+Shift+D`) and horizontal (`Ctrl+Shift+H`) split panes, shared live environment across tabs, per-distro session restoration, Command Reference Library with status filters, Distribution Switcher, Settings with shortcut table, and Progress Export/Import.
 - **Hardened File-Level Incremental GitHub Updater**: Downloads only changed/added files over HTTPS, requires **mandatory Ed25519 signature verification** against an embedded public key, validates exact byte size, SHA-256 hashes, relative paths, and staging integrity (rejecting unexpected files), records an installation audit log (`update-install.log`), strictly preserves user data (`progress.json`, `settings.json`, `session_*.json`, VFS snapshots), and rolls back automatically on failure.
 
@@ -76,18 +77,24 @@ Switch effortlessly between 5 distinct simulated profiles sharing the same Rust 
 
 ## Learning Academy
 
-All 24 lessons live as external JSON packs under [`content/lessons/`](content/lessons/) (lazy-loaded per level and incrementally updatable without rebuilding the binary):
+NexShell organizes **30 externalized JSON lessons** across **12 structured learning tracks** (6 core levels + level-7 track specializations under [`content/lessons/`](content/lessons/)) alongside **8 realistic multi-command challenge scenarios** ([`content/challenges/scenarios.json`](content/challenges/scenarios.json)):
 
-| Level | Track | Lessons | Focus |
-| ----- | ----- | ------- | ----- |
-| **Level 1** | Linux Foundations | 4 | Terminal intro, navigation, files/directories, reading & `man` |
-| **Level 2** | Filesystem Mastery | 4 | `cp`/`mv`/`rm`, hidden files & symlinks, `chmod` permissions, `chown` & `find` |
-| **Level 3** | System Administration | 4 | Processes & signals, users/`sudo`, `systemctl`/`journalctl`, storage & `tar`/`gzip` |
-| **Level 4** | Shell Power User | 4 | I/O redirection, pipelines & chaining, env vars & aliases, `grep`/`cut`/`sort`/`diff` |
-| **Level 5** | Advanced Linux | 4 | `sed`/`awk`/`xargs`, Bash scripting, simulated networking & SSH, distro packages |
-| **Level 6** | Professional Challenges | 4 | Web outage triage, auth.log forensics, disk/backup recovery, end-to-end release pipeline |
+| # | Track | Difficulty | Focus |
+| - | ----- | ---------- | ----- |
+| **1** | Linux Fundamentals | Beginner | Shell intro, help pages, identity, creating files |
+| **2** | Filesystem Mastery | Beginner | FHS layout, file ops, dotfiles, symlinks, `find` |
+| **3** | Permissions & Ownership | Intermediate | `chmod`, `chown`/`chgrp`, `umask`, least privilege |
+| **4** | Shell Navigation | Beginner | Relative/absolute paths, `cd -`, wildcards & globs |
+| **5** | Package Management | Intermediate | `apt`, `dpkg`, `pacman`, `dnf` lifecycle & audits |
+| **6** | Process Management | Intermediate | `ps`, signals (`SIGTERM`/`SIGKILL`), `kill`/`pkill` |
+| **7** | System Administration | Intermediate | Users, `sudo`, `systemctl`, `journalctl`, storage & `tar` |
+| **8** | Networking | Intermediate | `ip`, `ss`, `ping`, `dig`, `curl`, simulated HTTP/SSH |
+| **9** | Bash Scripting | Advanced | Variables, conditionals, loops, functions, `local`, `$((...))` |
+| **10** | Advanced Command-Line Tools | Advanced | Redirection, pipelines, env vars, `grep`/`sed`/`awk`/`xargs` |
+| **11** | Linux Troubleshooting | Professional | Service outages, auth forensics, disk & network triage |
+| **12** | Professional Linux Workflows | Professional | Release scripts, backup pipelines, operational hygiene |
 
-Every lesson contains all 10 elements: **explanation**, **why it exists**, **formal syntax**, **real examples**, **interactive terminal exercises**, **progressive hints**, **expected output**, **common mistakes**, an unguided **practical challenge**, and a graded **completion assessment**.
+Every lesson contains all 10 elements: **explanation**, **why it exists**, **formal syntax**, **real examples**, **interactive terminal exercises**, **progressive hints**, **expected output**, **common mistakes**, an unguided **practical challenge**, and a graded **completion assessment**. Every realistic scenario supports multiple valid command sequences, tracks hints & completion time, and unlocks a post-completion **Solution Walkthrough**.
 
 ---
 
@@ -123,13 +130,14 @@ For full protocol details, manifest schema, and signing instructions, see [docs/
 | ---- | ----------- |
 | [`crates/nexshell-vfs`](crates/nexshell-vfs) | Persistent arena-backed POSIX virtual filesystem |
 | [`crates/nexshell-distro`](crates/nexshell-distro) | 5 distribution profiles, package catalogs & VFS bootstrapper |
-| [`crates/nexshell-shell`](crates/nexshell-shell) | Lexer, AST parser, evaluator, runtime, registry & <!-- BEGIN:COMMAND_COUNT -->98<!-- END:COMMAND_COUNT --> commands |
-| [`crates/nexshell-academy`](crates/nexshell-academy) | Lazy curriculum loader, live verifier, command DB, assistant & XP/mastery |
+| [`crates/nexshell-shell`](crates/nexshell-shell) | Lexer, AST parser, evaluator, functions/trace debugger, runtime, registry & <!-- BEGIN:COMMAND_COUNT -->98<!-- END:COMMAND_COUNT --> commands |
+| [`crates/nexshell-academy`](crates/nexshell-academy) | Lazy curriculum loader (12 tracks / 30 lessons / 8 scenarios), live verifier, command DB, assistant & practical mastery/analytics |
 | [`crates/nexshell-updater`](crates/nexshell-updater) | Secure file-level incremental updater & `nexshell-manifest-gen` CLI |
 | [`crates/nexshell-preview`](crates/nexshell-preview) | Dev-only `tiny_http` bridge wrapping `AppState` for UI verification |
 | [`src-tauri`](src-tauri) | Tauri v2 desktop app (`nexshell-desktop`) |
-| [`frontend`](frontend) | Lightweight React 19 + TypeScript + Vite UI (~87 KB gzipped JS) |
-| [`content/lessons`](content/lessons) | Externalized 6-level JSON curriculum (24 lessons) |
+| [`frontend`](frontend) | Lightweight React 19 + TypeScript + Vite UI (~106 KB gzipped JS) |
+| [`content/lessons`](content/lessons) | Externalized JSON curriculum (6 core levels + level-7 track expansions = 30 lessons) |
+| [`content/challenges`](content/challenges) | 8 realistic multi-command Linux challenge scenarios |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for Mermaid diagrams of the execution pipeline and isolation boundary.
 

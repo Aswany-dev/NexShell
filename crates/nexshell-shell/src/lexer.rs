@@ -11,6 +11,8 @@ pub enum WordPart {
     Variable(String),
     /// `$(...)` command substitution.
     CmdSubst(String),
+    /// `$((...))` integer arithmetic expansion.
+    Arith(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +33,11 @@ impl Word {
                         out.push_str("$(");
                         out.push_str(cmd);
                         out.push(')');
+                    }
+                    WordPart::Arith(expr) => {
+                        out.push_str("$((");
+                        out.push_str(expr);
+                        out.push_str("))");
                     }
                 }
             }
@@ -328,6 +335,31 @@ fn read_dollar(chars: &[char], i: &mut usize) -> Result<Option<WordPart>, String
         return Ok(None);
     }
     match chars[*i] {
+        '(' if chars.get(*i + 1) == Some(&'(') => {
+            *i += 2; // skip ((
+            let mut paren_depth = 0usize;
+            let mut expr = String::new();
+            while *i < chars.len() {
+                let c = chars[*i];
+                if c == '(' {
+                    paren_depth += 1;
+                    expr.push(c);
+                    *i += 1;
+                } else if c == ')' {
+                    if paren_depth == 0 && chars.get(*i + 1) == Some(&')') {
+                        *i += 2; // skip ))
+                        return Ok(Some(WordPart::Arith(expr)));
+                    }
+                    paren_depth = paren_depth.saturating_sub(1);
+                    expr.push(c);
+                    *i += 1;
+                } else {
+                    expr.push(c);
+                    *i += 1;
+                }
+            }
+            Err("syntax error: unexpected EOF while looking for matching `))'".to_string())
+        }
         '(' => {
             *i += 1; // skip (
             let mut depth = 1usize;

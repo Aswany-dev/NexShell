@@ -4,7 +4,7 @@ import { api } from '../../api/bridge';
 import type { AppSettings, AssistantMode, ErrorMode, TerminalMode } from '../../api/types';
 
 const SHORTCUTS = [
-  ['Ctrl+1 .. Ctrl+6', 'Switch sidebar view (Shell, Academy, Ref, Progress, Distros, Settings)'],
+  ['Ctrl+1 .. Ctrl+7', 'Switch sidebar view (Shell, Academy, Ref, Progress, Distros, Settings, Scripts)'],
   ['Ctrl+Shift+T', 'New terminal tab'],
   ['Ctrl+Shift+W', 'Close focused terminal tab'],
   ['F2', 'Rename focused terminal tab'],

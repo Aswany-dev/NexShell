@@ -5,12 +5,24 @@ use std::path::Path;
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::schema::{ChallengeScenario, LearningTrackIndex};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MasteryTier {
     Novice,
     Practicing,
     Proficient,
+    Mastered,
+}
+
+/// Practical-exercise-driven skill level for individual commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkillLevel {
+    Beginner,
+    Intermediate,
+    Advanced,
     Mastered,
 }
 
@@ -21,6 +33,12 @@ pub struct CommandStats {
     pub errors: u32,
     pub flags_used: BTreeSet<String>,
     pub last_used: Option<String>,
+    #[serde(default)]
+    pub hints_used: u32,
+    #[serde(default)]
+    pub exercises_passed: u32,
+    #[serde(default)]
+    pub challenges_passed: u32,
 }
 
 impl CommandStats {
@@ -36,9 +54,64 @@ impl CommandStats {
         }
     }
 
-    pub fn needs_practice(&self) -> bool {
-        self.executions >= 2 && self.errors * 2 >= self.executions
+    pub fn accuracy_pct(&self) -> u32 {
+        if self.executions == 0 {
+            0
+        } else {
+            ((self.successes as u64 * 100) / self.executions as u64) as u32
+        }
     }
+
+    /// Evaluates practical skill mastery: repeating a command alone never reaches Advanced or Mastered.
+    pub fn skill_level(&self) -> SkillLevel {
+        let acc = self.accuracy_pct();
+        if self.challenges_passed >= 1
+            && self.exercises_passed >= 1
+            && self.successes >= 5
+            && acc >= 75
+            && self.hints_used <= self.exercises_passed + self.challenges_passed
+        {
+            SkillLevel::Mastered
+        } else if (self.challenges_passed >= 1 || self.exercises_passed >= 2)
+            && self.successes >= 3
+            && acc >= 65
+        {
+            SkillLevel::Advanced
+        } else if (self.exercises_passed >= 1
+            || (self.successes >= 3 && !self.flags_used.is_empty()))
+            && acc >= 50
+        {
+            SkillLevel::Intermediate
+        } else {
+            SkillLevel::Beginner
+        }
+    }
+
+    pub fn needs_practice(&self) -> bool {
+        (self.executions >= 2 && self.errors * 2 >= self.executions)
+            || (self.hints_used >= 3 && self.challenges_passed == 0)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChallengeAttempt {
+    pub id: String,
+    pub title: String,
+    pub difficulty: String,
+    pub completed_at: String,
+    pub duration_secs: u64,
+    pub hints_used: u32,
+    pub xp_earned: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LearningRecommendation {
+    /// "command" | "lesson" | "challenge" | "playground"
+    pub kind: String,
+    pub title: String,
+    pub reason: String,
+    pub action_label: String,
+    pub target_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -173,6 +246,27 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             xp_bonus: 60,
             icon: "target",
         },
+        AchievementDef {
+            id: "script_writer",
+            title: "Script Author",
+            description: "Execute a Bash script in the Bash Scripting Playground.",
+            xp_bonus: 60,
+            icon: "file-code",
+        },
+        AchievementDef {
+            id: "incident_responder",
+            title: "Incident Responder",
+            description: "Complete 3 realistic Linux challenge scenarios.",
+            xp_bonus: 150,
+            icon: "shield-check",
+        },
+        AchievementDef {
+            id: "no_hint_hero",
+            title: "No Hints Needed",
+            description: "Solve a realistic challenge scenario without revealing any hints.",
+            xp_bonus: 100,
+            icon: "sparkles",
+        },
     ]
 }
 
@@ -193,6 +287,12 @@ pub struct UserProgress {
     pub completed_lessons: BTreeSet<String>,
     pub command_mastery: BTreeMap<String, CommandStats>,
     pub achievements: Vec<UnlockedAchievement>,
+    #[serde(default)]
+    pub challenge_history: Vec<ChallengeAttempt>,
+    #[serde(default)]
+    pub total_hints_used: u32,
+    #[serde(default)]
+    pub scripts_executed: u32,
 }
 
 impl Default for UserProgress {
@@ -215,6 +315,9 @@ impl Default for UserProgress {
             completed_lessons: BTreeSet::new(),
             command_mastery: BTreeMap::new(),
             achievements: Vec::new(),
+            challenge_history: Vec::new(),
+            total_hints_used: 0,
+            scripts_executed: 0,
         }
     }
 }
@@ -256,6 +359,126 @@ impl UserProgress {
     pub fn today_xp(&self) -> u32 {
         let today = Utc::now().format("%Y-%m-%d").to_string();
         self.daily_log.get(&today).copied().unwrap_or(0)
+    }
+
+    pub fn avg_challenge_duration_secs(&self) -> Option<u64> {
+        if self.challenge_history.is_empty() {
+            return None;
+        }
+        let total: u64 = self.challenge_history.iter().map(|c| c.duration_secs).sum();
+        Some(total / self.challenge_history.len() as u64)
+    }
+
+    pub fn overall_proficiency_pct(&self, total_lessons: usize, total_challenges: usize) -> u32 {
+        let lesson_ratio = if total_lessons == 0 {
+            0.0
+        } else {
+            (self.completed_lessons.len() as f64 / total_lessons as f64).min(1.0)
+        };
+        let chal_ratio = if total_challenges == 0 {
+            0.0
+        } else {
+            (self.completed_challenges.len() as f64 / total_challenges as f64).min(1.0)
+        };
+        let practical_cmds = self
+            .command_mastery
+            .values()
+            .filter(|s| {
+                matches!(
+                    s.skill_level(),
+                    SkillLevel::Intermediate | SkillLevel::Advanced | SkillLevel::Mastered
+                )
+            })
+            .count();
+        let mastery_ratio = (practical_cmds as f64 / 20.0).min(1.0);
+        let accuracy_ratio = if self.total_commands == 0 {
+            0.0
+        } else {
+            (self.total_successes as f64 / self.total_commands as f64).min(1.0)
+        };
+        let weighted =
+            lesson_ratio * 40.0 + chal_ratio * 30.0 + mastery_ratio * 20.0 + accuracy_ratio * 10.0;
+        weighted.round().clamp(0.0, 100.0) as u32
+    }
+
+    pub fn generate_recommendations(
+        &self,
+        tracks: &[LearningTrackIndex],
+        scenarios: &[ChallengeScenario],
+    ) -> Vec<LearningRecommendation> {
+        let mut recs = Vec::new();
+
+        // 1. Weak command practice
+        if let Some((cmd, stats)) = self
+            .command_mastery
+            .iter()
+            .filter(|(_, s)| s.needs_practice())
+            .max_by_key(|(_, s)| s.errors + s.hints_used)
+        {
+            recs.push(LearningRecommendation {
+                kind: "command".into(),
+                title: format!("Practice `{}`", cmd),
+                reason: format!(
+                    "{} error(s) across {} run(s) ({}% accuracy). Review syntax and try a guided hint.",
+                    stats.errors,
+                    stats.executions,
+                    stats.accuracy_pct()
+                ),
+                action_label: format!("Try `{}`", cmd),
+                target_id: format!("{} ", cmd),
+            });
+        }
+
+        // 2. Next uncompleted lesson in earliest unfinished track
+        for track in tracks {
+            if let Some(next_lesson) = track
+                .lesson_summaries
+                .iter()
+                .find(|l| !self.completed_lessons.contains(&l.id))
+            {
+                recs.push(LearningRecommendation {
+                    kind: "lesson".into(),
+                    title: format!("Continue: {}", next_lesson.title),
+                    reason: format!("Next step in Track {} ({}).", track.order, track.title),
+                    action_label: "Open Lesson".into(),
+                    target_id: next_lesson.id.clone(),
+                });
+                break;
+            }
+        }
+
+        // 3. Unsolved realistic challenge
+        if let Some(sc) = scenarios
+            .iter()
+            .find(|s| !self.completed_challenges.contains(&s.id))
+        {
+            recs.push(LearningRecommendation {
+                kind: "challenge".into(),
+                title: format!("Challenge #{}: {}", sc.number, sc.title),
+                reason: format!(
+                    "{} real-world lab (~{}m · +{} XP) covering {}.",
+                    sc.difficulty,
+                    sc.estimated_min,
+                    sc.xp,
+                    sc.commands_covered.join(", ")
+                ),
+                action_label: "Launch Challenge".into(),
+                target_id: sc.id.clone(),
+            });
+        }
+
+        // 4. Bash Playground nudge if unused
+        if self.scripts_executed == 0 {
+            recs.push(LearningRecommendation {
+                kind: "playground".into(),
+                title: "Try the Bash Scripting Playground".into(),
+                reason: "Write, run, and step-debug scripts with variables, loops, functions, and live variable inspection.".into(),
+                action_label: "Open Scripts".into(),
+                target_id: "playground".into(),
+            });
+        }
+
+        recs
     }
 
     pub fn summary(&self) -> ProgressSummary {
@@ -349,6 +572,19 @@ impl UserProgress {
         unlocked
     }
 
+    pub fn record_hint_used(&mut self, commands: &[String]) {
+        self.total_hints_used += 1;
+        for cmd in commands {
+            let entry = self.command_mastery.entry(cmd.clone()).or_default();
+            entry.hints_used += 1;
+        }
+    }
+
+    pub fn record_script_run(&mut self) -> Vec<UnlockedAchievement> {
+        self.scripts_executed += 1;
+        self.evaluate_achievements(false)
+    }
+
     pub fn record_distro_visit(&mut self, distro_id: &str) -> Vec<UnlockedAchievement> {
         self.distros_visited.insert(distro_id.to_string());
         self.evaluate_achievements(false)
@@ -362,12 +598,59 @@ impl UserProgress {
         }
     }
 
+    pub fn record_exercise_completion(
+        &mut self,
+        id: &str,
+        xp: u32,
+        commands_covered: &[String],
+    ) -> (bool, Vec<UnlockedAchievement>) {
+        let (is_new, ach) = self.mark_exercise_done(id, xp);
+        if is_new {
+            for cmd in commands_covered {
+                let entry = self.command_mastery.entry(cmd.clone()).or_default();
+                entry.exercises_passed += 1;
+            }
+        }
+        (is_new, ach)
+    }
+
     pub fn mark_challenge_done(&mut self, id: &str, xp: u32) -> (bool, Vec<UnlockedAchievement>) {
         if self.completed_challenges.insert(id.to_string()) {
             (true, self.award_xp(xp, None))
         } else {
             (false, Vec::new())
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_challenge_attempt(
+        &mut self,
+        id: &str,
+        title: &str,
+        difficulty: &str,
+        duration_secs: u64,
+        hints_used: u32,
+        xp: u32,
+        commands_covered: &[String],
+    ) -> (bool, Vec<UnlockedAchievement>) {
+        let (is_new, mut ach) = self.mark_challenge_done(id, xp);
+        if is_new {
+            for cmd in commands_covered {
+                let entry = self.command_mastery.entry(cmd.clone()).or_default();
+                entry.challenges_passed += 1;
+            }
+            self.challenge_history.push(ChallengeAttempt {
+                id: id.to_string(),
+                title: title.to_string(),
+                difficulty: difficulty.to_string(),
+                completed_at: Utc::now().to_rfc3339(),
+                duration_secs,
+                hints_used,
+                xp_earned: xp,
+            });
+            ach.extend(self.evaluate_achievements(false));
+        }
+        (is_new, ach)
     }
 
     pub fn mark_assessment_passed(
@@ -420,6 +703,18 @@ impl UserProgress {
                 "five_lessons" => self.completed_lessons.len() >= 5,
                 "streak_3" => self.current_streak >= 3,
                 "daily_goal" => self.today_xp() >= self.daily_xp_goal,
+                "script_writer" => self.scripts_executed >= 1,
+                "incident_responder" => {
+                    self.challenge_history
+                        .iter()
+                        .filter(|c| c.id.starts_with("ch-"))
+                        .count()
+                        >= 3
+                }
+                "no_hint_hero" => self
+                    .challenge_history
+                    .iter()
+                    .any(|c| c.id.starts_with("ch-") && c.hints_used == 0),
                 _ => false,
             };
             if earned {

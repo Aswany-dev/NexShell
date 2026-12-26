@@ -51,6 +51,8 @@ interface Props {
   onResetLab: () => void;
   onCloseLab: () => void;
   onOpenLesson: (lessonId: string) => void;
+  onOpenChallenges: () => void;
+  onHintRevealed: () => void;
   onToggleErrorMode: () => void;
   notify: (msg: string) => void;
 }
@@ -92,6 +94,8 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onResetLab,
   onCloseLab,
   onOpenLesson,
+  onOpenChallenges,
+  onHintRevealed,
   onToggleErrorMode,
   notify,
 }) => {
@@ -335,6 +339,8 @@ export const TerminalWorkspace: React.FC<Props> = ({
           onResetLab={onResetLab}
           onClose={onCloseLab}
           onOpenLesson={onOpenLesson}
+          onOpenChallenges={onOpenChallenges}
+          onHintRevealed={onHintRevealed}
         />
       )}
     </div>

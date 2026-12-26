@@ -1,0 +1,287 @@
+[
+  {
+    "id": "ch-fix-script-perms",
+    "number": 1,
+    "title": "Fix File Permissions",
+    "track_id": "permissions",
+    "difficulty": "Beginner",
+    "estimated_min": 5,
+    "xp": 120,
+    "scenario": "A deployment automation script `/opt/deploy/release.sh` refuses to run with `Permission denied`. On-call needs it executable and verified right away.",
+    "prompt": "Inspect `/opt/deploy/release.sh`, add execute permission so it can run, and execute it to generate `/tmp/deploy.ok` containing `DEPLOY_READY`.",
+    "expected_output": "`/opt/deploy/release.sh` is executable and `/tmp/deploy.ok` contains `DEPLOY_READY`.",
+    "commands_covered": ["ls", "chmod", "bash"],
+    "hints": [
+      "Check current permissions with `ls -l /opt/deploy/release.sh`.",
+      "Grant execute permission using `sudo chmod +x /opt/deploy/release.sh` (or `755`).",
+      "Execute it with `/opt/deploy/release.sh`."
+    ],
+    "solution_explanation": "Linux refuses to execute a script directly unless an execute bit (`x`) is set for the caller. Granting `+x` (or `755`) enables direct execution, allowing the script to emit `/tmp/deploy.ok`.",
+    "solution_commands": [
+      "ls -l /opt/deploy/release.sh",
+      "sudo chmod +x /opt/deploy/release.sh",
+      "/opt/deploy/release.sh"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/opt/deploy", "mode": "755" },
+      {
+        "kind": "write_file",
+        "path": "/opt/deploy/release.sh",
+        "content": "#!/bin/bash\necho DEPLOY_READY > /tmp/deploy.ok\necho Deployment complete.\n",
+        "mode": "644"
+      }
+    ],
+    "checks": [
+      { "kind": "file_executable", "path": "/opt/deploy/release.sh" },
+      { "kind": "file_contains", "path": "/tmp/deploy.ok", "value": "DEPLOY_READY" }
+    ]
+  },
+  {
+    "id": "ch-disk-space",
+    "number": 2,
+    "title": "Disk Space Investigation",
+    "track_id": "sysadmin",
+    "difficulty": "Beginner",
+    "estimated_min": 7,
+    "xp": 140,
+    "scenario": "Monitoring warns that `/var` is filling up because leftover temporary cache dumps were never pruned. Critical database data in `/var/lib/nexapp/db.dat` must remain untouched.",
+    "prompt": "Find the large temporary dumps under `/var/cache/nexapp`, delete `dump_a.tmp` and `dump_b.tmp`, keep `/var/lib/nexapp/db.dat` safe, and write `nexapp` into `/tmp/disk_report.txt`.",
+    "expected_output": "Both `.tmp` cache dumps removed, `db.dat` preserved, and `/tmp/disk_report.txt` records `nexapp`.",
+    "commands_covered": ["du", "find", "rm", "echo"],
+    "hints": [
+      "Inspect disk consumption with `du -sh /var/cache/nexapp /var/lib/nexapp` or `find /var -name '*.tmp'`.",
+      "Remove only the `.tmp` files under `/var/cache/nexapp/`.",
+      "Write `nexapp` into `/tmp/disk_report.txt`."
+    ],
+    "solution_explanation": "Comparing directory usage with `du` and locating `.tmp` artifacts with `find` lets you reclaim space safely without endangering stateful database files under `/var/lib`.",
+    "solution_commands": [
+      "du -sh /var/cache/nexapp /var/lib/nexapp",
+      "sudo rm /var/cache/nexapp/dump_a.tmp /var/cache/nexapp/dump_b.tmp",
+      "echo nexapp > /tmp/disk_report.txt"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/var/cache/nexapp", "mode": "755" },
+      { "kind": "mkdir", "path": "/var/lib/nexapp", "mode": "755" },
+      { "kind": "write_file", "path": "/var/cache/nexapp/dump_a.tmp", "content": "TEMP_DUMP_A_PAYLOAD_DATA\n", "mode": "644" },
+      { "kind": "write_file", "path": "/var/cache/nexapp/dump_b.tmp", "content": "TEMP_DUMP_B_PAYLOAD_DATA\n", "mode": "644" },
+      { "kind": "write_file", "path": "/var/lib/nexapp/db.dat", "content": "PRODUCTION_RECORDS_DO_NOT_DELETE\n", "mode": "644" }
+    ],
+    "checks": [
+      { "kind": "file_not_exists", "value": "/var/cache/nexapp/dump_a.tmp" },
+      { "kind": "file_not_exists", "value": "/var/cache/nexapp/dump_b.tmp" },
+      { "kind": "file_exists", "value": "/var/lib/nexapp/db.dat" },
+      { "kind": "file_contains", "path": "/tmp/disk_report.txt", "value": "nexapp" }
+    ]
+  },
+  {
+    "id": "ch-service-troubleshoot",
+    "number": 3,
+    "title": "Service Troubleshooting",
+    "track_id": "troubleshooting",
+    "difficulty": "Intermediate",
+    "estimated_min": 8,
+    "xp": 160,
+    "scenario": "Users report HTTP errors on the local web server. Recent journal entries mention a permission error on `/var/www/html/index.html`, and `nginx.service` is stopped.",
+    "prompt": "Inspect `systemctl status nginx` and `journalctl -u nginx`, fix `/var/www/html/index.html` permissions to `644`, and start `nginx.service`.",
+    "expected_output": "`nginx.service` is active and `/var/www/html/index.html` has mode `0644`.",
+    "commands_covered": ["systemctl", "journalctl", "chmod", "ls"],
+    "hints": [
+      "Run `systemctl status nginx` and `journalctl -u nginx` to inspect failure details.",
+      "Fix permissions using `sudo chmod 644 /var/www/html/index.html`.",
+      "Start the service with `sudo systemctl start nginx`."
+    ],
+    "solution_explanation": "Web servers fail to serve assets locked to `600 root:root` (returning 403 Forbidden). Combining `journalctl` inspection, `chmod 644`, and `systemctl start nginx` restores service cleanly.",
+    "solution_commands": [
+      "systemctl status nginx",
+      "journalctl -u nginx",
+      "sudo chmod 644 /var/www/html/index.html",
+      "sudo systemctl start nginx"
+    ],
+    "setup_vfs": [
+      { "kind": "stop_service", "service": "nginx.service" },
+      {
+        "kind": "add_journal_log",
+        "unit": "nginx.service",
+        "priority": "err",
+        "message": "open() \"/var/www/html/index.html\" failed (13: Permission denied)"
+      },
+      {
+        "kind": "write_file",
+        "path": "/var/www/html/index.html",
+        "content": "<h1>Service Restored</h1>\n",
+        "mode": "600",
+        "owner": "root",
+        "group": "root"
+      }
+    ],
+    "checks": [
+      { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" },
+      { "kind": "service_active", "value": "nginx.service" }
+    ]
+  },
+  {
+    "id": "ch-log-investigation",
+    "number": 4,
+    "title": "Log Investigation",
+    "track_id": "cli-tools",
+    "difficulty": "Intermediate",
+    "estimated_min": 8,
+    "xp": 160,
+    "scenario": "A brief production slowdown generated hundreds of entries spread across `/var/log/apps/api.log`, `/var/log/apps/auth.log`, and `/var/log/apps/worker.log`. Find the exact `CRITICAL` error code hidden in those logs.",
+    "prompt": "Search all logs under `/var/log/apps/` for `CRITICAL` errors and write the matching error line(s) containing the error code into `/tmp/critical_summary.txt`.",
+    "expected_output": "`/tmp/critical_summary.txt` contains `ERR_DB_POOL_EXHAUSTED`.",
+    "commands_covered": ["grep", "find", "awk", "cat"],
+    "hints": [
+      "Use `grep -rn CRITICAL /var/log/apps/` to search recursively with filenames and line numbers.",
+      "Redirect the matching output to `/tmp/critical_summary.txt`."
+    ],
+    "solution_explanation": "`grep -rn CRITICAL /var/log/apps/` searches across every file recursively in one pass, surfacing `ERR_DB_POOL_EXHAUSTED` inside `worker.log` without opening each file manually.",
+    "solution_commands": [
+      "grep -rn CRITICAL /var/log/apps/ > /tmp/critical_summary.txt",
+      "cat /tmp/critical_summary.txt"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/var/log/apps", "mode": "755" },
+      { "kind": "write_file", "path": "/var/log/apps/api.log", "content": "INFO GET /health 200\nWARN slow query 412ms\nINFO GET /items 200\n", "mode": "644" },
+      { "kind": "write_file", "path": "/var/log/apps/auth.log", "content": "INFO user login ok\nWARN invalid password attempt\nINFO token refreshed\n", "mode": "644" },
+      { "kind": "write_file", "path": "/var/log/apps/worker.log", "content": "INFO job queued\nCRITICAL connection failure: ERR_DB_POOL_EXHAUSTED\nINFO backoff 5s\n", "mode": "644" }
+    ],
+    "checks": [
+      { "kind": "file_contains", "path": "/tmp/critical_summary.txt", "value": "ERR_DB_POOL_EXHAUSTED" }
+    ]
+  },
+  {
+    "id": "ch-network-troubleshoot",
+    "number": 5,
+    "title": "Network Troubleshooting",
+    "track_id": "networking",
+    "difficulty": "Intermediate",
+    "estimated_min": 8,
+    "xp": 170,
+    "scenario": "A client reports that SSH on port 22 responds, but HTTP on `localhost:80` fails to answer. Diagnose the stopped listener and confirm recovery.",
+    "prompt": "Check listening ports (`ss -tuln`) and interfaces (`ip addr`), bring up the web listener (`nginx.service`), and save the output of `curl -I http://localhost` to `/tmp/net_diag.txt`.",
+    "expected_output": "`nginx.service` is active and `/tmp/net_diag.txt` contains `200` or `OK`.",
+    "commands_covered": ["ss", "ip", "systemctl", "curl"],
+    "hints": [
+      "Run `ss -tuln` to notice port 80 is missing while port 22 is open.",
+      "Start the web server with `sudo systemctl start nginx`.",
+      "Probe and save headers: `curl -I http://localhost > /tmp/net_diag.txt`."
+    ],
+    "solution_explanation": "Confirming port 22 works while port 80 is closed isolates the fault to the web daemon rather than the network interface. Starting `nginx` reopens port 80 and `curl -I` confirms HTTP 200.",
+    "solution_commands": [
+      "ss -tuln",
+      "sudo systemctl start nginx",
+      "curl -I http://localhost > /tmp/net_diag.txt"
+    ],
+    "setup_vfs": [
+      { "kind": "start_service", "service": "ssh.service" },
+      { "kind": "stop_service", "service": "nginx.service" }
+    ],
+    "checks": [
+      { "kind": "service_active", "value": "nginx.service" },
+      { "kind": "file_contains_any", "path": "/tmp/net_diag.txt", "values": ["200", "OK"] }
+    ]
+  },
+  {
+    "id": "ch-user-permissions",
+    "number": 6,
+    "title": "User Permissions",
+    "track_id": "permissions",
+    "difficulty": "Intermediate",
+    "estimated_min": 8,
+    "xp": 180,
+    "scenario": "A security audit flagged `/srv/shared/secret.key` as world-readable/writable (`777 root:root`) and `/srv/shared/app.conf` as unreadable by `www-data` (`600 root:root`).",
+    "prompt": "Fix ownership of `/srv/shared/app.conf` to `www-data:www-data` with mode `644` (or `640`), and lock down `/srv/shared/secret.key` to owner `www-data` with mode `600`.",
+    "expected_output": "`app.conf` owned by `www-data:www-data` (mode `644`/`640`) and `secret.key` owned by `www-data` (mode `600`).",
+    "commands_covered": ["ls", "chown", "chmod", "stat"],
+    "hints": [
+      "Inspect existing permissions with `ls -la /srv/shared`.",
+      "Use `sudo chown www-data:www-data /srv/shared/app.conf /srv/shared/secret.key`.",
+      "Set modes with `sudo chmod 644 /srv/shared/app.conf` and `sudo chmod 600 /srv/shared/secret.key`."
+    ],
+    "solution_explanation": "Least-privilege security keeps private keys strictly `600` owned by the service account (`www-data`), while service configs use `644` or `640` so the daemon can read them safely.",
+    "solution_commands": [
+      "ls -la /srv/shared",
+      "sudo chown www-data:www-data /srv/shared/app.conf /srv/shared/secret.key",
+      "sudo chmod 644 /srv/shared/app.conf",
+      "sudo chmod 600 /srv/shared/secret.key"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/srv/shared", "mode": "755" },
+      { "kind": "write_file", "path": "/srv/shared/secret.key", "content": "PRIVATE_SIM_KEY\n", "mode": "777", "owner": "root", "group": "root" },
+      { "kind": "write_file", "path": "/srv/shared/app.conf", "content": "workers=4\n", "mode": "600", "owner": "root", "group": "root" }
+    ],
+    "checks": [
+      { "kind": "file_owner", "path": "/srv/shared/secret.key", "value": "www-data" },
+      { "kind": "file_mode", "path": "/srv/shared/secret.key", "value": "600" },
+      { "kind": "file_owner", "path": "/srv/shared/app.conf", "value": "www-data" },
+      { "kind": "file_group", "path": "/srv/shared/app.conf", "value": "www-data" },
+      { "kind": "file_mode_one_of", "path": "/srv/shared/app.conf", "values": ["644", "640"] }
+    ]
+  },
+  {
+    "id": "ch-runaway-process",
+    "number": 7,
+    "title": "Runaway Process Recovery",
+    "track_id": "processes",
+    "difficulty": "Intermediate",
+    "estimated_min": 6,
+    "xp": 150,
+    "scenario": "A buggy background job (`python3 /opt/apps/leaky_worker.py`) is consuming simulated memory. Stop it cleanly without disrupting `nginx.service`.",
+    "prompt": "Find the PID of `leaky_worker.py` with `ps aux`, terminate it (`kill` or `pkill`), and keep `nginx.service` running.",
+    "expected_output": "`leaky_worker.py` is no longer running and `nginx.service` remains active.",
+    "commands_covered": ["ps", "grep", "kill", "pkill", "systemctl"],
+    "hints": [
+      "Find the job via `ps aux | grep leaky_worker`.",
+      "Terminate it with `kill <pid>` or `pkill leaky_worker`."
+    ],
+    "solution_explanation": "Filtering the process table identifies the exact runaway worker PID so you can terminate it cleanly without affecting unrelated production services.",
+    "solution_commands": [
+      "ps aux | grep leaky_worker",
+      "pkill leaky_worker",
+      "systemctl status nginx"
+    ],
+    "setup_vfs": [
+      { "kind": "spawn_process", "user": "learner", "command": "python3 /opt/apps/leaky_worker.py" },
+      { "kind": "start_service", "service": "nginx.service" }
+    ],
+    "checks": [
+      { "kind": "process_absent", "value": "leaky_worker.py" },
+      { "kind": "service_active", "value": "nginx.service" }
+    ]
+  },
+  {
+    "id": "ch-bash-log-rotator",
+    "number": 8,
+    "title": "Automated Log Archiver Script",
+    "track_id": "scripting",
+    "difficulty": "Advanced",
+    "estimated_min": 10,
+    "xp": 220,
+    "scenario": "Your team wants a repeatable Bash script to archive incident logs stored under `/var/log/incident/` into a compressed tarball and stamp a status file.",
+    "prompt": "Create an executable script `~/archive_logs.sh` that archives `/var/log/incident` into `/tmp/incident_logs.tar.gz` and writes `ARCHIVE_OK` into `/tmp/archive_status.txt`, then run it.",
+    "expected_output": "`~/archive_logs.sh` is executable, `/tmp/incident_logs.tar.gz` exists, and `/tmp/archive_status.txt` contains `ARCHIVE_OK`.",
+    "commands_covered": ["bash", "chmod", "tar", "echo"],
+    "hints": [
+      "You can draft the script in the terminal or inside the **Scripts** Playground (`Ctrl+7`).",
+      "Use `tar -czf /tmp/incident_logs.tar.gz /var/log/incident && echo ARCHIVE_OK > /tmp/archive_status.txt`.",
+      "Make it executable (`chmod +x ~/archive_logs.sh`) and run it."
+    ],
+    "solution_explanation": "Wrapping the backup and status write inside an executable script chained with `&&` ensures `ARCHIVE_OK` is only recorded if the `.tar.gz` archive actually succeeded.",
+    "solution_commands": [
+      "echo -e '#!/bin/bash\\ntar -czf /tmp/incident_logs.tar.gz /var/log/incident && echo ARCHIVE_OK > /tmp/archive_status.txt' > ~/archive_logs.sh",
+      "chmod +x ~/archive_logs.sh",
+      "~/archive_logs.sh"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/var/log/incident", "mode": "755" },
+      { "kind": "write_file", "path": "/var/log/incident/trace1.log", "content": "event=restart ok\n", "mode": "644" },
+      { "kind": "write_file", "path": "/var/log/incident/trace2.log", "content": "event=recovered\n", "mode": "644" }
+    ],
+    "checks": [
+      { "kind": "file_executable", "path": "~/archive_logs.sh" },
+      { "kind": "file_exists", "value": "/tmp/incident_logs.tar.gz" },
+      { "kind": "file_contains", "path": "/tmp/archive_status.txt", "value": "ARCHIVE_OK" }
+    ]
+  }
+]

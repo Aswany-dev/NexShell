@@ -132,8 +132,98 @@ impl Parser {
             Some("if") => self.parse_if(),
             Some("for") => self.parse_for(),
             Some("while") => self.parse_while(),
-            _ => self.parse_simple().map(Command::Simple),
+            Some("function") => self.parse_keyword_function(),
+            _ => {
+                if self.starts_sh_function() {
+                    self.parse_sh_function()
+                } else {
+                    self.parse_simple().map(Command::Simple)
+                }
+            }
         }
+    }
+
+    fn starts_sh_function(&self) -> bool {
+        let Some(Token::Word(w)) = self.tokens.get(self.pos) else {
+            return false;
+        };
+        let Some(lit) = w.as_literal_keyword() else {
+            return false;
+        };
+        if let Some(prefix) = lit.strip_suffix("(){") {
+            return is_valid_ident(prefix);
+        }
+        if let Some(prefix) = lit.strip_suffix("()") {
+            return is_valid_ident(prefix);
+        }
+        if is_valid_ident(lit) {
+            if let Some(Token::Word(w2)) = self.tokens.get(self.pos + 1) {
+                return matches!(w2.as_literal_keyword(), Some("()") | Some("(){"));
+            }
+        }
+        false
+    }
+
+    fn parse_keyword_function(&mut self) -> Result<Command, String> {
+        self.expect_keyword("function")?;
+        let raw_name = match self.next() {
+            Some(Token::Word(w)) => w.raw_text(),
+            _ => return Err("syntax error: expected function name after `function'".into()),
+        };
+        let (name, opened_brace) = if let Some(n) = raw_name.strip_suffix("(){") {
+            (n.to_string(), true)
+        } else if let Some(n) = raw_name.strip_suffix("()") {
+            (n.to_string(), false)
+        } else if let Some(n) = raw_name.strip_suffix('{') {
+            (n.to_string(), true)
+        } else {
+            (raw_name, false)
+        };
+        if !is_valid_ident(&name) {
+            return Err(format!("syntax error: invalid function name `{}'", name));
+        }
+        let mut have_brace = opened_brace;
+        if !have_brace {
+            if matches!(self.peek_keyword(), Some("()")) {
+                self.pos += 1;
+            } else if matches!(self.peek_keyword(), Some("(){")) {
+                self.pos += 1;
+                have_brace = true;
+            }
+        }
+        self.finish_function_body(name, have_brace)
+    }
+
+    fn parse_sh_function(&mut self) -> Result<Command, String> {
+        let raw = match self.next() {
+            Some(Token::Word(w)) => w.raw_text(),
+            _ => return Err("syntax error: expected function definition".into()),
+        };
+        let (name, have_brace) = if let Some(n) = raw.strip_suffix("(){") {
+            (n.to_string(), true)
+        } else if let Some(n) = raw.strip_suffix("()") {
+            (n.to_string(), false)
+        } else {
+            let next_kw = self.peek_keyword().unwrap_or("");
+            let opened = next_kw == "(){";
+            self.pos += 1;
+            (raw, opened)
+        };
+        self.finish_function_body(name, have_brace)
+    }
+
+    fn finish_function_body(
+        &mut self,
+        name: String,
+        already_open: bool,
+    ) -> Result<Command, String> {
+        if !already_open {
+            self.skip_newlines();
+            self.expect_keyword("{")?;
+        }
+        let body = self.parse_list(&["}"])?;
+        self.expect_keyword("}")?;
+        Ok(Command::FunctionDef { name, body })
     }
 
     fn parse_if(&mut self) -> Result<Command, String> {
@@ -284,6 +374,15 @@ impl Parser {
     }
 }
 
+fn is_valid_ident(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 fn split_assignment(word: &Word) -> Option<(String, Word)> {
     use crate::lexer::WordPart;
     let first = word.0.first()?;
@@ -292,13 +391,7 @@ fn split_assignment(word: &Word) -> Option<(String, Word)> {
     };
     let eq_idx = lit.find('=')?;
     let name = &lit[..eq_idx];
-    if name.is_empty()
-        || !name
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
+    if !is_valid_ident(name) {
         return None;
     }
     let mut parts = Vec::new();

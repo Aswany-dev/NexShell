@@ -7,6 +7,7 @@ use crate::parser::parse;
 use crate::ShellSession;
 
 const MAX_SUBST_DEPTH: usize = 8;
+const MAX_FUNC_DEPTH: usize = 32;
 const MAX_LOOP_ITERATIONS: usize = 10_000;
 /// Hard cap on accumulated stdout or stderr per command execution (2 MiB).
 pub const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
@@ -45,6 +46,9 @@ pub fn eval_list(
 
     let mut skip_next = false;
     for item in &list.items {
+        if session.return_signal.is_some() {
+            break;
+        }
         if skip_next {
             skip_next = false;
             match item.op {
@@ -64,9 +68,11 @@ pub fn eval_list(
         if item.op == ListOp::Background {
             let cmd_label = "background job".to_string();
             let pid = session.processes.spawn(&session.user.username, &cmd_label);
-            let _ = push_capped(&mut out_all, &format!("[1] {}\n", pid));
+            let msg = format!("[1] {}\n", pid);
+            let _ = push_capped(&mut out_all, &msg);
             last_code = 0;
             session.last_exit_code = 0;
+            session.push_trace(depth, "command", format!("{} &", cmd_label), &msg, "", 0);
             continue;
         }
 
@@ -78,7 +84,7 @@ pub fn eval_list(
         if clr {
             cleared = true;
         }
-        if out_capped || err_capped {
+        if out_capped || err_capped || session.return_signal.is_some() {
             break;
         }
 
@@ -119,7 +125,7 @@ fn eval_pipeline(
         if clr {
             cleared = true;
         }
-        if is_last {
+        if is_last || session.return_signal.is_some() {
             return (o, err_all, last_code, cleared);
         }
         current_stdin = o;
@@ -136,12 +142,40 @@ fn eval_command(
 ) -> (String, String, i32, bool) {
     match cmd {
         Command::Simple(sc) => eval_simple(session, sc, stdin, depth),
+        Command::FunctionDef { name, body } => {
+            session.functions.insert(name.clone(), body.clone());
+            session.push_trace(
+                depth,
+                "function_def",
+                format!("function {}() {{ ... }}", name),
+                "",
+                "",
+                0,
+            );
+            (String::new(), String::new(), 0, false)
+        }
         Command::If {
             branches,
             else_body,
         } => {
-            for (cond, body) in branches {
+            for (idx, (cond, body)) in branches.iter().enumerate() {
                 let (mut o, mut e, code, mut clr) = eval_list(session, cond, stdin, depth);
+                let label = if idx == 0 { "if" } else { "elif" };
+                session.push_trace(
+                    depth,
+                    "if",
+                    format!(
+                        "{} condition -> {}",
+                        label,
+                        if code == 0 { "true" } else { "false" }
+                    ),
+                    &o,
+                    &e,
+                    code,
+                );
+                if session.return_signal.is_some() {
+                    return (o, e, code, clr);
+                }
                 if code == 0 {
                     let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
                     let _ = push_capped(&mut o, &bo);
@@ -151,6 +185,7 @@ fn eval_command(
                 }
             }
             if let Some(eb) = else_body {
+                session.push_trace(depth, "if", "else branch".into(), "", "", 0);
                 eval_list(session, eb, stdin, depth)
             } else {
                 (String::new(), String::new(), 0, false)
@@ -173,13 +208,14 @@ fn eval_command(
                     );
                     return (out, err, 1, clr);
                 }
-                session.env.insert(var.clone(), val);
+                session.env.insert(var.clone(), val.clone());
+                session.push_trace(depth, "for", format!("for {} = {}", var, val), "", "", 0);
                 let (o, e, c, cl) = eval_list(session, body, stdin, depth);
                 let out_capped = push_capped(&mut out, &o);
                 let err_capped = push_capped(&mut err, &e);
                 last = c;
                 clr |= cl;
-                if out_capped || err_capped {
+                if out_capped || err_capped || session.return_signal.is_some() {
                     break;
                 }
             }
@@ -204,7 +240,19 @@ fn eval_command(
                 let c_out_cap = push_capped(&mut out, &co);
                 let c_err_cap = push_capped(&mut err, &ce);
                 clr |= cclr;
-                if c_out_cap || c_err_cap || ccode != 0 {
+                session.push_trace(
+                    depth,
+                    "while",
+                    format!(
+                        "while iter {} -> {}",
+                        iters,
+                        if ccode == 0 { "true" } else { "false" }
+                    ),
+                    &co,
+                    &ce,
+                    ccode,
+                );
+                if c_out_cap || c_err_cap || ccode != 0 || session.return_signal.is_some() {
                     break;
                 }
                 let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
@@ -212,7 +260,7 @@ fn eval_command(
                 let b_err_cap = push_capped(&mut err, &be);
                 last = bcode;
                 clr |= bclr;
-                if b_out_cap || b_err_cap {
+                if b_out_cap || b_err_cap || session.return_signal.is_some() {
                     break;
                 }
             }
@@ -236,8 +284,14 @@ fn eval_simple(
 
     // Bare variable assignments persist into session env
     if sc.args.is_empty() && sc.redirects.is_empty() {
+        let mut summary_parts = Vec::new();
         for (k, v) in temp_env {
+            summary_parts.push(format!("{}={}", k, v));
             session.env.insert(k, v);
+        }
+        session.last_exit_code = 0;
+        if !summary_parts.is_empty() {
+            session.push_trace(depth, "assignment", summary_parts.join(" "), "", "", 0);
         }
         return (String::new(), String::new(), 0, false);
     }
@@ -274,6 +328,48 @@ fn eval_simple(
         }
     }
 
+    // Built-in shell keywords handled directly in evaluator (`return`, `local`) so command registry stays exact.
+    if expanded_args[0] == "return" {
+        let code = expanded_args
+            .get(1)
+            .and_then(|s| s.parse::<i32>().ok())
+            .unwrap_or(session.last_exit_code);
+        session.last_exit_code = code;
+        session.return_signal = Some(code);
+        session.push_trace(depth, "return", format!("return {}", code), "", "", code);
+        return (String::new(), String::new(), code, false);
+    }
+
+    if expanded_args[0] == "local" {
+        for item in &expanded_args[1..] {
+            let (name, val) = if let Some((k, v)) = item.split_once('=') {
+                (k, Some(v.to_string()))
+            } else {
+                (item.as_str(), None)
+            };
+            if let Some(frame) = session.local_scopes.last_mut() {
+                frame
+                    .entry(name.to_string())
+                    .or_insert_with(|| session.env.get(name).cloned());
+            }
+            if let Some(v) = val {
+                session.env.insert(name.to_string(), v);
+            } else {
+                session.env.entry(name.to_string()).or_default();
+            }
+        }
+        session.last_exit_code = 0;
+        session.push_trace(
+            depth,
+            "assignment",
+            format!("local {}", expanded_args[1..].join(" ")),
+            "",
+            "",
+            0,
+        );
+        return (String::new(), String::new(), 0, false);
+    }
+
     // Prepare input redirection
     let mut effective_stdin = pipeline_stdin.to_string();
     for r in &sc.redirects {
@@ -304,8 +400,59 @@ fn eval_simple(
     session.parsed_commands_acc.push(cmd_name.clone());
     let args: Vec<String> = expanded_args[1..].to_vec();
 
-    let mut result: CommandOutput =
-        dispatch_command(session, &cmd_name, &args, &effective_stdin, depth);
+    // Check user-defined Bash function before built-in command dispatch
+    let (mut result, is_func_call) = if let Some(func_body) =
+        session.functions.get(&cmd_name).cloned()
+    {
+        if depth >= MAX_FUNC_DEPTH {
+            (
+                CommandOutput {
+                    stdout: String::new(),
+                    stderr: format!(
+                        "bash: {}: function recursion limit exceeded (safety guard)\n",
+                        cmd_name
+                    ),
+                    exit_code: 1,
+                    cleared: false,
+                },
+                true,
+            )
+        } else {
+            session.push_trace(depth, "function_call", expanded_args.join(" "), "", "", 0);
+            session.local_scopes.push(std::collections::BTreeMap::new());
+            let prev_args = std::mem::replace(&mut session.positional_args, args.clone());
+            let prev_ret = session.return_signal.take();
+            let (fo, fe, fcode, fclr) = eval_list(session, &func_body, &effective_stdin, depth + 1);
+            let ret_override = session.return_signal.take();
+            session.return_signal = prev_ret;
+            session.positional_args = prev_args;
+            if let Some(frame) = session.local_scopes.pop() {
+                for (k, prev_val) in frame {
+                    if let Some(v) = prev_val {
+                        session.env.insert(k, v);
+                    } else {
+                        session.env.remove(&k);
+                    }
+                }
+            }
+            let final_code = ret_override.unwrap_or(fcode);
+            session.last_exit_code = final_code;
+            (
+                CommandOutput {
+                    stdout: fo,
+                    stderr: fe,
+                    exit_code: final_code,
+                    cleared: fclr,
+                },
+                true,
+            )
+        }
+    } else {
+        (
+            dispatch_command(session, &cmd_name, &args, &effective_stdin, depth),
+            false,
+        )
+    };
 
     // Restore per-command env overrides
     for (k, prev) in saved_env {
@@ -411,10 +558,22 @@ fn eval_simple(
         }
     }
 
+    session.last_exit_code = result.exit_code;
+    if !is_func_call {
+        session.push_trace(
+            depth,
+            "command",
+            expanded_args.join(" "),
+            &stdout,
+            &stderr,
+            result.exit_code,
+        );
+    }
+
     (stdout, stderr, result.exit_code, result.cleared)
 }
 
-/// Expands a word with variables, command substitution, tilde, and VFS globs (only on unquoted segments).
+/// Expands a word with variables, command substitution, arithmetic, tilde, and VFS globs (only on unquoted segments).
 fn expand_word(session: &mut ShellSession, word: &Word, depth: usize) -> Vec<String> {
     let mut expanded = String::new();
     let mut allow_glob = false;
@@ -433,7 +592,7 @@ fn expand_word(session: &mut ShellSession, word: &Word, depth: usize) -> Vec<Str
                     expanded.push_str(&expand_part(session, ip, depth));
                 }
             }
-            WordPart::Variable(_) | WordPart::CmdSubst(_) => {
+            WordPart::Variable(_) | WordPart::CmdSubst(_) | WordPart::Arith(_) => {
                 expanded.push_str(&expand_part(session, part, depth));
             }
         }
@@ -478,6 +637,7 @@ fn expand_part(session: &mut ShellSession, part: &WordPart, depth: usize) -> Str
             s
         }
         WordPart::Variable(name) => lookup_var(session, name),
+        WordPart::Arith(expr) => eval_arith(session, expr).to_string(),
         WordPart::CmdSubst(body) => {
             if depth >= MAX_SUBST_DEPTH {
                 return String::new();
@@ -492,6 +652,143 @@ fn expand_part(session: &mut ShellSession, part: &WordPart, depth: usize) -> Str
             out.trim_end_matches('\n').to_string()
         }
     }
+}
+
+/// Pure-Rust integer arithmetic evaluator supporting `+`, `-`, `*`, `/`, `%`, unary `+/-`, `(...)`, and variables.
+pub fn eval_arith(session: &ShellSession, expr: &str) -> i64 {
+    struct ArithParser<'a> {
+        bytes: &'a [u8],
+        pos: usize,
+        session: &'a ShellSession,
+    }
+    impl<'a> ArithParser<'a> {
+        fn skip_ws(&mut self) {
+            while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
+                self.pos += 1;
+            }
+        }
+        fn parse_expr(&mut self) -> i64 {
+            let mut val = self.parse_term();
+            loop {
+                self.skip_ws();
+                match self.bytes.get(self.pos).copied() {
+                    Some(b'+') => {
+                        self.pos += 1;
+                        val = val.wrapping_add(self.parse_term());
+                    }
+                    Some(b'-') => {
+                        self.pos += 1;
+                        val = val.wrapping_sub(self.parse_term());
+                    }
+                    _ => break,
+                }
+            }
+            val
+        }
+        fn parse_term(&mut self) -> i64 {
+            let mut val = self.parse_unary();
+            loop {
+                self.skip_ws();
+                match self.bytes.get(self.pos).copied() {
+                    Some(b'*') => {
+                        self.pos += 1;
+                        val = val.wrapping_mul(self.parse_unary());
+                    }
+                    Some(b'/') => {
+                        self.pos += 1;
+                        let rhs = self.parse_unary();
+                        val = if rhs == 0 { 0 } else { val.wrapping_div(rhs) };
+                    }
+                    Some(b'%') => {
+                        self.pos += 1;
+                        let rhs = self.parse_unary();
+                        val = if rhs == 0 { 0 } else { val.wrapping_rem(rhs) };
+                    }
+                    _ => break,
+                }
+            }
+            val
+        }
+        fn parse_unary(&mut self) -> i64 {
+            self.skip_ws();
+            match self.bytes.get(self.pos).copied() {
+                Some(b'+') => {
+                    self.pos += 1;
+                    self.parse_unary()
+                }
+                Some(b'-') => {
+                    self.pos += 1;
+                    self.parse_unary().wrapping_neg()
+                }
+                _ => self.parse_primary(),
+            }
+        }
+        fn parse_primary(&mut self) -> i64 {
+            self.skip_ws();
+            if self.bytes.get(self.pos) == Some(&b'(') {
+                self.pos += 1;
+                let v = self.parse_expr();
+                self.skip_ws();
+                if self.bytes.get(self.pos) == Some(&b')') {
+                    self.pos += 1;
+                }
+                return v;
+            }
+            if self.bytes.get(self.pos) == Some(&b'$') {
+                self.pos += 1;
+                if self.bytes.get(self.pos) == Some(&b'?') {
+                    self.pos += 1;
+                    return lookup_var(self.session, "?")
+                        .trim()
+                        .parse::<i64>()
+                        .unwrap_or(0);
+                }
+                let start = self.pos;
+                while self.pos < self.bytes.len()
+                    && (self.bytes[self.pos].is_ascii_alphanumeric()
+                        || self.bytes[self.pos] == b'_')
+                {
+                    self.pos += 1;
+                }
+                if start == self.pos {
+                    return 0;
+                }
+                let name = std::str::from_utf8(&self.bytes[start..self.pos]).unwrap_or("");
+                return lookup_var(self.session, name)
+                    .trim()
+                    .parse::<i64>()
+                    .unwrap_or(0);
+            }
+            self.parse_var_or_num()
+        }
+        fn parse_var_or_num(&mut self) -> i64 {
+            let start = self.pos;
+            while self.pos < self.bytes.len()
+                && (self.bytes[self.pos].is_ascii_alphanumeric() || self.bytes[self.pos] == b'_')
+            {
+                self.pos += 1;
+            }
+            if start == self.pos {
+                return 0;
+            }
+            let tok = std::str::from_utf8(&self.bytes[start..self.pos]).unwrap_or("");
+            if let Ok(n) = tok.parse::<i64>() {
+                n
+            } else {
+                lookup_var(self.session, tok)
+                    .trim()
+                    .parse::<i64>()
+                    .unwrap_or(0)
+            }
+        }
+    }
+
+    let mut p = ArithParser {
+        bytes: expr.as_bytes(),
+        pos: 0,
+        session,
+    };
+    p.parse_expr()
 }
 
 fn lookup_var(session: &ShellSession, name: &str) -> String {
