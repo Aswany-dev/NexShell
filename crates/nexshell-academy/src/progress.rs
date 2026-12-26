@@ -1,0 +1,456 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use chrono::{NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MasteryTier {
+    Novice,
+    Practicing,
+    Proficient,
+    Mastered,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CommandStats {
+    pub executions: u32,
+    pub successes: u32,
+    pub errors: u32,
+    pub flags_used: BTreeSet<String>,
+    pub last_used: Option<String>,
+}
+
+impl CommandStats {
+    pub fn tier(&self) -> MasteryTier {
+        if self.successes >= 15 && self.flags_used.len() >= 2 {
+            MasteryTier::Mastered
+        } else if self.successes >= 6 {
+            MasteryTier::Proficient
+        } else if self.executions >= 2 {
+            MasteryTier::Practicing
+        } else {
+            MasteryTier::Novice
+        }
+    }
+
+    pub fn needs_practice(&self) -> bool {
+        self.executions >= 2 && self.errors * 2 >= self.executions
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AchievementDef {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub xp_bonus: u32,
+    pub icon: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnlockedAchievement {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub icon: String,
+    pub unlocked_at: String,
+}
+
+pub fn achievement_catalog() -> &'static [AchievementDef] {
+    &[
+        AchievementDef {
+            id: "first_cmd",
+            title: "First Prompt",
+            description: "Execute your very first simulated Linux command.",
+            xp_bonus: 25,
+            icon: "terminal",
+        },
+        AchievementDef {
+            id: "ten_cmds",
+            title: "Warming Up",
+            description: "Run 10 successful commands.",
+            xp_bonus: 40,
+            icon: "zap",
+        },
+        AchievementDef {
+            id: "fifty_cmds",
+            title: "Shell Regular",
+            description: "Run 50 successful commands.",
+            xp_bonus: 80,
+            icon: "flame",
+        },
+        AchievementDef {
+            id: "hundred_cmds",
+            title: "Keyboard Warrior",
+            description: "Run 100 successful commands.",
+            xp_bonus: 150,
+            icon: "award",
+        },
+        AchievementDef {
+            id: "pipeline_builder",
+            title: "Pipe Dream",
+            description: "Chain commands with a pipe `|`.",
+            xp_bonus: 50,
+            icon: "git-merge",
+        },
+        AchievementDef {
+            id: "first_sudo",
+            title: "With Great Power",
+            description: "Execute an administrative command with `sudo`.",
+            xp_bonus: 40,
+            icon: "shield",
+        },
+        AchievementDef {
+            id: "permission_pro",
+            title: "Mode Master",
+            description: "Use `chmod` successfully 3 times.",
+            xp_bonus: 60,
+            icon: "lock",
+        },
+        AchievementDef {
+            id: "archivist",
+            title: "Backup Engineer",
+            description: "Create or extract a real `.tar.gz` archive with `tar`.",
+            xp_bonus: 60,
+            icon: "archive",
+        },
+        AchievementDef {
+            id: "service_ops",
+            title: "Daemon Tamer",
+            description: "Manage a simulated service with `systemctl`.",
+            xp_bonus: 50,
+            icon: "server",
+        },
+        AchievementDef {
+            id: "distro_hopper",
+            title: "Distro Hopper",
+            description: "Explore at least 3 different Linux distribution profiles.",
+            xp_bonus: 80,
+            icon: "layers",
+        },
+        AchievementDef {
+            id: "first_exercise",
+            title: "Hands On",
+            description: "Complete your first interactive Academy exercise.",
+            xp_bonus: 50,
+            icon: "check-circle",
+        },
+        AchievementDef {
+            id: "first_lesson",
+            title: "Scholar",
+            description: "Complete all requirements for your first full lesson.",
+            xp_bonus: 100,
+            icon: "book-open",
+        },
+        AchievementDef {
+            id: "first_challenge",
+            title: "Lab Breaker",
+            description: "Solve an unguided practical challenge.",
+            xp_bonus: 120,
+            icon: "trophy",
+        },
+        AchievementDef {
+            id: "five_lessons",
+            title: "Rising Sysadmin",
+            description: "Complete 5 Academy lessons.",
+            xp_bonus: 180,
+            icon: "compass",
+        },
+        AchievementDef {
+            id: "streak_3",
+            title: "Consistent",
+            description: "Maintain a 3-day learning streak.",
+            xp_bonus: 100,
+            icon: "calendar",
+        },
+        AchievementDef {
+            id: "daily_goal",
+            title: "Goal Crusher",
+            description: "Hit your daily XP learning goal.",
+            xp_bonus: 60,
+            icon: "target",
+        },
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserProgress {
+    pub xp: u32,
+    pub daily_xp_goal: u32,
+    pub daily_log: BTreeMap<String, u32>,
+    pub current_streak: u32,
+    pub longest_streak: u32,
+    pub last_active_date: Option<String>,
+    pub total_commands: u32,
+    pub total_successes: u32,
+    pub distros_visited: BTreeSet<String>,
+    pub completed_exercises: BTreeSet<String>,
+    pub completed_challenges: BTreeSet<String>,
+    pub passed_assessments: BTreeSet<String>,
+    pub completed_lessons: BTreeSet<String>,
+    pub command_mastery: BTreeMap<String, CommandStats>,
+    pub achievements: Vec<UnlockedAchievement>,
+}
+
+impl Default for UserProgress {
+    fn default() -> Self {
+        let mut distros_visited = BTreeSet::new();
+        distros_visited.insert("ubuntu".into());
+        Self {
+            xp: 0,
+            daily_xp_goal: 150,
+            daily_log: BTreeMap::new(),
+            current_streak: 0,
+            longest_streak: 0,
+            last_active_date: None,
+            total_commands: 0,
+            total_successes: 0,
+            distros_visited,
+            completed_exercises: BTreeSet::new(),
+            completed_challenges: BTreeSet::new(),
+            passed_assessments: BTreeSet::new(),
+            completed_lessons: BTreeSet::new(),
+            command_mastery: BTreeMap::new(),
+            achievements: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProgressSummary {
+    pub xp: u32,
+    pub level: u32,
+    pub level_title: String,
+    pub xp_in_level: u32,
+    pub xp_for_next_level: u32,
+    pub today_xp: u32,
+    pub daily_xp_goal: u32,
+    pub current_streak: u32,
+    pub longest_streak: u32,
+    pub completed_lessons_count: usize,
+    pub completed_exercises_count: usize,
+    pub completed_challenges_count: usize,
+    pub achievements_count: usize,
+    pub total_achievements: usize,
+}
+
+impl UserProgress {
+    pub fn level(&self) -> u32 {
+        (self.xp / 250) + 1
+    }
+
+    pub fn level_title(&self) -> &'static str {
+        match self.level() {
+            1..=2 => "Terminal Novice",
+            3..=4 => "Shell Apprentice",
+            5..=6 => "Filesystem Explorer",
+            7..=9 => "System Operator",
+            10..=14 => "Linux Power User",
+            _ => "Principal Sysadmin",
+        }
+    }
+
+    pub fn today_xp(&self) -> u32 {
+        let today = Utc::now().format("%Y-%m-%d").to_string();
+        self.daily_log.get(&today).copied().unwrap_or(0)
+    }
+
+    pub fn summary(&self) -> ProgressSummary {
+        let lvl = self.level();
+        ProgressSummary {
+            xp: self.xp,
+            level: lvl,
+            level_title: self.level_title().into(),
+            xp_in_level: self.xp % 250,
+            xp_for_next_level: 250,
+            today_xp: self.today_xp(),
+            daily_xp_goal: self.daily_xp_goal,
+            current_streak: self.current_streak,
+            longest_streak: self.longest_streak,
+            completed_lessons_count: self.completed_lessons.len(),
+            completed_exercises_count: self.completed_exercises.len(),
+            completed_challenges_count: self.completed_challenges.len(),
+            achievements_count: self.achievements.len(),
+            total_achievements: achievement_catalog().len(),
+        }
+    }
+
+    pub fn award_xp(
+        &mut self,
+        amount: u32,
+        date_override: Option<NaiveDate>,
+    ) -> Vec<UnlockedAchievement> {
+        let today = date_override.unwrap_or_else(|| Utc::now().date_naive());
+        let date_key = today.format("%Y-%m-%d").to_string();
+        self.xp += amount;
+        *self.daily_log.entry(date_key.clone()).or_insert(0) += amount;
+
+        if let Some(prev_str) = &self.last_active_date {
+            if let Ok(prev) = NaiveDate::parse_from_str(prev_str, "%Y-%m-%d") {
+                let diff = (today - prev).num_days();
+                if diff == 1 {
+                    self.current_streak += 1;
+                } else if diff > 1 {
+                    self.current_streak = 1;
+                }
+            }
+        } else {
+            self.current_streak = 1;
+        }
+        if self.current_streak > self.longest_streak {
+            self.longest_streak = self.current_streak;
+        }
+        self.last_active_date = Some(date_key);
+
+        self.evaluate_achievements(false)
+    }
+
+    pub fn record_command(
+        &mut self,
+        raw_input: &str,
+        parsed_cmds: &[String],
+        exit_code: i32,
+    ) -> Vec<UnlockedAchievement> {
+        self.total_commands += 1;
+        if exit_code == 0 {
+            self.total_successes += 1;
+        }
+        let now_str = Utc::now().to_rfc3339();
+        let flags: Vec<String> = raw_input
+            .split_whitespace()
+            .filter(|t| t.starts_with('-') && t.len() > 1)
+            .map(String::from)
+            .collect();
+
+        for cmd in parsed_cmds {
+            let entry = self.command_mastery.entry(cmd.clone()).or_default();
+            entry.executions += 1;
+            if exit_code == 0 {
+                entry.successes += 1;
+            } else {
+                entry.errors += 1;
+            }
+            for f in &flags {
+                entry.flags_used.insert(f.clone());
+            }
+            entry.last_used = Some(now_str.clone());
+        }
+
+        let used_pipe = raw_input.contains('|');
+        let mut unlocked = if exit_code == 0 {
+            self.award_xp(5, None)
+        } else {
+            Vec::new()
+        };
+        unlocked.extend(self.evaluate_achievements(used_pipe));
+        unlocked
+    }
+
+    pub fn record_distro_visit(&mut self, distro_id: &str) -> Vec<UnlockedAchievement> {
+        self.distros_visited.insert(distro_id.to_string());
+        self.evaluate_achievements(false)
+    }
+
+    pub fn mark_exercise_done(&mut self, id: &str, xp: u32) -> (bool, Vec<UnlockedAchievement>) {
+        if self.completed_exercises.insert(id.to_string()) {
+            (true, self.award_xp(xp, None))
+        } else {
+            (false, Vec::new())
+        }
+    }
+
+    pub fn mark_challenge_done(&mut self, id: &str, xp: u32) -> (bool, Vec<UnlockedAchievement>) {
+        if self.completed_challenges.insert(id.to_string()) {
+            (true, self.award_xp(xp, None))
+        } else {
+            (false, Vec::new())
+        }
+    }
+
+    pub fn mark_assessment_passed(
+        &mut self,
+        lesson_id: &str,
+        xp: u32,
+    ) -> (bool, Vec<UnlockedAchievement>) {
+        self.completed_lessons.insert(lesson_id.to_string());
+        if self.passed_assessments.insert(lesson_id.to_string()) {
+            (true, self.award_xp(xp, None))
+        } else {
+            (false, Vec::new())
+        }
+    }
+
+    fn evaluate_achievements(&mut self, used_pipe: bool) -> Vec<UnlockedAchievement> {
+        let mut newly = Vec::new();
+        let now = Utc::now().to_rfc3339();
+
+        for def in achievement_catalog() {
+            if self.achievements.iter().any(|a| a.id == def.id) {
+                continue;
+            }
+            let earned = match def.id {
+                "first_cmd" => self.total_commands >= 1,
+                "ten_cmds" => self.total_successes >= 10,
+                "fifty_cmds" => self.total_successes >= 50,
+                "hundred_cmds" => self.total_successes >= 100,
+                "pipeline_builder" => used_pipe,
+                "first_sudo" => self
+                    .command_mastery
+                    .get("sudo")
+                    .is_some_and(|s| s.executions >= 1),
+                "permission_pro" => self
+                    .command_mastery
+                    .get("chmod")
+                    .is_some_and(|s| s.successes >= 3),
+                "archivist" => self
+                    .command_mastery
+                    .get("tar")
+                    .is_some_and(|s| s.successes >= 1),
+                "service_ops" => self
+                    .command_mastery
+                    .get("systemctl")
+                    .is_some_and(|s| s.executions >= 1),
+                "distro_hopper" => self.distros_visited.len() >= 3,
+                "first_exercise" => !self.completed_exercises.is_empty(),
+                "first_lesson" => !self.completed_lessons.is_empty(),
+                "first_challenge" => !self.completed_challenges.is_empty(),
+                "five_lessons" => self.completed_lessons.len() >= 5,
+                "streak_3" => self.current_streak >= 3,
+                "daily_goal" => self.today_xp() >= self.daily_xp_goal,
+                _ => false,
+            };
+            if earned {
+                self.xp += def.xp_bonus;
+                let u = UnlockedAchievement {
+                    id: def.id.into(),
+                    title: def.title.into(),
+                    description: def.description.into(),
+                    icon: def.icon.into(),
+                    unlocked_at: now.clone(),
+                };
+                self.achievements.push(u.clone());
+                newly.push(u);
+            }
+        }
+        newly
+    }
+
+    pub fn save_to_file(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        let payload = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        fs::write(&tmp, payload).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path) -> Result<Self, String> {
+        let raw = fs::read(path).map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+}

@@ -1,0 +1,22 @@
+pub mod assistant;
+pub mod command_db;
+pub mod loader;
+pub mod progress;
+pub mod schema;
+pub mod verifier;
+
+pub use assistant::{
+    analyze_input, diagnose_error, AssistantMode, CompletionItem, ContextualHint, ErrorDiagnosis,
+    HighlightedToken, InputAnalysis,
+};
+pub use command_db::{all_commands, find_command, CommandDoc, FlagDoc};
+pub use loader::LessonCatalog;
+pub use progress::{
+    achievement_catalog, AchievementDef, CommandStats, MasteryTier, ProgressSummary,
+    UnlockedAchievement, UserProgress,
+};
+pub use schema::{
+    AssessmentQuestion, Challenge, CheckRule, CommonMistake, Exercise, Lesson, LessonExample,
+    LessonSummary, LevelIndex, LevelPack, VfsSetupAction,
+};
+pub use verifier::{apply_setup, strip_ansi, verify_checks, CheckResult, VerificationReport};

@@ -1,0 +1,489 @@
+{
+  "level": 6,
+  "title": "Professional Challenges",
+  "description": "Solve realistic multi-command Linux production incidents: outage triage, SSH brute-force forensics, backup recovery, and release automation.",
+  "lessons": [
+    {
+      "id": "l6-nginx-triage",
+      "level": 6,
+      "order": 1,
+      "title": "Incident Lab: Web Outage Triage",
+      "summary": "Diagnose a downed web service, fix broken permissions, inspect logs, and restore HTTP 200.",
+      "duration_min": 15,
+      "xp_reward": 260,
+      "commands_covered": ["systemctl", "journalctl", "curl", "chmod", "chown"],
+      "explanation": "Alerts just fired: the site on `localhost:80` stopped responding. Like an on-call SRE, diagnose methodically: check `systemctl status nginx`, inspect `journalctl -u nginx`, check `/var/www/html/index.html` permissions, fix ownership/permissions, start `nginx`, and confirm HTTP 200 with `curl -I http://localhost`.",
+      "why_it_exists": "Real outages rarely tell you which single command fixes them — you have to combine logs, permissions, service checks, and HTTP probes.",
+      "syntax": [
+        "systemctl status nginx",
+        "sudo systemctl start nginx",
+        "sudo chmod 644 /var/www/html/index.html",
+        "curl -I http://localhost"
+      ],
+      "examples": [
+        {
+          "command": "systemctl is-active nginx || sudo systemctl start nginx",
+          "output": "inactive",
+          "annotation": "Starts nginx automatically only if it is currently down."
+        }
+      ],
+      "hints": [
+        "First confirm `nginx.service` status and verify `/var/www/html/index.html` is world-readable (`644`).",
+        "Finish by verifying with `curl -I http://localhost`."
+      ],
+      "expected_output": "`nginx.service` is active, `index.html` has mode `0644`, and `curl -I http://localhost` returns `200 OK`.",
+      "common_mistakes": [
+        {
+          "mistake": "Restarting blindly without checking logs or permissions",
+          "why": "The service may come back up yet keep serving HTTP 403 Forbidden errors.",
+          "fix": "Verify both service health and document root permissions/ownership."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l6-ngx-e1",
+          "title": "Confirm outage via curl",
+          "prompt": "Verify the outage by running `systemctl status nginx` or `curl http://localhost`.",
+          "expected_output": "Output revealing `nginx.service` is inactive or connection refused.",
+          "hints": [
+            "Try `systemctl status nginx`."
+          ],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "stop_service", "service": "nginx.service" },
+            { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>NexShell Production OK</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+          ],
+          "checks": [
+            { "kind": "stdout_contains", "value": "inactive" }
+          ]
+        },
+        {
+          "id": "l6-ngx-e2",
+          "title": "Fix web root permissions & ownership",
+          "prompt": "Restore `/var/www/html/index.html` to owner `www-data:www-data` and permissions `644`.",
+          "expected_output": "Owner is `www-data` and mode is `0644`.",
+          "hints": [
+            "Use `sudo chown www-data:www-data /var/www/html/index.html` and `sudo chmod 644 /var/www/html/index.html`."
+          ],
+          "xp": 60,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>NexShell Production OK</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+          ],
+          "checks": [
+            { "kind": "file_owner", "path": "/var/www/html/index.html", "value": "www-data" },
+            { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" }
+          ]
+        },
+        {
+          "id": "l6-ngx-e3",
+          "title": "Restore nginx and verify HTTP 200",
+          "prompt": "Start `nginx.service` and confirm `curl -I http://localhost` returns `HTTP/1.1 200 OK`.",
+          "expected_output": "`HTTP/1.1 200 OK`",
+          "hints": [
+            "Run `sudo systemctl start nginx && curl -I http://localhost`."
+          ],
+          "xp": 65,
+          "setup_vfs": [
+            { "kind": "stop_service", "service": "nginx.service" }
+          ],
+          "checks": [
+            { "kind": "service_active", "value": "nginx.service" },
+            { "kind": "stdout_contains", "value": "200 OK" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l6-ngx-ch",
+        "title": "Full Outage Recovery",
+        "prompt": "Recover the entire incident end-to-end: ensure `nginx` is active, `/var/www/html/index.html` is owned by `www-data` with mode `644`, and write a short report containing `RESOLVED` to `/tmp/incident_nginx.txt`.",
+        "expected_output": "Healthy nginx, fixed asset permissions, and `/tmp/incident_nginx.txt`.",
+        "hints": [
+          "Verify every step before recording `RESOLVED`."
+        ],
+        "xp": 110,
+        "setup_vfs": [
+          { "kind": "stop_service", "service": "nginx.service" },
+          { "kind": "write_file", "path": "/var/www/html/index.html", "content": "<h1>Recovered!</h1>\n", "mode": "600", "owner": "root", "group": "root" }
+        ],
+        "checks": [
+          { "kind": "service_active", "value": "nginx.service" },
+          { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" },
+          { "kind": "file_contains", "path": "/tmp/incident_nginx.txt", "value": "RESOLVED" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l6-ngx-q1",
+          "question": "If nginx is running but returns 403 Forbidden on `index.html`, what should you inspect first?",
+          "options": ["CPU load", "File permissions and ownership on `/var/www/html/index.html`", "DNS TTL", "Swap space"],
+          "correct_index": 1,
+          "explanation": "If the `www-data` worker cannot read the file (e.g. `600 root:root`), nginx responds with 403."
+        },
+        {
+          "id": "l6-ngx-q2",
+          "question": "Which command verifies HTTP status headers locally?",
+          "options": ["ping -c 1 localhost", "curl -I http://localhost", "ls -l /etc/nginx", "free -h"],
+          "correct_index": 1,
+          "explanation": "`curl -I` displays the exact HTTP status line and response headers."
+        }
+      ]
+    },
+    {
+      "id": "l6-auth-forensics",
+      "level": 6,
+      "order": 2,
+      "title": "Incident Lab: Auth Log Forensics",
+      "summary": "Investigate SSH brute-force attempts in `/var/log/auth.log` and identify the top attacking IP.",
+      "duration_min": 15,
+      "xp_reward": 260,
+      "commands_covered": ["grep", "awk", "sort", "uniq", "head"],
+      "explanation": "Security monitors flagged repeated SSH authentication failures in `/var/log/auth.log`. Use Unix text pipelines (`grep`, `awk`, `sort`, `uniq -c`, `sort -rn`) to isolate failed login lines, count offending IP addresses, identify the top source IP, and record your findings in an incident report.",
+      "why_it_exists": "Fast log triage during a security incident separates true compromises from background internet scanning without waiting for SIEM indexing.",
+      "syntax": [
+        "grep \"Failed password\" /var/log/auth.log",
+        "awk '{print $(NF-3)}' | sort | uniq -c | sort -rn"
+      ],
+      "examples": [
+        {
+          "command": "grep \"Failed password\" /var/log/auth.log | grep -o '[0-9.]\\+\\.[0-9]\\+' | sort | uniq -c | sort -rn",
+          "output": "      3 198.51.100.23\n      2 203.0.113.44",
+          "annotation": "Ranks attacker IP addresses by failed SSH attempt count."
+        }
+      ],
+      "hints": [
+        "Look closely at `/var/log/auth.log` — notice two distinct TEST-NET source IPs.",
+        "Use `grep -o` or `awk` to isolate IP addresses cleanly."
+      ],
+      "expected_output": "Report accurately identifying `198.51.100.23` as the top source of failed SSH logins.",
+      "common_mistakes": [
+        {
+          "mistake": "Forgetting to filter out `Accepted publickey` lines",
+          "why": "Mixing legitimate logins with failures skews forensic counts.",
+          "fix": "Always filter for `Failed password` first."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l6-auth-e1",
+          "title": "Isolate failed SSH logins",
+          "prompt": "Display only the `Failed password` entries from `/var/log/auth.log`.",
+          "expected_output": "5 failed password log lines.",
+          "hints": [
+            "Run `grep \"Failed password\" /var/log/auth.log`."
+          ],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "grep" },
+            { "kind": "stdout_contains", "value": "198.51.100.23" }
+          ]
+        },
+        {
+          "id": "l6-auth-e2",
+          "title": "Extract offending IP addresses",
+          "prompt": "Extract only the IP addresses from failed logins using `grep -o` or `awk` and count them with `sort | uniq -c`.",
+          "expected_output": "Ranked counts for `198.51.100.23` and `203.0.113.44`.",
+          "hints": [
+            "Try: `grep \"Failed password\" /var/log/auth.log | grep -o '198\\.51\\.100\\.23\\|203\\.0\\.113\\.44' | sort | uniq -c`"
+          ],
+          "xp": 65,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "uniq" },
+            { "kind": "stdout_contains", "value": "198.51.100.23" }
+          ]
+        },
+        {
+          "id": "l6-auth-e3",
+          "title": "Confirm legitimate user login",
+          "prompt": "Search `/var/log/auth.log` for `Accepted publickey` to verify which user logged in legitimately.",
+          "expected_output": "Accepted publickey line from `10.10.0.2`.",
+          "hints": [
+            "Run `grep \"Accepted publickey\" /var/log/auth.log`."
+          ],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "stdout_contains", "value": "Accepted publickey" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l6-auth-ch",
+        "title": "Publish Forensics Summary",
+        "prompt": "Write the top offending IP address (`198.51.100.23`) to `/tmp/forensics/top_ip.txt`.",
+        "expected_output": "`/tmp/forensics/top_ip.txt` contains `198.51.100.23`.",
+        "hints": [
+          "Create `/tmp/forensics` first with `mkdir -p`."
+        ],
+        "xp": 100,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "file_contains", "path": "/tmp/forensics/top_ip.txt", "value": "198.51.100.23" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l6-auth-q1",
+          "question": "Which combination ranks duplicate values from highest to lowest frequency?",
+          "options": ["uniq | sort", "sort | uniq -c | sort -rn", "head | uniq -c", "wc -l | sort -u"],
+          "correct_index": 1,
+          "explanation": "`sort` groups duplicates, `uniq -c` counts them, and `sort -rn` sorts numerically descending."
+        },
+        {
+          "id": "l6-auth-q2",
+          "question": "Why are IPs like `198.51.100.23` used in NexShell logs?",
+          "options": ["They belong to live servers", "They are RFC 5737 documentation-reserved test addresses", "They are IPv6", "They are localhost aliases"],
+          "correct_index": 1,
+          "explanation": "RFC 5737 reserves `198.51.100.0/24` and `203.0.113.0/24` strictly for safe examples and documentation."
+        }
+      ]
+    },
+    {
+      "id": "l6-disk-backup",
+      "level": 6,
+      "order": 3,
+      "title": "Incident Lab: Disk & Backup Recovery",
+      "summary": "Find bloated logs, archive critical configs into `.tar.gz`, clean up temp clutter, and verify restoration.",
+      "duration_min": 15,
+      "xp_reward": 270,
+      "commands_covered": ["du", "find", "tar", "gzip", "rm"],
+      "explanation": "A staging node is filling up with stale cache files while important application configs need safe archival. Measure usage with `du -sh`, locate large or stale files with `find`, archive `/tmp/prod_cfg` into a real compressed `.tar.gz` backup, remove the bloat, and verify the archive contents with `tar -tzf`.",
+      "why_it_exists": "Deleting blind during a disk-full incident loses irrecoverable data. Always back up configs and verify archives before reclaiming space.",
+      "syntax": [
+        "du -sh /tmp/disk_lab/*",
+        "find /tmp/disk_lab -name \"*.tmp\"",
+        "tar -czf /tmp/backups/cfg.tar.gz /tmp/disk_lab/prod_cfg"
+      ],
+      "examples": [
+        {
+          "command": "tar -tzf /tmp/backups/cfg.tar.gz",
+          "output": "tmp/disk_lab/prod_cfg/app.conf",
+          "annotation": "Confirms archive integrity before cleanup."
+        }
+      ],
+      "hints": [
+        "Check both `prod_cfg` archive existence and removal of `stale.tmp`."
+      ],
+      "expected_output": "Verified `.tar.gz` backup created and stale temporary files purged.",
+      "common_mistakes": [
+        {
+          "mistake": "Skipping `tar -tzf` verification",
+          "why": "If the archive failed or missed files, you won't discover it until restore time.",
+          "fix": "Always inspect your backup archive before deleting originals."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l6-disk-e1",
+          "title": "Measure directory usage",
+          "prompt": "Inspect disk usage of `/tmp/disk_lab` using `du -sh /tmp/disk_lab`.",
+          "expected_output": "Summary size line for `/tmp/disk_lab`",
+          "hints": [
+            "Run `du -sh /tmp/disk_lab`."
+          ],
+          "xp": 45,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\nworkers=4\n" },
+            { "kind": "write_file", "path": "/tmp/disk_lab/cache/stale.tmp", "content": "STALE-DATA-1234567890\n" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "du" },
+            { "kind": "stdout_contains", "value": "disk_lab" }
+          ]
+        },
+        {
+          "id": "l6-disk-e2",
+          "title": "Archive critical configs",
+          "prompt": "Create `/tmp/disk_lab/cfg_backup.tar.gz` containing `/tmp/disk_lab/prod_cfg`.",
+          "expected_output": "Compressed archive `/tmp/disk_lab/cfg_backup.tar.gz` exists.",
+          "hints": [
+            "Use `tar -czf /tmp/disk_lab/cfg_backup.tar.gz /tmp/disk_lab/prod_cfg`."
+          ],
+          "xp": 65,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\nworkers=4\n" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "tar" },
+            { "kind": "file_exists", "value": "/tmp/disk_lab/cfg_backup.tar.gz" }
+          ]
+        },
+        {
+          "id": "l6-disk-e3",
+          "title": "Purge stale temporary cache",
+          "prompt": "Remove `/tmp/disk_lab/cache/stale.tmp` and verify it is gone.",
+          "expected_output": "`stale.tmp` no longer exists.",
+          "hints": [
+            "Run `rm /tmp/disk_lab/cache/stale.tmp`."
+          ],
+          "xp": 45,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/disk_lab/cache/stale.tmp", "content": "junk\n" }
+          ],
+          "checks": [
+            { "kind": "file_not_exists", "value": "/tmp/disk_lab/cache/stale.tmp" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l6-disk-ch",
+        "title": "Verify Archive Contents",
+        "prompt": "List the entries inside `/tmp/disk_lab/cfg_backup.tar.gz` using `tar -tzf` to confirm `app.conf` is safely archived.",
+        "expected_output": "Output contains `app.conf`.",
+        "hints": [
+          "Ensure you ran the backup exercise first, or create it again then inspect with `tar -tzf`."
+        ],
+        "xp": 100,
+        "setup_vfs": [
+          { "kind": "write_file", "path": "/tmp/disk_lab/prod_cfg/app.conf", "content": "mode=prod\n" }
+        ],
+        "checks": [
+          { "kind": "command_used", "value": "tar" },
+          { "kind": "file_exists", "value": "/tmp/disk_lab/cfg_backup.tar.gz" },
+          { "kind": "stdout_contains", "value": "app.conf" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l6-disk-q1",
+          "question": "Which command lists the files inside a `.tar.gz` without extracting it?",
+          "options": ["tar -xzf", "tar -tzf", "tar -czf", "gunzip -k"],
+          "correct_index": 1,
+          "explanation": "`-t` lists archive contents, `-z` decompresses gzip, `-f` specifies the archive file."
+        },
+        {
+          "id": "l6-disk-q2",
+          "question": "Why inspect backups before deleting source files?",
+          "options": ["It compresses further", "To guarantee the archive is valid and complete", "It speeds up rm", "It updates /etc/fstab"],
+          "correct_index": 1,
+          "explanation": "Verifying archive integrity avoids irreversible data loss."
+        }
+      ]
+    },
+    {
+      "id": "l6-release-script",
+      "level": 6,
+      "order": 4,
+      "title": "Capstone: End-to-End Release Pipeline",
+      "summary": "Combine directories, scripts, permissions, archiving, and health checks into a realistic release workflow.",
+      "duration_min": 18,
+      "xp_reward": 300,
+      "commands_covered": ["mkdir", "chmod", "tar", "bash", "systemctl", "echo"],
+      "explanation": "Congratulations on reaching the final capstone lab! You will build a complete simulated deployment workflow: prepare release folders, author & make executable a release script (`deploy.sh`), run it to produce a versioned `.tar.gz` bundle, confirm a critical service is active, and emit a `DEPLOY_SUCCESS` release marker.",
+      "why_it_exists": "Production engineering blends every skill from Levels 1–5 — paths, permissions, scripting, archiving, services, and verification — into one reliable workflow.",
+      "syntax": [
+        "mkdir -p /tmp/cap/releases",
+        "chmod +x /tmp/cap/deploy.sh",
+        "/tmp/cap/deploy.sh",
+        "tar -tzf /tmp/cap/releases/app-v1.tar.gz"
+      ],
+      "examples": [
+        {
+          "command": "chmod +x /tmp/cap/deploy.sh && /tmp/cap/deploy.sh",
+          "output": "DEPLOY_SUCCESS",
+          "annotation": "Marks the release script executable and triggers deployment."
+        }
+      ],
+      "hints": [
+        "Check `/tmp/cap/deploy.sh` with `cat` before executing it.",
+        "Make sure `nginx.service` is running as part of your release sign-off."
+      ],
+      "expected_output": "Executable `deploy.sh`, valid `app-v1.tar.gz` artifact, active `nginx`, and `DEPLOY_SUCCESS` marker.",
+      "common_mistakes": [
+        {
+          "mistake": "Running `./deploy.sh` before `chmod +x`",
+          "why": "Fails with exit code 126 `Permission denied`.",
+          "fix": "Grant execute permissions (`chmod 755` or `chmod +x`)."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l6-cap-e1",
+          "title": "Inspect the release script",
+          "prompt": "Read `/tmp/cap/deploy.sh` using `cat` to understand what it automates.",
+          "expected_output": "Shell script creating `app-v1.tar.gz` and writing `DEPLOY_SUCCESS`.",
+          "hints": [
+            "Run `cat /tmp/cap/deploy.sh`."
+          ],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/cap/src/app.txt", "content": "NexShell Capstone App v1.0.0\n" },
+            { "kind": "write_file", "path": "/tmp/cap/deploy.sh", "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n", "mode": "644" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "cat" },
+            { "kind": "stdout_contains", "value": "app-v1.tar.gz" }
+          ]
+        },
+        {
+          "id": "l6-cap-e2",
+          "title": "Make deploy.sh executable and execute",
+          "prompt": "Grant execute permissions to `/tmp/cap/deploy.sh` and run it.",
+          "expected_output": "Output `DEPLOY_SUCCESS` and archive `/tmp/cap/releases/app-v1.tar.gz` created.",
+          "hints": [
+            "Use `chmod +x /tmp/cap/deploy.sh && /tmp/cap/deploy.sh`."
+          ],
+          "xp": 80,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/cap/src/app.txt", "content": "NexShell Capstone App v1.0.0\n" },
+            { "kind": "write_file", "path": "/tmp/cap/deploy.sh", "content": "#!/bin/bash\nmkdir -p /tmp/cap/releases\ntar -czf /tmp/cap/releases/app-v1.tar.gz /tmp/cap/src\necho DEPLOY_SUCCESS > /tmp/cap/releases/STATUS\necho DEPLOY_SUCCESS\n", "mode": "644" }
+          ],
+          "checks": [
+            { "kind": "file_mode", "path": "/tmp/cap/deploy.sh", "value": "755" },
+            { "kind": "file_exists", "value": "/tmp/cap/releases/app-v1.tar.gz" },
+            { "kind": "file_contains", "path": "/tmp/cap/releases/STATUS", "value": "DEPLOY_SUCCESS" }
+          ]
+        },
+        {
+          "id": "l6-cap-e3",
+          "title": "Verify release tarball",
+          "prompt": "Inspect `/tmp/cap/releases/app-v1.tar.gz` with `tar -tzf`.",
+          "expected_output": "Listing includes `app.txt`.",
+          "hints": [
+            "Run `tar -tzf /tmp/cap/releases/app-v1.tar.gz`."
+          ],
+          "xp": 55,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "tar" },
+            { "kind": "stdout_contains", "value": "app.txt" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l6-cap-ch",
+        "title": "Production Sign-Off",
+        "prompt": "Confirm `nginx.service` is active and write `SIGNED_OFF` into `/tmp/cap/releases/APPROVAL`.",
+        "expected_output": "`nginx` active and `APPROVAL` file created.",
+        "hints": [
+          "Run `systemctl is-active nginx` and write `SIGNED_OFF` to `/tmp/cap/releases/APPROVAL`."
+        ],
+        "xp": 120,
+        "setup_vfs": [
+          { "kind": "mkdir", "path": "/tmp/cap/releases" }
+        ],
+        "checks": [
+          { "kind": "service_active", "value": "nginx.service" },
+          { "kind": "file_contains", "path": "/tmp/cap/releases/APPROVAL", "value": "SIGNED_OFF" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l6-cap-q1",
+          "question": "What exit code does Bash return when you attempt to execute a file lacking `+x` permission?",
+          "options": ["0", "44", "126", "404"],
+          "correct_index": 2,
+          "explanation": "Exit code 126 means 'command invoked cannot execute' (usually missing `+x` or wrong format)."
+        },
+        {
+          "id": "l6-cap-q2",
+          "question": "Which flag guarantees `mkdir` inside a deploy script succeeds even if the directory already exists?",
+          "options": ["-f", "-p", "-r", "-m"],
+          "correct_index": 1,
+          "explanation": "`mkdir -p` makes deployment scripts idempotent."
+        }
+      ]
+    }
+  ]
+}

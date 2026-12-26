@@ -1,0 +1,494 @@
+{
+  "level": 3,
+  "title": "System Administration",
+  "description": "Manage running processes, users and sudo auditing, systemd services and journals, plus disk usage and tar/gzip archives.",
+  "lessons": [
+    {
+      "id": "l3-proc",
+      "level": 3,
+      "order": 1,
+      "title": "Processes & Signals",
+      "summary": "Inspect running processes, spot resource hogs, and send termination signals safely.",
+      "duration_min": 10,
+      "xp_reward": 150,
+      "commands_covered": ["ps", "kill", "pkill", "top", "htop"],
+      "explanation": "Every running program on Linux is a process with a unique PID (Process ID). PID `1` is always `init`/`systemd`. Use `ps aux` to take a snapshot of all processes, `top`/`htop` for CPU/memory overview, and `kill PID` (default `SIGTERM`, graceful shutdown) or `kill -9 PID` (`SIGKILL`, forceful last resort) to stop misbehaving processes.",
+      "why_it_exists": "When a server freezes or a worker script loops endlessly, identifying its PID and terminating it cleanly keeps the rest of the system online without rebooting.",
+      "syntax": [
+        "ps [aux | -ef]",
+        "kill [-9 | -TERM | -l] PID...",
+        "pkill PATTERN",
+        "top"
+      ],
+      "examples": [
+        {
+          "command": "ps aux",
+          "output": "USER PID %CPU %MEM ... COMMAND\nroot   1  0.1  0.2 ... /sbin/init",
+          "annotation": "Lists every process with CPU, memory, and command line."
+        },
+        {
+          "command": "kill -9 1388",
+          "output": "",
+          "annotation": "Immediately sends SIGKILL to PID 1388."
+        }
+      ],
+      "hints": [
+        "Always try plain `kill PID` (SIGTERM) before resorting to `kill -9`.",
+        "PID 1 is protected and cannot be killed."
+      ],
+      "expected_output": "Process table updates immediately after `kill`.",
+      "common_mistakes": [
+        {
+          "mistake": "Always using kill -9 first",
+          "why": "SIGKILL prevents the program from flushing files or closing database connections cleanly.",
+          "fix": "Send SIGTERM first (`kill PID`); escalate to `-9` only if it hangs."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l3-proc-e1",
+          "title": "Inspect all processes",
+          "prompt": "Display the full process list including user, CPU, and memory columns.",
+          "expected_output": "Table header `USER PID %CPU %MEM ... COMMAND`",
+          "hints": [
+            "Use `ps aux`."
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "ps" },
+            { "kind": "stdout_contains", "value": "worker.py" }
+          ]
+        },
+        {
+          "id": "l3-proc-e2",
+          "title": "Stop the runaway worker",
+          "prompt": "Terminate the simulated `worker.py` process (PID `1388`).",
+          "expected_output": "PID `1388` no longer appears in `ps aux`.",
+          "hints": [
+            "Run `kill 1388` (or verify PID first with `ps aux`)."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "process_absent", "value": "worker.py" }
+          ]
+        },
+        {
+          "id": "l3-proc-e3",
+          "title": "View top summary",
+          "prompt": "Run `top` to view the simulated CPU and memory summary.",
+          "expected_output": "Summary header showing Tasks, %Cpu(s), and MiB Mem.",
+          "hints": [
+            "Just type `top`."
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "top" },
+            { "kind": "stdout_contains", "value": "Tasks:" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l3-proc-ch",
+        "title": "Signal Reference & Check",
+        "prompt": "List available signal names with `kill -l` and confirm `ssh` is running using `ps aux | grep ssh`.",
+        "expected_output": "Matches containing `sshd` from the process list.",
+        "hints": [
+          "Run `kill -l` first, then `ps aux | grep ssh`."
+        ],
+        "xp": 55,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "ps" },
+          { "kind": "command_used", "value": "grep" },
+          { "kind": "stdout_contains", "value": "sshd" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l3-proc-q1",
+          "question": "Which signal does `kill PID` send by default?",
+          "options": ["SIGKILL (9)", "SIGTERM (15)", "SIGHUP (1)", "SIGINT (2)"],
+          "correct_index": 1,
+          "explanation": "`SIGTERM` (15) asks the process politely to clean up and exit."
+        },
+        {
+          "id": "l3-proc-q2",
+          "question": "What process always occupies PID 1 on modern systemd Linux systems?",
+          "options": ["bash", "sshd", "init/systemd", "cron"],
+          "correct_index": 2,
+          "explanation": "PID 1 is the init system (`systemd`), ancestor of every other user-space process."
+        }
+      ]
+    },
+    {
+      "id": "l3-users",
+      "level": 3,
+      "order": 2,
+      "title": "Users, Groups & sudo",
+      "summary": "Understand `/etc/passwd`, UID/GID identity, group membership, and audited privilege escalation.",
+      "duration_min": 10,
+      "xp_reward": 150,
+      "commands_covered": ["id", "groups", "sudo", "su", "whoami"],
+      "explanation": "Linux enforces multi-user security by isolating regular accounts (UID >= 1000) from the administrator `root` (UID 0). Inspect your account metadata with `id` and `groups`, and read `/etc/passwd` to see defined users. Rather than working as `root` permanently, use `sudo <command>` for one-off privileged actions — every `sudo` command is recorded in `/var/log/auth.log`.",
+      "why_it_exists": "Principle of least privilege minimizes accidental damage (like deleting system configs) and creates a complete audit trail of administrative changes.",
+      "syntax": [
+        "id [USER]",
+        "groups",
+        "sudo COMMAND [ARGS...]",
+        "su [USER]"
+      ],
+      "examples": [
+        {
+          "command": "id",
+          "output": "uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo)...",
+          "annotation": "Shows numeric UID, primary GID, and supplementary groups."
+        },
+        {
+          "command": "sudo cat /etc/shadow",
+          "output": "root:!:20000:...",
+          "annotation": "Temporarily elevates to root and logs the action to `/var/log/auth.log`."
+        }
+      ],
+      "hints": [
+        "Try reading `/etc/shadow` without `sudo` first to observe `Permission denied`.",
+        "Run `tail -n 3 /var/log/auth.log` after `sudo` to see the audit entry."
+      ],
+      "expected_output": "Accurate UID/GID output and successful audited `sudo` execution.",
+      "common_mistakes": [
+        {
+          "mistake": "Staying logged in as root permanently",
+          "why": "Every typo runs with full destructive power over the whole system.",
+          "fix": "Run as a normal user and use `sudo` only when needed."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l3-users-e1",
+          "title": "Inspect your UID and groups",
+          "prompt": "Print your numeric user ID, group ID, and supplementary groups.",
+          "expected_output": "Line starting with `uid=1000(...)`",
+          "hints": [
+            "Run the 2-letter identity command: `id`."
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "id" },
+            { "kind": "stdout_contains", "value": "uid=" }
+          ]
+        },
+        {
+          "id": "l3-users-e2",
+          "title": "Read protected shadow file with sudo",
+          "prompt": "Use `sudo` to read `/etc/shadow` (which normal users cannot read).",
+          "expected_output": "Simulated shadow entry starting with `root:!:`",
+          "hints": [
+            "Prefix `cat /etc/shadow` with `sudo`."
+          ],
+          "xp": 35,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "sudo" },
+            { "kind": "stdout_contains", "value": "root:!:" }
+          ]
+        },
+        {
+          "id": "l3-users-e3",
+          "title": "Inspect /etc/passwd",
+          "prompt": "View `/etc/passwd` and check the entry for `www-data`.",
+          "expected_output": "Line containing `www-data:x:33:33`",
+          "hints": [
+            "Run `grep www-data /etc/passwd` or `cat /etc/passwd`."
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "stdout_contains", "value": "www-data:x:33" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l3-users-ch",
+        "title": "Verify sudo Audit Logging",
+        "prompt": "Inspect `/var/log/auth.log` with `grep sudo /var/log/auth.log` to confirm privileged commands are tracked.",
+        "expected_output": "Audit log entries containing `COMMAND=`.",
+        "hints": [
+          "Search `/var/log/auth.log` for the word `sudo`."
+        ],
+        "xp": 55,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "grep" },
+          { "kind": "stdout_contains", "value": "COMMAND=" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l3-users-q1",
+          "question": "What UID always belongs to the `root` superuser?",
+          "options": ["1", "0", "1000", "999"],
+          "correct_index": 1,
+          "explanation": "UID 0 always represents the unrestricted `root` account in Linux."
+        },
+        {
+          "id": "l3-users-q2",
+          "question": "Where are `sudo` commands audited on Debian/Ubuntu systems?",
+          "options": ["/etc/passwd", "/var/log/auth.log", "/tmp/sudo.txt", "/dev/null"],
+          "correct_index": 1,
+          "explanation": "`/var/log/auth.log` records SSH logins, failed passwords, and `sudo` invocations."
+        }
+      ]
+    },
+    {
+      "id": "l3-services",
+      "level": 3,
+      "order": 3,
+      "title": "Services & journalctl",
+      "summary": "Start, stop, enable, and inspect background daemons with systemctl and journalctl.",
+      "duration_min": 12,
+      "xp_reward": 160,
+      "commands_covered": ["systemctl", "journalctl"],
+      "explanation": "Background server programs (web servers, databases, SSH daemons) are called **services** or **units**. On modern Linux distributions, `systemd` manages them via `systemctl`: check status, start/stop/restart, or enable/disable at boot. `journalctl -u <unit>` displays structured logs recorded for that specific service.",
+      "why_it_exists": "Troubleshooting why a website or database is unreachable almost always begins with `systemctl status <service>` followed by `journalctl -u <service>`.",
+      "syntax": [
+        "systemctl list-units",
+        "systemctl status|start|stop|restart|enable|disable UNIT",
+        "journalctl [-u UNIT] [-n LINES] [-p PRIORITY]"
+      ],
+      "examples": [
+        {
+          "command": "systemctl status nginx",
+          "output": "● nginx.service ... Active: active (running)",
+          "annotation": "Checks whether nginx is active, its PID, memory, and latest logs."
+        },
+        {
+          "command": "journalctl -u nginx -n 5",
+          "output": "Dec 25 ... nginx[519]: upstream backend timed out",
+          "annotation": "Reads the last 5 journal entries for `nginx.service`."
+        }
+      ],
+      "hints": [
+        "You can omit `.service`: `systemctl start postgresql` works the same as `postgresql.service`.",
+        "Use `systemctl is-active <unit>` in scripts for a clean one-word check."
+      ],
+      "expected_output": "Service state transitions cleanly and logs reflect start/stop events.",
+      "common_mistakes": [
+        {
+          "mistake": "Forgetting `enable` after `start`",
+          "why": "`start` activates a service now; `enable` makes it launch automatically after reboot.",
+          "fix": "Run both `systemctl start <unit>` and `systemctl enable <unit>` for persistent services."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l3-svc-e1",
+          "title": "List all system units",
+          "prompt": "List all loaded simulated systemd service units.",
+          "expected_output": "Table showing ssh, nginx, cron, ufw, postgresql, and docker.",
+          "hints": [
+            "Run `systemctl list-units`."
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "systemctl" },
+            { "kind": "stdout_contains", "value": "postgresql.service" }
+          ]
+        },
+        {
+          "id": "l3-svc-e2",
+          "title": "Start PostgreSQL",
+          "prompt": "Start the inactive `postgresql` service using `systemctl`.",
+          "expected_output": "`systemctl is-active postgresql` reports `active`.",
+          "hints": [
+            "Run `sudo systemctl start postgresql`."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "service_active", "value": "postgresql.service" }
+          ]
+        },
+        {
+          "id": "l3-svc-e3",
+          "title": "Inspect nginx journal errors",
+          "prompt": "Query `journalctl` for `nginx` error entries.",
+          "expected_output": "Journal line showing `upstream backend timed out`.",
+          "hints": [
+            "Use `-u nginx` with `journalctl`."
+          ],
+          "xp": 35,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "journalctl" },
+            { "kind": "stdout_contains", "value": "nginx" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l3-svc-ch",
+        "title": "Enable & Launch Docker",
+        "prompt": "Start and enable `docker.service` so it is active now and configured for boot, then verify with `systemctl is-active docker`.",
+        "expected_output": "`docker.service` is active and `is-active` prints `active`.",
+        "hints": [
+          "Run `sudo systemctl start docker && sudo systemctl enable docker && systemctl is-active docker`."
+        ],
+        "xp": 65,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "service_active", "value": "docker.service" },
+          { "kind": "stdout_contains", "value": "active" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l3-svc-q1",
+          "question": "Which command makes a service launch automatically on future reboots?",
+          "options": ["systemctl start", "systemctl enable", "systemctl status", "journalctl -b"],
+          "correct_index": 1,
+          "explanation": "`systemctl enable` creates startup target symlinks so systemd launches the unit at boot."
+        },
+        {
+          "id": "l3-svc-q2",
+          "question": "How do you filter `journalctl` logs to only `ssh.service`?",
+          "options": ["journalctl -f ssh", "journalctl -u ssh", "journalctl --grep ssh", "systemctl log ssh"],
+          "correct_index": 1,
+          "explanation": "The `-u` (`--unit`) flag restricts journal output to the specified systemd unit."
+        }
+      ]
+    },
+    {
+      "id": "l3-storage",
+      "level": 3,
+      "order": 4,
+      "title": "Storage & Archives (tar/gzip)",
+      "summary": "Measure disk space with df/du/free and build real compressed `.tar.gz` backups inside the VFS.",
+      "duration_min": 12,
+      "xp_reward": 160,
+      "commands_covered": ["df", "du", "free", "tar", "gzip", "gunzip"],
+      "explanation": "Keeping servers healthy means watching disk capacity (`df -h`), spotting oversized directories (`du -sh`), and checking RAM (`free -h`). When backing up or transferring folders, Linux bundles files with `tar` and compresses them with `gzip` — producing `.tar.gz` archives. NexShell runs **real** in-memory `tar` and `gzip` encoding directly inside your virtual filesystem!",
+      "why_it_exists": "Uncompressed directory trees are slow to transfer and hard to snapshot. `tar -czf` creates a portable, checksum-friendly archive preserving structure and permissions.",
+      "syntax": [
+        "df -h [-T]",
+        "du -sh [PATH...]",
+        "free -h",
+        "tar -czf ARCHIVE.tar.gz SOURCE...",
+        "tar -tzf ARCHIVE.tar.gz",
+        "tar -xzf ARCHIVE.tar.gz [-C DEST]",
+        "gzip [-k] FILE / gunzip FILE.gz"
+      ],
+      "examples": [
+        {
+          "command": "tar -czf backup.tar.gz ~/Documents",
+          "output": "",
+          "annotation": "Creates (`c`), gzip-compresses (`z`), and writes to file (`f`)."
+        },
+        {
+          "command": "tar -tzf backup.tar.gz",
+          "output": "Documents/\nDocuments/notes.txt",
+          "annotation": "Lists archive contents without extracting."
+        }
+      ],
+      "hints": [
+        "Remember the classic flags: `-c` create, `-x` extract, `-t` list, `-z` gzip, `-f` file.",
+        "Always inspect `tar -tzf` before extracting unknown archives."
+      ],
+      "expected_output": "Valid `.tar.gz` archive created and extractable cleanly inside the VFS.",
+      "common_mistakes": [
+        {
+          "mistake": "Putting another flag between `-f` and the archive name",
+          "why": "`-f` consumes the very next argument as the filename.",
+          "fix": "Put `f` last in combined flags: `tar -czf archive.tar.gz folder/`."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l3-stor-e1",
+          "title": "Check human-readable disk usage",
+          "prompt": "Display mounted filesystems and free space using human-readable units.",
+          "expected_output": "Table with Size, Used, Avail, Use%, Mounted on",
+          "hints": [
+            "Pass `-h` to `df`."
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "df" },
+            { "kind": "stdout_contains", "value": "Mounted on" }
+          ]
+        },
+        {
+          "id": "l3-stor-e2",
+          "title": "Create a real .tar.gz archive",
+          "prompt": "Compress `/tmp/archive_lab/site` into `/tmp/archive_lab/site.tar.gz`.",
+          "expected_output": "`/tmp/archive_lab/site.tar.gz` exists as a valid gzip tar archive.",
+          "hints": [
+            "Use `tar -czf /tmp/archive_lab/site.tar.gz /tmp/archive_lab/site` (or `cd` there first)."
+          ],
+          "xp": 45,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/archive_lab/site/index.html", "content": "<h1>NexShell</h1>\n" },
+            { "kind": "write_file", "path": "/tmp/archive_lab/site/app.js", "content": "console.log('ok');\n" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "tar" },
+            { "kind": "file_exists", "value": "/tmp/archive_lab/site.tar.gz" }
+          ]
+        },
+        {
+          "id": "l3-stor-e3",
+          "title": "Compress a single log file",
+          "prompt": "Compress `/tmp/archive_lab/old.log` using `gzip` so `old.log.gz` is created.",
+          "expected_output": "`/tmp/archive_lab/old.log.gz` exists.",
+          "hints": [
+            "Run `gzip /tmp/archive_lab/old.log`."
+          ],
+          "xp": 35,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/archive_lab/old.log", "content": "INFO old log line\nINFO old log line 2\n" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "gzip" },
+            { "kind": "file_exists", "value": "/tmp/archive_lab/old.log.gz" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l3-stor-ch",
+        "title": "Backup, Verify & Restore",
+        "prompt": "Create `/tmp/restore_test/out.tar.gz` from `/tmp/restore_test/data`, list its contents with `tar -tzf`, then extract it into `/tmp/restore_out` using `-C`.",
+        "expected_output": "Extracted files appear under `/tmp/restore_out`.",
+        "hints": [
+          "Make `/tmp/restore_out` first with `mkdir -p`, then run `tar -xzf ... -C /tmp/restore_out`."
+        ],
+        "xp": 75,
+        "setup_vfs": [
+          { "kind": "write_file", "path": "/tmp/restore_test/data/secret.txt", "content": "recovered!\n" }
+        ],
+        "checks": [
+          { "kind": "file_exists", "value": "/tmp/restore_test/out.tar.gz" },
+          { "kind": "dir_exists", "value": "/tmp/restore_out" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l3-stor-q1",
+          "question": "Which `tar` flag extracts files from an archive?",
+          "options": ["-c", "-t", "-x", "-z"],
+          "correct_index": 2,
+          "explanation": "`-x` extracts, `-c` creates, `-t` lists contents, and `-z` handles gzip compression."
+        },
+        {
+          "id": "l3-stor-q2",
+          "question": "Which command estimates the disk usage of a specific directory?",
+          "options": ["df -h", "du -sh dir/", "free -h", "lsblk"],
+          "correct_index": 1,
+          "explanation": "`du -sh` summarizes disk usage per directory, whereas `df` reports mounted filesystems."
+        }
+      ]
+    }
+  ]
+}

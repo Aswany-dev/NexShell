@@ -1,0 +1,543 @@
+{
+  "level": 1,
+  "title": "Linux Foundations",
+  "description": "Start from zero: understand the Linux terminal, navigate directories, create files and folders, and read documentation safely.",
+  "lessons": [
+    {
+      "id": "l1-intro",
+      "level": 1,
+      "order": 1,
+      "title": "Welcome to the Linux Terminal",
+      "summary": "Discover your identity, host machine, system clock, and command history inside the shell.",
+      "duration_min": 8,
+      "xp_reward": 100,
+      "commands_covered": ["whoami", "hostname", "date", "history", "clear"],
+      "explanation": "The Linux terminal is a text-based interface that lets you communicate directly with the system shell. Instead of clicking icons, you type short, composable commands. Before making changes, experienced engineers always confirm who they are logged in as (`whoami`), which machine they are connected to (`hostname`), and the current system time (`date`). Everything you type here runs safely inside NexShell's isolated virtual Linux environment.",
+      "why_it_exists": "When administering remote servers over SSH, you often manage dozens of machines with similar prompts. Confirming identity, host, and time prevents running destructive commands on the wrong system.",
+      "syntax": [
+        "whoami",
+        "hostname [-I]",
+        "date [+FORMAT]",
+        "history [-c]",
+        "clear"
+      ],
+      "examples": [
+        {
+          "command": "whoami",
+          "output": "learner",
+          "annotation": "Prints the effective username for your current shell session."
+        },
+        {
+          "command": "hostname",
+          "output": "ubuntu-sim",
+          "annotation": "Displays the name of this simulated Linux host."
+        },
+        {
+          "command": "date +%Y-%m-%d",
+          "output": "2026-12-25",
+          "annotation": "Formats the current UTC date as Year-Month-Day."
+        }
+      ],
+      "hints": [
+        "Linux commands are strictly lowercase: type `whoami`, not `WhoAmI`.",
+        "Use `Up` and `Down` arrow keys to cycle through previous commands from `history`."
+      ],
+      "expected_output": "Each identity command prints a single clean line with no errors and exit code 0.",
+      "common_mistakes": [
+        {
+          "mistake": "Whoami",
+          "why": "Linux commands and filenames are case-sensitive.",
+          "fix": "Type `whoami` in all lowercase letters."
+        },
+        {
+          "mistake": "who am i",
+          "why": "Spaces split the input into separate command and arguments.",
+          "fix": "Run `whoami` as a single word."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l1-intro-e1",
+          "title": "Check your username",
+          "prompt": "Print the username of your current simulated Linux session.",
+          "expected_output": "Your active username (e.g. learner, kali, archuser, debian, or fedora)",
+          "hints": [
+            "Which single-word command asks the system 'who am I'?",
+            "It has no flags and is all lowercase.",
+            "Try running: whoami"
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "whoami" },
+            { "kind": "exit_code", "value": "0" }
+          ]
+        },
+        {
+          "id": "l1-intro-e2",
+          "title": "Identify the host",
+          "prompt": "Print the hostname of this simulated Linux machine.",
+          "expected_output": "Host identifier such as ubuntu-sim",
+          "hints": [
+            "Use the command named after the machine's identifier.",
+            "No arguments are required.",
+            "Run: hostname"
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "hostname" },
+            { "kind": "exit_code", "value": "0" }
+          ]
+        },
+        {
+          "id": "l1-intro-e3",
+          "title": "Check formatted date",
+          "prompt": "Display today's date using ISO format (YYYY-MM-DD) with the `date` command.",
+          "expected_output": "A date string like 2026-12-25",
+          "hints": [
+            "Pass a format string beginning with `+` to `date`.",
+            "Use `%Y`, `%m`, and `%d` separated by hyphens.",
+            "Try: date +%Y-%m-%d"
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "date" },
+            { "kind": "stdout_regex", "value": "\\d{4}-\\d{2}-\\d{2}" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l1-intro-ch",
+        "title": "System Roll Call",
+        "prompt": "Run `whoami`, `hostname`, and `date` in a single chained command line using `&&` or `;`, then view your `history`.",
+        "expected_output": "Output showing your username, hostname, and timestamp in one command execution.",
+        "hints": [
+          "You can chain commands with `&&` so the next runs only if the previous succeeds.",
+          "Example pattern: cmd1 && cmd2 && cmd3"
+        ],
+        "xp": 50,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "whoami" },
+          { "kind": "command_used", "value": "hostname" },
+          { "kind": "exit_code", "value": "0" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l1-intro-q1",
+          "question": "Which command prints your current effective username?",
+          "options": ["hostname", "whoami", "pwd", "uname"],
+          "correct_index": 1,
+          "explanation": "`whoami` prints the username associated with the current effective user ID."
+        },
+        {
+          "id": "l1-intro-q2",
+          "question": "Are Linux commands case-sensitive?",
+          "options": ["No, never", "Only on Arch Linux", "Yes, always", "Only for flags"],
+          "correct_index": 2,
+          "explanation": "Linux treats `LS`, `Ls`, and `ls` as completely different names; standard commands are lowercase."
+        }
+      ]
+    },
+    {
+      "id": "l1-nav",
+      "level": 1,
+      "order": 2,
+      "title": "Filesystem Navigation",
+      "summary": "Move confidently through the Linux directory tree using absolute and relative paths.",
+      "duration_min": 10,
+      "xp_reward": 120,
+      "commands_covered": ["pwd", "ls", "cd"],
+      "explanation": "Linux organizes every file under a single root directory called `/`. Unlike Windows drive letters (`C:\\`), everything branches downward from `/`: user files live in `/home/<user>` (shortened to `~`), configuration lives in `/etc`, and logs live in `/var/log`. Use `pwd` to print your working directory, `ls` to list entries, and `cd` to move around. `.` means the current directory and `..` means the parent directory.",
+      "why_it_exists": "Knowing where you are and how to jump between absolute (`/var/log`) and relative (`../scripts`) paths is the foundation of every terminal workflow.",
+      "syntax": [
+        "pwd",
+        "ls [-l] [-a] [-h] [PATH]...",
+        "cd [DIR | ~ | .. | -]"
+      ],
+      "examples": [
+        {
+          "command": "pwd",
+          "output": "/home/learner",
+          "annotation": "Shows your absolute location in the filesystem."
+        },
+        {
+          "command": "ls -la",
+          "output": "drwxr-xr-x 6 learner learner 4096 ... .\n-rw-r--r-- 1 learner learner 92 ... .hidden_note",
+          "annotation": "Long listing (`-l`) including hidden dotfiles (`-a`)."
+        },
+        {
+          "command": "cd /var/log",
+          "output": "",
+          "annotation": "Jumps directly to the absolute path `/var/log`."
+        }
+      ],
+      "hints": [
+        "Use `cd ~` to return instantly to your home directory from anywhere.",
+        "Use `cd -` to toggle back to the previous directory you visited."
+      ],
+      "expected_output": "Prompt path updates to match your destination directory.",
+      "common_mistakes": [
+        {
+          "mistake": "cd Documents/missing",
+          "why": "Relative paths resolve from your current working directory.",
+          "fix": "Run `ls` first to verify spelling and exact capitalization."
+        },
+        {
+          "mistake": "cd .. (no space)",
+          "why": "Some shells/Windows accept `cd..`, but Linux requires a space between command and argument.",
+          "fix": "Always type `cd ..` with a space."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l1-nav-e1",
+          "title": "Print working directory",
+          "prompt": "Display the full absolute path of your current directory.",
+          "expected_output": "/home/<your-user>",
+          "hints": [
+            "PWD stands for Print Working Directory.",
+            "Type the 3-letter command.",
+            "Run: pwd"
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "pwd" },
+            { "kind": "exit_code", "value": "0" }
+          ]
+        },
+        {
+          "id": "l1-nav-e2",
+          "title": "Reveal hidden files",
+          "prompt": "List all files in your current directory including hidden dotfiles using long format.",
+          "expected_output": "Detailed listing showing `.bashrc` or `.zshrc` and `.hidden_note`",
+          "hints": [
+            "Combine `-l` (long) and `-a` (all) flags on `ls`.",
+            "Flags can be combined as `-la`.",
+            "Run: ls -la"
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "ls" },
+            { "kind": "stdout_contains", "value": ".hidden_note" }
+          ]
+        },
+        {
+          "id": "l1-nav-e3",
+          "title": "Jump to system logs",
+          "prompt": "Change your working directory to `/var/log/nginx`.",
+          "expected_output": "Working directory is now /var/log/nginx",
+          "hints": [
+            "Start with a leading `/` because it is an absolute path.",
+            "Use `cd` followed by `/var/log/nginx`."
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "cwd_equals", "value": "/var/log/nginx" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l1-nav-ch",
+        "title": "Navigate to System Configs",
+        "prompt": "Navigate to `/etc/ssh` using an absolute path and list its contents with human-readable sizes (`ls -lh`).",
+        "expected_output": "Current directory `/etc/ssh` and listing containing `sshd_config`.",
+        "hints": [
+          "Move to `/etc/ssh` first, then run `ls -lh`."
+        ],
+        "xp": 55,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "cwd_equals", "value": "/etc/ssh" },
+          { "kind": "command_used", "value": "ls" },
+          { "kind": "stdout_contains", "value": "sshd_config" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l1-nav-q1",
+          "question": "What does `..` represent in a Linux path?",
+          "options": ["The root directory `/`", "Your home directory", "The parent directory", "Hidden files"],
+          "correct_index": 2,
+          "explanation": "`..` always refers to one level up (the parent directory), while `.` refers to the current directory."
+        },
+        {
+          "id": "l1-nav-q2",
+          "question": "Which flag causes `ls` to include filenames starting with a dot `.`?",
+          "options": ["-d", "-h", "-a", "-r"],
+          "correct_index": 2,
+          "explanation": "`ls -a` shows all entries including hidden dotfiles."
+        }
+      ]
+    },
+    {
+      "id": "l1-files",
+      "level": 1,
+      "order": 3,
+      "title": "Creating Files & Directories",
+      "summary": "Build organized project hierarchies with mkdir, touch, and output creation via echo.",
+      "duration_min": 10,
+      "xp_reward": 120,
+      "commands_covered": ["mkdir", "touch", "echo"],
+      "explanation": "Building projects from the command line is faster than using file explorers once you master `mkdir` and `touch`. Use `mkdir -p` to create nested directory paths in a single command without failing if parent directories already exist. Use `touch` to create empty files or update timestamps, and `echo` with `>` to write initial text into a file.",
+      "why_it_exists": "Automated build pipelines, scaffolding scripts, and server setup routines rely on creating predictable directory trees and config files non-interactively.",
+      "syntax": [
+        "mkdir [-p] [-m MODE] DIR...",
+        "touch FILE...",
+        "echo [-n] [-e] [TEXT...]"
+      ],
+      "examples": [
+        {
+          "command": "mkdir -p ~/lab/src/utils",
+          "output": "",
+          "annotation": "Creates `lab`, `src`, and `utils` in one step."
+        },
+        {
+          "command": "touch ~/lab/src/main.rs",
+          "output": "",
+          "annotation": "Creates an empty file if it does not yet exist."
+        },
+        {
+          "command": "echo \"hello\" > ~/lab/hello.txt",
+          "output": "",
+          "annotation": "Writes `hello` into `hello.txt`."
+        }
+      ],
+      "hints": [
+        "Always quote text containing spaces when writing with `echo`.",
+        "Forgot a parent folder? Add `-p` to `mkdir`."
+      ],
+      "expected_output": "Target directories and files exist at their specified paths with accurate content.",
+      "common_mistakes": [
+        {
+          "mistake": "mkdir a/b/c",
+          "why": "Without `-p`, `mkdir` fails if `a` or `a/b` does not exist yet.",
+          "fix": "Use `mkdir -p a/b/c`."
+        },
+        {
+          "mistake": "Using > instead of >>",
+          "why": "Single `>` truncates (overwrites) the target file.",
+          "fix": "Use `>>` when you want to append a new line."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l1-files-e1",
+          "title": "Create a nested project tree",
+          "prompt": "Create the nested directory `/tmp/nexlab/alpha/beta` in a single command.",
+          "expected_output": "Directory `/tmp/nexlab/alpha/beta` exists.",
+          "hints": [
+            "Use `mkdir` with the parents flag.",
+            "The flag is `-p`.",
+            "Run: mkdir -p /tmp/nexlab/alpha/beta"
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "dir_exists", "value": "/tmp/nexlab/alpha/beta" }
+          ]
+        },
+        {
+          "id": "l1-files-e2",
+          "title": "Create an empty file",
+          "prompt": "Create an empty file named `/tmp/nexlab/todo.txt`.",
+          "expected_output": "File `/tmp/nexlab/todo.txt` exists.",
+          "hints": [
+            "Use `touch` to create an empty file.",
+            "Pass the full path `/tmp/nexlab/todo.txt`."
+          ],
+          "xp": 25,
+          "setup_vfs": [
+            { "kind": "mkdir", "path": "/tmp/nexlab" }
+          ],
+          "checks": [
+            { "kind": "file_exists", "value": "/tmp/nexlab/todo.txt" }
+          ]
+        },
+        {
+          "id": "l1-files-e3",
+          "title": "Write text to a file",
+          "prompt": "Write the word `ready` into `/tmp/nexlab/status.txt`.",
+          "expected_output": "`/tmp/nexlab/status.txt` contains `ready`.",
+          "hints": [
+            "Combine `echo` with output redirection `>`.",
+            "Target `/tmp/nexlab/status.txt`."
+          ],
+          "xp": 30,
+          "setup_vfs": [
+            { "kind": "mkdir", "path": "/tmp/nexlab" }
+          ],
+          "checks": [
+            { "kind": "file_contains", "path": "/tmp/nexlab/status.txt", "value": "ready" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l1-files-ch",
+        "title": "Workspace Bootstrap",
+        "prompt": "Create `/tmp/webapp/public` and `/tmp/webapp/config`, then create `/tmp/webapp/config/app.env` containing `ENV=production`.",
+        "expected_output": "Both directories exist and `app.env` contains `ENV=production`.",
+        "hints": [
+          "You can pass multiple paths to `mkdir -p` at once."
+        ],
+        "xp": 60,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "dir_exists", "value": "/tmp/webapp/public" },
+          { "kind": "dir_exists", "value": "/tmp/webapp/config" },
+          { "kind": "file_contains", "path": "/tmp/webapp/config/app.env", "value": "ENV=production" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l1-files-q1",
+          "question": "Which flag allows `mkdir` to create missing parent directories automatically?",
+          "options": ["-r", "-p", "-a", "-f"],
+          "correct_index": 1,
+          "explanation": "`mkdir -p` creates parent directories as needed and does not error if they already exist."
+        },
+        {
+          "id": "l1-files-q2",
+          "question": "What does `touch notes.txt` do if `notes.txt` already exists?",
+          "options": ["Deletes it", "Clears its contents", "Updates its modification timestamp", "Throws an error"],
+          "correct_index": 2,
+          "explanation": "`touch` preserves existing contents and only updates access/modification timestamps."
+        }
+      ]
+    },
+    {
+      "id": "l1-reading",
+      "level": 1,
+      "order": 4,
+      "title": "Reading Files & Getting Help",
+      "summary": "Inspect text files with cat, head, tail, wc, and learn to look up docs using man and help.",
+      "duration_min": 10,
+      "xp_reward": 120,
+      "commands_covered": ["cat", "head", "tail", "wc", "man", "help"],
+      "explanation": "Before editing configs or debugging logs, you need to inspect files quickly. `cat` prints an entire short file (`-n` adds line numbers). For large logs, `head -n N` previews the first lines while `tail -n N` shows the most recent lines. `wc -l` counts lines. Whenever you forget a flag, run `man <command>` or `help`.",
+      "why_it_exists": "Printing a 500MB log file with `cat` floods your terminal. `head`, `tail`, and `wc` let you inspect arbitrarily large files cleanly and precisely.",
+      "syntax": [
+        "cat [-n] FILE...",
+        "head [-n NUM] FILE...",
+        "tail [-n NUM] FILE...",
+        "wc [-l] [-w] [-c] FILE...",
+        "man COMMAND"
+      ],
+      "examples": [
+        {
+          "command": "cat -n /etc/hostname",
+          "output": "     1\tubuntu-sim",
+          "annotation": "Displays file contents with line numbers."
+        },
+        {
+          "command": "tail -n 2 /var/log/syslog",
+          "output": "Dec 25 ... kernel: ...\nDec 25 ... CRON[804]: ...",
+          "annotation": "Shows only the last 2 lines of syslog."
+        }
+      ],
+      "hints": [
+        "Use `head -n 3` to inspect CSV headers safely.",
+        "Use `cat /etc/os-release` to verify which simulated distro is active."
+      ],
+      "expected_output": "Targeted snippets or exact line counts matching the inspected file.",
+      "common_mistakes": [
+        {
+          "mistake": "head -3 (legacy syntax)",
+          "why": "Modern POSIX prefers explicit `-n 3` for portability.",
+          "fix": "Write `head -n 3 filename`."
+        },
+        {
+          "mistake": "cat a-directory",
+          "why": "`cat` reads regular files, not directories.",
+          "fix": "Use `ls` to inspect a directory."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l1-read-e1",
+          "title": "Inspect OS release info",
+          "prompt": "Read `/etc/os-release` using `cat` to verify your simulated distribution.",
+          "expected_output": "Lines containing NAME= and PRETTY_NAME=",
+          "hints": [
+            "Pass `/etc/os-release` to `cat`.",
+            "Run: cat /etc/os-release"
+          ],
+          "xp": 25,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "cat" },
+            { "kind": "stdout_contains", "value": "PRETTY_NAME" }
+          ]
+        },
+        {
+          "id": "l1-read-e2",
+          "title": "Preview the last 2 lines of auth.log",
+          "prompt": "Display only the final 2 lines of `/var/log/auth.log`.",
+          "expected_output": "Two log lines from the end of `/var/log/auth.log`.",
+          "hints": [
+            "Use `tail` with `-n 2`.",
+            "Target `/var/log/auth.log`."
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "tail" },
+            { "kind": "stdout_contains", "value": "Failed password" }
+          ]
+        },
+        {
+          "id": "l1-read-e3",
+          "title": "Count lines in syslog",
+          "prompt": "Count the number of lines in `/var/log/syslog` using `wc -l`.",
+          "expected_output": "Number of lines followed by `/var/log/syslog`",
+          "hints": [
+            "Pass `-l` to `wc`."
+          ],
+          "xp": 30,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "wc" },
+            { "kind": "stdout_contains", "value": "syslog" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l1-read-ch",
+        "title": "Read the Manual",
+        "prompt": "Look up the manual page for `chmod` using `man chmod` so you are ready for Level 2 permissions.",
+        "expected_output": "Manual entry showing NAME, SYNOPSIS, and EXAMPLES for `chmod`.",
+        "hints": [
+          "Type `man chmod` in the terminal."
+        ],
+        "xp": 50,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "man" },
+          { "kind": "stdout_contains", "value": "chmod" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l1-read-q1",
+          "question": "Which command prints only the last 5 lines of a log file?",
+          "options": ["head -n 5 file", "tail -n 5 file", "wc -l 5 file", "cat -n 5 file"],
+          "correct_index": 1,
+          "explanation": "`tail -n 5` outputs the final 5 lines of a file or pipe stream."
+        },
+        {
+          "id": "l1-read-q2",
+          "question": "What does `wc -l file.txt` print?",
+          "options": ["File size in MB", "Longest line length", "Total line count", "List of words"],
+          "correct_index": 2,
+          "explanation": "`-l` tells `wc` (word count) to print the newline count."
+        }
+      ]
+    }
+  ]
+}

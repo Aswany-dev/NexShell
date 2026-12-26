@@ -1,0 +1,175 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Build Windows Installer & Portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event.inputs.tag }}" -ne "") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$($tag.TrimStart('v'))" >> $env:GITHUB_OUTPUT
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Build Tauri Windows bundle (NSIS + exe)
+        shell: pwsh
+        run: |
+          .\frontend\node_modules\.bin\tauri.cmd build --bundles nsis --config src-tauri/tauri.ci.conf.json
+
+      - name: Build manifest generator
+        run: cargo build --release --bin nexshell-manifest-gen
+
+      - name: Stage portable exe, content packs & generate incremental manifest
+        shell: pwsh
+        env:
+          NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist-stage/resources/content/lessons | Out-Null
+          Copy-Item target/release/nexshell-desktop.exe dist-stage/nexshell.exe
+          Copy-Item content/lessons/*.json dist-stage/resources/content/lessons/
+
+          $baseUrl = "https://github.com/${{ github.repository }}/releases/download/$tag"
+          ./target/release/nexshell-manifest-gen.exe `
+            --dir dist-stage `
+            --version $ver `
+            --platform windows-x64 `
+            --base-url $baseUrl `
+            --repo "${{ github.repository }}" `
+            --out release-assets
+
+          New-Item -ItemType Directory -Force -Path upload-bundle | Out-Null
+          Copy-Item release-assets/update-manifest.json upload-bundle/
+          Copy-Item release-assets/SHA256SUMS.txt upload-bundle/
+          if (Test-Path release-assets/update-manifest.json.sig) {
+            Copy-Item release-assets/update-manifest.json.sig upload-bundle/
+          }
+          Copy-Item release-assets/files/* upload-bundle/
+
+          # Portable zip
+          Compress-Archive -Path dist-stage/* -DestinationPath "upload-bundle/NexShell-$tag-windows-x64-portable.zip" -Force
+
+          # NSIS installer
+          $nsis = Get-ChildItem -Path target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
+          if (-not $nsis) {
+            throw "NSIS installer not found in target/release/bundle/nsis!"
+          }
+          Copy-Item $nsis.FullName "upload-bundle/NexShell-$tag-windows-x64-setup.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: upload-bundle/*
+
+  build-linux:
+    name: Build Linux Release Binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri v2 system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Determine version
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Linux desktop release binary
+        run: cargo build --release -p nexshell-desktop
+
+      - name: Package Linux portable archive
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          mkdir -p linux-stage/resources/content/lessons linux-upload
+          cp target/release/nexshell-desktop linux-stage/nexshell
+          cp content/lessons/*.json linux-stage/resources/content/lessons/
+          tar -czf "linux-upload/NexShell-${TAG}-linux-x64.tar.gz" -C linux-stage .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: linux-upload/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+
+      - name: Flatten release artifacts
+        run: |
+          mkdir -p final-assets
+          cp all-artifacts/windows-release/* final-assets/
+          cp all-artifacts/linux-release/* final-assets/
+          ls -la final-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: NexShell ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          body_path: CHANGELOG.md
+          files: final-assets/*

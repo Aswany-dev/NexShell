@@ -1,0 +1,51 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod state;
+
+use std::sync::Arc;
+
+use state::AppState;
+use tauri::Manager;
+use tokio::sync::Mutex;
+
+fn main() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = dirs::data_dir()
+                .map(|d| d.join("NexShell"))
+                .unwrap_or_else(|| std::path::PathBuf::from(".nexshell-data"));
+            let resources_dir = app
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|r| r.join("resources").join("content"));
+            let app_state = Arc::new(Mutex::new(AppState::initialize(data_dir, resources_dir)));
+            app.manage(app_state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_bootstrap_state,
+            commands::create_tab,
+            commands::close_tab,
+            commands::execute_command,
+            commands::analyze_input,
+            commands::get_command_hover,
+            commands::list_commands,
+            commands::switch_distro,
+            commands::reset_vfs,
+            commands::get_lesson_detail,
+            commands::start_lesson_exercise,
+            commands::start_lesson_challenge,
+            commands::clear_active_lab,
+            commands::submit_assessment,
+            commands::get_progress_report,
+            commands::export_progress,
+            commands::import_progress,
+            commands::update_settings,
+            commands::check_for_updates,
+            commands::apply_available_update,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running NexShell");
+}

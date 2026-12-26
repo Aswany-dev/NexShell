@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NexShell",
+  "version": "1.0.0",
+  "identifier": "dev.aswany.nexshell",
+  "build": {
+    "beforeDevCommand": "npm --prefix frontend run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix frontend run build",
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "NexShell — Linux Simulator & Interactive Academy",
+        "width": 1340,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 620,
+        "resizable": true,
+        "fullscreen": false,
+        "backgroundColor": "#0d1117"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: asset: https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../content/lessons/*.json": "resources/content/lessons/"
+    },
+    "publisher": "Aswany-dev",
+    "shortDescription": "Interactive Linux terminal simulator and progressive command-line learning environment",
+    "longDescription": "NexShell simulates realistic Linux distributions in pure Rust with a persistent virtual filesystem, intelligent terminal hints, a 6-level interactive learning academy, gamification, and a secure file-level incremental GitHub updater.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

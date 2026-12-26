@@ -1,0 +1,361 @@
+export type DistroId = 'ubuntu' | 'kali' | 'arch' | 'debian' | 'fedora';
+export type AssistantMode = 'guided' | 'subtle' | 'off';
+
+export interface DistroProfile {
+  id: DistroId;
+  name: string;
+  version: string;
+  codename: string;
+  tagline: string;
+  default_user: string;
+  hostname: string;
+  shell_name: string;
+  package_manager: string;
+  supported_pkg_tools: string[];
+  pkg_quick_ref: string[];
+  accent_color: string;
+  secondary_color: string;
+  theme_id: string;
+  prompt_style: string;
+  os_release: string;
+  motd: string;
+  ascii_art: string;
+  simulation_notice: string;
+  tutorial_lesson_ids: string[];
+  kernel_release: string;
+}
+
+export interface AppSettings {
+  theme: string;
+  font_size: number;
+  font_family: string;
+  assistant_mode: AssistantMode;
+  daily_xp_goal: number;
+  auto_check_updates: boolean;
+  active_distro: DistroId;
+  line_height: number;
+}
+
+export interface TabSnapshot {
+  id: string;
+  title: string;
+  cwd: string;
+  prompt: string;
+  user: string;
+  distro: DistroId;
+  history: string[];
+}
+
+export interface ProgressSummary {
+  xp: number;
+  level: number;
+  level_title: string;
+  xp_in_level: number;
+  xp_for_next_level: number;
+  today_xp: number;
+  daily_xp_goal: number;
+  current_streak: number;
+  longest_streak: number;
+  completed_lessons_count: number;
+  completed_exercises_count: number;
+  completed_challenges_count: number;
+  achievements_count: number;
+  total_achievements: number;
+}
+
+export interface LessonSummary {
+  id: string;
+  level: number;
+  order: number;
+  title: string;
+  summary: string;
+  duration_min: number;
+  xp_reward: number;
+  commands_covered: string[];
+  exercise_count: number;
+}
+
+export interface LevelIndex {
+  level: number;
+  title: string;
+  description: string;
+  lesson_count: number;
+  lesson_summaries: LessonSummary[];
+}
+
+export interface LessonExample {
+  command: string;
+  output: string;
+  annotation: string;
+}
+
+export interface CommonMistake {
+  mistake: string;
+  why: string;
+  fix: string;
+}
+
+export interface Exercise {
+  id: string;
+  title: string;
+  prompt: string;
+  expected_output: string;
+  hints: string[];
+  xp: number;
+}
+
+export interface AssessmentQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+}
+
+export interface Lesson {
+  id: string;
+  level: number;
+  order: number;
+  title: string;
+  summary: string;
+  duration_min: number;
+  xp_reward: number;
+  commands_covered: string[];
+  explanation: string;
+  why_it_exists: string;
+  syntax: string[];
+  examples: LessonExample[];
+  hints: string[];
+  expected_output: string;
+  common_mistakes: CommonMistake[];
+  exercises: Exercise[];
+  challenge: Exercise;
+  assessment: AssessmentQuestion[];
+}
+
+export interface ActiveLab {
+  lesson_id: string;
+  lesson_title: string;
+  item_id: string;
+  is_challenge: boolean;
+  title: string;
+  prompt: string;
+  expected_output: string;
+  hints: string[];
+  xp: number;
+}
+
+export interface BootstrapState {
+  app_version: string;
+  repo: string;
+  active_distro: DistroProfile;
+  all_distros: DistroProfile[];
+  settings: AppSettings;
+  progress: ProgressSummary;
+  tabs: TabSnapshot[];
+  levels: LevelIndex[];
+  active_lab: ActiveLab | null;
+  data_dir: string;
+}
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  cwd: string;
+  prompt: string;
+  cleared: boolean;
+  duration_ms: number;
+  parsed_commands: string[];
+  cwd_changed: boolean;
+  user: string;
+}
+
+export interface ErrorDiagnosis {
+  headline: string;
+  explanation: string;
+  suggestion: string;
+  suggested_command: string | null;
+}
+
+export interface CheckResult {
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface VerificationReport {
+  passed: boolean;
+  checks: CheckResult[];
+  feedback: string;
+}
+
+export interface UnlockedAchievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  unlocked_at: string;
+}
+
+export interface ExecuteResponse {
+  exec: ExecResult;
+  diagnosis: ErrorDiagnosis | null;
+  verification: VerificationReport | null;
+  unlocked_achievements: UnlockedAchievement[];
+  progress: ProgressSummary;
+  lab_completed_now: boolean;
+  xp_gained: number;
+}
+
+export interface HighlightedToken {
+  text: string;
+  kind: string;
+}
+
+export interface ArgDoc {
+  name: string;
+  description: string;
+}
+
+export interface FlagDoc {
+  flag: string;
+  description: string;
+}
+
+export interface ContextualHint {
+  command: string;
+  syntax: string;
+  summary: string;
+  args: ArgDoc[];
+  active_flags: FlagDoc[];
+  note: string | null;
+}
+
+export interface CompletionItem {
+  label: string;
+  insert_text: string;
+  kind: string;
+  detail: string;
+}
+
+export interface InputAnalysis {
+  tokens: HighlightedToken[];
+  hint: ContextualHint | null;
+  ghost_completion: string | null;
+  completions: CompletionItem[];
+}
+
+export interface CommandDoc {
+  name: string;
+  category: string;
+  summary: string;
+  syntax: string;
+  args: ArgDoc[];
+  flags: FlagDoc[];
+  examples: string[];
+  distros: string[];
+}
+
+export interface MasteryRow {
+  command: string;
+  executions: number;
+  successes: number;
+  errors: number;
+  flags_count: number;
+  tier: 'novice' | 'practicing' | 'proficient' | 'mastered';
+  needs_practice: boolean;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  xp_bonus: number;
+  icon: string;
+}
+
+export interface ProgressReport {
+  summary: ProgressSummary;
+  daily_log: Record<string, number>;
+  completed_lessons: string[];
+  completed_exercises: string[];
+  completed_challenges: string[];
+  passed_assessments: string[];
+  mastery: MasteryRow[];
+  unlocked_achievements: UnlockedAchievement[];
+  all_achievements: AchievementDef[];
+  distros_visited: string[];
+}
+
+export interface AssessmentSubmission {
+  lesson_id: string;
+  score: number;
+  total: number;
+  passed: boolean;
+  xp_gained: number;
+  details: boolean[];
+  unlocked_achievements: UnlockedAchievement[];
+  progress: ProgressSummary;
+}
+
+export interface FileEntry {
+  path: string;
+  sha256: string;
+  size: number;
+  download_url: string;
+  executable: boolean;
+}
+
+export interface ChangelogNotes {
+  added: string[];
+  improved: string[];
+  fixed: string[];
+  breaking: string[];
+  security: string[];
+  migration?: string | null;
+}
+
+export type UpdatePlan =
+  | { status: 'up_to_date'; current_version: string }
+  | {
+      status: 'incremental';
+      from_version: string;
+      to_version: string;
+      release_url: string;
+      release_notes: string;
+      changelog: ChangelogNotes;
+      signature_status: 'verified' | 'unsigned_not_configured' | 'invalid';
+      added: FileEntry[];
+      modified: FileEntry[];
+      deleted: string[];
+      unchanged_count: number;
+      download_bytes: number;
+      total_release_bytes: number;
+      bytes_saved: number;
+    }
+  | {
+      status: 'full_fallback_required';
+      from_version: string;
+      to_version: string;
+      reason: string;
+      release_url: string;
+      release_notes: string;
+      installer?: { url: string; sha256: string; size: number; reason: string } | null;
+    };
+
+export interface UpdateCheckResponse {
+  current_version: string;
+  repo: string;
+  plan: UpdatePlan;
+  error: string | null;
+}
+
+export interface ApplyReport {
+  updated_to: string;
+  files_downloaded: number;
+  files_removed: number;
+  bytes_downloaded: number;
+  backup_dir: string;
+  restart_required: boolean;
+}

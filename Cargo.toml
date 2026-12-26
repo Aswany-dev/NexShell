@@ -1,0 +1,51 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nexshell-vfs",
+    "crates/nexshell-distro",
+    "crates/nexshell-shell",
+    "crates/nexshell-academy",
+    "crates/nexshell-updater",
+    "crates/nexshell-preview",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Aswany-dev/NexShell"
+
+[workspace.dependencies]
+nexshell-vfs = { path = "crates/nexshell-vfs" }
+nexshell-distro = { path = "crates/nexshell-distro" }
+nexshell-shell = { path = "crates/nexshell-shell" }
+nexshell-academy = { path = "crates/nexshell-academy" }
+nexshell-updater = { path = "crates/nexshell-updater" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+flate2 = "1"
+tar = "0.4"
+sha2 = "0.10"
+hex = "0.4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+semver = { version = "1", features = ["serde"] }
+dirs = "6"
+thiserror = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+tiny_http = "0.12"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+tempfile = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

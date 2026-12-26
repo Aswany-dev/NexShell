@@ -1,0 +1,441 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api/bridge';
+import type {
+  ActiveLab,
+  AppSettings,
+  AssessmentSubmission,
+  AssistantMode,
+  BootstrapState,
+  DistroId,
+  ProgressReport,
+  TabSnapshot,
+  UpdateCheckResponse,
+  VerificationReport,
+} from './api/types';
+import { Sidebar, type NavView } from './components/Sidebar';
+import { TitleBar } from './components/TitleBar';
+import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
+import type { HistoryEntry } from './components/terminal/TerminalPane';
+import { AcademyView } from './components/academy/AcademyView';
+import { CommandLibrary } from './components/reference/CommandLibrary';
+import { ProgressView } from './components/progress/ProgressView';
+import { DistroSelector } from './components/distro/DistroSelector';
+import { SettingsView } from './components/settings/SettingsView';
+import { UpdateModal } from './components/updater/UpdateModal';
+
+export default function App() {
+  const [boot, setBoot] = useState<BootstrapState | null>(null);
+  const [bootErr, setBootErr] = useState<string | null>(null);
+  const [view, setView] = useState<NavView>('terminal');
+  const [tabs, setTabs] = useState<TabSnapshot[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string>('tab-1');
+  const [splitEnabled, setSplitEnabled] = useState(false);
+  const [secondaryTabId, setSecondaryTabId] = useState<string | null>(null);
+  const [histories, setHistories] = useState<Record<string, HistoryEntry[]>>({});
+  const [entrySeq, setEntrySeq] = useState(1);
+
+  const [activeLab, setActiveLab] = useState<ActiveLab | null>(null);
+  const [verification, setVerification] = useState<VerificationReport | null>(null);
+  const [labCompletedNow, setLabCompletedNow] = useState(false);
+  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [prefillCommand, setPrefillCommand] = useState<string | null>(null);
+
+  const [progressReport, setProgressReport] = useState<ProgressReport | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateCheckResponse | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
+
+  const notify = useCallback((text: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-3), { id, text }]);
+    window.setTimeout(() => {
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, 3600);
+  }, []);
+
+  const applyThemeTokens = (settings: AppSettings, distroAccent: string) => {
+    document.body.setAttribute('data-theme', settings.theme);
+    document.documentElement.style.setProperty('--distro-accent', distroAccent);
+    document.documentElement.style.setProperty('--term-font-size', `${settings.font_size}px`);
+    document.documentElement.style.setProperty('--term-line-height', String(settings.line_height));
+  };
+
+  const refreshProgress = useCallback(async () => {
+    const rep = await api.getProgressReport();
+    setProgressReport(rep);
+  }, []);
+
+  const handleCheckUpdates = useCallback(async (openModal: boolean) => {
+    if (openModal) setUpdateModalOpen(true);
+    setCheckingUpdate(true);
+    try {
+      const res = await api.checkForUpdates();
+      setUpdateState(res);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    api
+      .getBootstrapState()
+      .then((state) => {
+        setBoot(state);
+        setTabs(state.tabs);
+        setActiveTabId(state.tabs[0]?.id || 'tab-1');
+        setActiveLab(state.active_lab);
+        applyThemeTokens(state.settings, state.active_distro.accent_color);
+        void refreshProgress();
+        if (state.settings.auto_check_updates) {
+          void handleCheckUpdates(false);
+        }
+      })
+      .catch((e) => setBootErr(String(e)));
+  }, [refreshProgress, handleCheckUpdates]);
+
+  const handleCreateTab = useCallback(async () => {
+    const newTab = await api.createTab();
+    setTabs((prev) => [...prev, newTab]);
+    if (splitEnabled && !secondaryTabId) {
+      setSecondaryTabId(newTab.id);
+    } else {
+      setActiveTabId(newTab.id);
+    }
+  }, [splitEnabled, secondaryTabId]);
+
+  const handleCloseTab = useCallback(
+    async (tabId: string) => {
+      try {
+        const remaining = await api.closeTab(tabId);
+        setTabs(remaining);
+        if (activeTabId === tabId) setActiveTabId(remaining[0]?.id || 'tab-1');
+        if (secondaryTabId === tabId) {
+          setSecondaryTabId(null);
+          setSplitEnabled(false);
+        }
+      } catch (e) {
+        notify(String(e));
+      }
+    },
+    [activeTabId, secondaryTabId, notify],
+  );
+
+  const handleToggleSplit = useCallback(async () => {
+    if (splitEnabled) {
+      setSplitEnabled(false);
+      return;
+    }
+    const other = tabs.find((t) => t.id !== activeTabId);
+    if (other) {
+      setSecondaryTabId(other.id);
+      setSplitEnabled(true);
+    } else {
+      const nt = await api.createTab();
+      setTabs((prev) => [...prev, nt]);
+      setSecondaryTabId(nt.id);
+      setSplitEnabled(true);
+    }
+  }, [splitEnabled, tabs, activeTabId]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey) {
+        const map: Record<string, NavView> = {
+          '1': 'terminal',
+          '2': 'academy',
+          '3': 'commands',
+          '4': 'progress',
+          '5': 'distros',
+          '6': 'settings',
+        };
+        if (map[e.key]) {
+          e.preventDefault();
+          setView(map[e.key]);
+        }
+      }
+      if (e.ctrlKey && e.shiftKey) {
+        if (e.key === 'T' || e.key === 't') {
+          e.preventDefault();
+          void handleCreateTab();
+        } else if (e.key === 'W' || e.key === 'w') {
+          e.preventDefault();
+          void handleCloseTab(activeTabId);
+        } else if (e.key === 'D' || e.key === 'd') {
+          e.preventDefault();
+          void handleToggleSplit();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeTabId, handleCreateTab, handleCloseTab, handleToggleSplit]);
+
+  const handleExecute = async (tabId: string, command: string) => {
+    const currentTab = tabs.find((t) => t.id === tabId);
+    const prevPrompt = currentTab?.prompt || '$ ';
+    const res = await api.executeCommand(tabId, command);
+
+    if (res.exec.cleared) {
+      setHistories((h) => ({ ...h, [tabId]: [] }));
+    } else {
+      const entry: HistoryEntry = {
+        id: entrySeq,
+        prompt: prevPrompt,
+        command,
+        stdout: res.exec.stdout,
+        stderr: res.exec.stderr,
+        exitCode: res.exec.exit_code,
+        diagnosis: res.diagnosis,
+      };
+      setEntrySeq((n) => n + 1);
+      setHistories((h) => ({ ...h, [tabId]: [...(h[tabId] || []), entry] }));
+    }
+
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === tabId
+          ? {
+              ...t,
+              cwd: res.exec.cwd,
+              prompt: res.exec.prompt,
+              user: res.exec.user,
+              history: t.history[t.history.length - 1] === command ? t.history : [...t.history, command],
+              title: `${boot?.active_distro.name || 'Linux'} — ${res.exec.cwd.split('/').filter(Boolean).pop() || '/'}`,
+            }
+          : t,
+      ),
+    );
+
+    setBoot((b) => (b ? { ...b, progress: res.progress } : b));
+    if (res.verification) setVerification(res.verification);
+    if (res.lab_completed_now) {
+      setLabCompletedNow(true);
+      notify(`Lab completed! +${res.xp_gained} XP`);
+    }
+    for (const ach of res.unlocked_achievements) {
+      notify(`Achievement unlocked: ${ach.title}`);
+    }
+    void refreshProgress();
+    return { verification: res.verification };
+  };
+
+  const handleSaveSettings = async (next: AppSettings) => {
+    const saved = await api.updateSettings(next);
+    setBoot((b) => {
+      if (!b) return b;
+      applyThemeTokens(saved, b.active_distro.accent_color);
+      return { ...b, settings: saved };
+    });
+    void refreshProgress();
+  };
+
+  const handleModeChange = (mode: AssistantMode) => {
+    if (!boot) return;
+    void handleSaveSettings({ ...boot.settings, assistant_mode: mode });
+  };
+
+  const handleSwitchDistro = async (distro: DistroId) => {
+    const state = await api.switchDistro(distro);
+    setBoot(state);
+    setTabs(state.tabs);
+    setActiveTabId(state.tabs[0]?.id || 'tab-1');
+    setSplitEnabled(false);
+    setSecondaryTabId(null);
+    setHistories({});
+    setActiveLab(null);
+    setVerification(null);
+    applyThemeTokens(state.settings, state.active_distro.accent_color);
+    notify(`Switched to ${state.active_distro.name} ${state.active_distro.version} (simulated)`);
+    setView('terminal');
+    void refreshProgress();
+  };
+
+  const handleResetVfs = async () => {
+    const snap = await api.resetVfs(activeTabId);
+    setTabs((prev) => prev.map((t) => (t.id === activeTabId ? snap : t)));
+    setHistories((h) => ({ ...h, [activeTabId]: [] }));
+    notify('Virtual filesystem reset to clean initial state.');
+  };
+
+  const handleStartExercise = async (lessonId: string, idx: number) => {
+    const lab = await api.startLessonExercise(activeTabId, lessonId, idx);
+    setActiveLab(lab);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setView('terminal');
+  };
+
+  const handleStartChallenge = async (lessonId: string) => {
+    const lab = await api.startLessonChallenge(activeTabId, lessonId);
+    setActiveLab(lab);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setView('terminal');
+  };
+
+  const handleResetLab = async () => {
+    if (!activeLab) return;
+    if (activeLab.is_challenge) {
+      await handleStartChallenge(activeLab.lesson_id);
+    } else {
+      const lesson = await api.getLessonDetail(activeLab.lesson_id);
+      const idx = Math.max(0, lesson.exercises.findIndex((e) => e.id === activeLab.item_id));
+      await handleStartExercise(activeLab.lesson_id, idx);
+    }
+    notify('Lab fixture files reset.');
+  };
+
+  const handleAssessmentSubmitted = (sub: AssessmentSubmission) => {
+    setBoot((b) => (b ? { ...b, progress: sub.progress } : b));
+    for (const ach of sub.unlocked_achievements) {
+      notify(`Achievement unlocked: ${ach.title}`);
+    }
+    if (sub.passed) notify(`Lesson passed! +${sub.xp_gained} XP`);
+    void refreshProgress();
+  };
+
+  if (bootErr) {
+    return (
+      <div style={{ padding: 40, color: 'var(--danger)' }}>
+        <h2>Failed to initialize NexShell engine</h2>
+        <pre style={{ marginTop: 12 }}>{bootErr}</pre>
+      </div>
+    );
+  }
+
+  if (!boot) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
+        Booting NexShell virtual environment...
+      </div>
+    );
+  }
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const completedLessons = new Set(progressReport?.completed_lessons || []);
+  const completedExercises = new Set(progressReport?.completed_exercises || []);
+  const completedChallenges = new Set(progressReport?.completed_challenges || []);
+  const passedAssessments = new Set(progressReport?.passed_assessments || []);
+
+  return (
+    <div className="app-shell">
+      <TitleBar
+        activeDistro={boot.active_distro}
+        cwd={activeTab?.cwd || '/'}
+        progress={boot.progress}
+        assistantMode={boot.settings.assistant_mode}
+        onModeChange={handleModeChange}
+        onOpenDistros={() => setView('distros')}
+        onOpenProgress={() => setView('progress')}
+        updateState={updateState}
+        onOpenUpdate={() => void handleCheckUpdates(true)}
+        checkingUpdate={checkingUpdate}
+      />
+
+      <div className="app-body">
+        <Sidebar active={view} onSelect={setView} />
+
+        <main className="main-stage">
+          {view === 'terminal' && (
+            <TerminalWorkspace
+              tabs={tabs}
+              activeTabId={activeTabId}
+              splitEnabled={splitEnabled}
+              secondaryTabId={secondaryTabId}
+              histories={histories}
+              distro={boot.active_distro}
+              assistantMode={boot.settings.assistant_mode}
+              activeLab={activeLab}
+              verification={verification}
+              labCompletedNow={labCompletedNow}
+              prefillCommand={prefillCommand}
+              onConsumePrefill={() => setPrefillCommand(null)}
+              onSelectTab={setActiveTabId}
+              onCreateTab={() => void handleCreateTab()}
+              onCloseTab={(id) => void handleCloseTab(id)}
+              onToggleSplit={() => void handleToggleSplit()}
+              onExecute={handleExecute}
+              onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
+              onResetVfs={() => void handleResetVfs()}
+              onResetLab={() => void handleResetLab()}
+              onCloseLab={() => {
+                setActiveLab(null);
+                void api.clearActiveLab();
+              }}
+              onOpenLesson={(lid) => {
+                setSelectedLessonId(lid);
+                setView('academy');
+              }}
+            />
+          )}
+
+          {view === 'academy' && (
+            <AcademyView
+              levels={boot.levels}
+              initialLessonId={selectedLessonId}
+              completedLessons={completedLessons}
+              completedExercises={completedExercises}
+              completedChallenges={completedChallenges}
+              passedAssessments={passedAssessments}
+              onStartExercise={(lid, idx) => void handleStartExercise(lid, idx)}
+              onStartChallenge={(lid) => void handleStartChallenge(lid)}
+              onAssessmentSubmitted={handleAssessmentSubmitted}
+            />
+          )}
+
+          {view === 'commands' && (
+            <CommandLibrary
+              mastery={progressReport?.mastery || []}
+              onTryCommand={(cmd) => {
+                setPrefillCommand(cmd);
+                setView('terminal');
+              }}
+            />
+          )}
+
+          {view === 'progress' && <ProgressView report={progressReport} />}
+
+          {view === 'distros' && (
+            <DistroSelector
+              distros={boot.all_distros}
+              activeId={boot.active_distro.id}
+              onSwitch={(id) => void handleSwitchDistro(id)}
+              onResetVfs={() => void handleResetVfs()}
+            />
+          )}
+
+          {view === 'settings' && (
+            <SettingsView
+              settings={boot.settings}
+              appVersion={boot.app_version}
+              repo={boot.repo}
+              dataDir={boot.data_dir}
+              onSaveSettings={(s) => void handleSaveSettings(s)}
+              onResetVfs={() => void handleResetVfs()}
+              onCheckUpdates={() => void handleCheckUpdates(true)}
+              onProgressImported={() => void refreshProgress()}
+              notify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      <UpdateModal
+        open={updateModalOpen}
+        checking={checkingUpdate}
+        updateState={updateState}
+        onClose={() => setUpdateModalOpen(false)}
+        onRecheck={() => void handleCheckUpdates(true)}
+        onApply={() => api.applyAvailableUpdate()}
+      />
+
+      <div className="toast-stack">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">{t.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,12 @@
+[package]
+name = "nexshell-distro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Linux distribution profiles, package catalogs, and VFS bootstrapper for NexShell"
+
+[dependencies]
+nexshell-vfs.workspace = true
+serde.workspace = true
+serde_json.workspace = true

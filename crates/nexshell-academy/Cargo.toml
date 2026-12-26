@@ -1,0 +1,19 @@
+[package]
+name = "nexshell-academy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Interactive Linux academy curriculum loader, verifier, command reference, intelligent assistant, and gamification engine"
+
+[dependencies]
+chrono.workspace = true
+nexshell-distro.workspace = true
+nexshell-shell.workspace = true
+nexshell-vfs.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

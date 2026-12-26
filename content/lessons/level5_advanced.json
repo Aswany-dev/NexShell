@@ -1,0 +1,488 @@
+{
+  "level": 5,
+  "title": "Advanced Linux",
+  "description": "Transform streams with sed/awk/xargs, automate with Bash scripts, explore simulated networking & SSH, and master package managers across distros.",
+  "lessons": [
+    {
+      "id": "l5-streams",
+      "level": 5,
+      "order": 1,
+      "title": "Stream Editing (sed, awk & xargs)",
+      "summary": "Perform automated replacements, column aggregation, and batched execution over stdin.",
+      "duration_min": 14,
+      "xp_reward": 190,
+      "commands_covered": ["sed", "awk", "xargs"],
+      "explanation": "`sed` edits text streams non-interactively (`s/old/new/g` replaces every occurrence; `-i` writes in place). `awk` processes whitespace- or delimiter-separated records with `$1..$N`, `NR`, `NF`, pattern rules, and `END` summaries. `xargs` converts stdin items into command-line arguments for tools like `echo`, `rm`, or `stat`.",
+      "why_it_exists": "These three tools turn repetitive multi-file edits and structured log parsing into crisp one-liners suitable for CI and production maintenance.",
+      "syntax": [
+        "sed [-n] [-i] 's/PATTERN/REPLACEMENT/g' [FILE...]",
+        "awk [-F SEP] 'BEGIN{...} /PAT/{...} END{...}' [FILE...]",
+        "xargs [-n N] [-I {}] COMMAND [ARGS...]"
+      ],
+      "examples": [
+        {
+          "command": "sed 's/http:/https:/g' urls.txt",
+          "output": "https://example.com",
+          "annotation": "Globally upgrades `http:` to `https:` on every line."
+        },
+        {
+          "command": "awk '{print $1, $9}' /var/log/nginx/access.log",
+          "output": "10.10.0.2 200\n198.51.100.23 404",
+          "annotation": "Prints client IP and HTTP status code from nginx access logs."
+        }
+      ],
+      "hints": [
+        "Without the `g` flag, `sed 's/a/b/'` only replaces the first match per line.",
+        "Use `awk -F,` to parse CSV files cleanly."
+      ],
+      "expected_output": "Transformed text streams or aggregated column values.",
+      "common_mistakes": [
+        {
+          "mistake": "Testing sed -i before previewing",
+          "why": "In-place edits overwrite the file immediately.",
+          "fix": "Run `sed 's/...' file` first to preview output before adding `-i`."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l5-str-e1",
+          "title": "Global replacement with sed",
+          "prompt": "Replace all occurrences of `http://` with `https://` in `/tmp/streams/urls.txt` in place (`sed -i`).",
+          "expected_output": "`/tmp/streams/urls.txt` contains `https://` instead of `http://`.",
+          "hints": [
+            "Escape slashes or use `|` delimiter: `sed -i 's|http://|https://|g' /tmp/streams/urls.txt`."
+          ],
+          "xp": 45,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/streams/urls.txt", "content": "http://api.local http://docs.local\n" }
+          ],
+          "checks": [
+            { "kind": "command_used", "value": "sed" },
+            { "kind": "file_contains", "path": "/tmp/streams/urls.txt", "value": "https://api.local" },
+            { "kind": "file_contains", "path": "/tmp/streams/urls.txt", "value": "https://docs.local" }
+          ]
+        },
+        {
+          "id": "l5-str-e2",
+          "title": "Parse IPs and status codes with awk",
+          "prompt": "Print the client IP (`$1`) and HTTP status (`$9`) from `/var/log/nginx/access.log` using `awk`.",
+          "expected_output": "Lines such as `198.51.100.23 404`",
+          "hints": [
+            "Run `awk '{print $1, $9}' /var/log/nginx/access.log`."
+          ],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "awk" },
+            { "kind": "stdout_contains", "value": "198.51.100.23" }
+          ]
+        },
+        {
+          "id": "l5-str-e3",
+          "title": "Pass stdin items via xargs",
+          "prompt": "Pipe `echo 'a b c'` into `xargs -n 1 echo item:`.",
+          "expected_output": "Three lines: item: a, item: b, item: c",
+          "hints": [
+            "Use `-n 1` so `xargs` invokes `echo` once per word."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "xargs" },
+            { "kind": "stdout_contains", "value": "item: b" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l5-str-ch",
+        "title": "CSV Role Report with awk",
+        "prompt": "Using `awk -F,`, skip the header row (`NR>1`) of `~/Documents/servers.csv` and print `<host> <role>` for every server.",
+        "expected_output": "Lines including `db-01 postgres` and `worker-01 queue`.",
+        "hints": [
+          "Try: `awk -F, 'NR>1 {print $1, $2}' ~/Documents/servers.csv`"
+        ],
+        "xp": 75,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "awk" },
+          { "kind": "stdout_contains", "value": "db-01 postgres" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l5-str-q1",
+          "question": "In `sed 's/foo/bar/g'`, what does the trailing `g` mean?",
+          "options": ["Case-insensitive", "Global (replace every match per line)", "Gzip output", "Go to next file"],
+          "correct_index": 1,
+          "explanation": "Without `g`, `sed` replaces only the first occurrence on each line."
+        },
+        {
+          "id": "l5-str-q2",
+          "question": "In `awk`, what does `NR` represent?",
+          "options": ["Number of characters", "Current record (line) number", "Next regex", "Number of files"],
+          "correct_index": 1,
+          "explanation": "`NR` counts input lines processed so far; `NR>1` cleanly skips CSV headers."
+        }
+      ]
+    },
+    {
+      "id": "l5-scripting",
+      "level": 5,
+      "order": 2,
+      "title": "Bash Scripting & Automation",
+      "summary": "Write executable shell scripts with shebangs, conditionals (`if`/`fi`), and loops (`for`/`while`).",
+      "duration_min": 14,
+      "xp_reward": 200,
+      "commands_covered": ["bash", "chmod", "test"],
+      "explanation": "A Bash script is just a text file containing shell commands topped by a shebang (`#!/bin/bash`). Mark it executable with `chmod +x script.sh` and invoke `./script.sh`. Combine `if [ ... ]; then ... else ... fi` with `for x in ...; do ... done` to automate checks, backups, and deployments.",
+      "why_it_exists": "Turning manual runbooks into tested, repeatable shell scripts eliminates human error and saves hours on routine maintenance.",
+      "syntax": [
+        "#!/bin/bash",
+        "if [ -f FILE ]; then ... else ... fi",
+        "for ITEM in LIST; do ... done",
+        "chmod +x script.sh && ./script.sh"
+      ],
+      "examples": [
+        {
+          "command": "for s in web-01 db-01; do echo \"checking $s\"; done",
+          "output": "checking web-01\nchecking db-01",
+          "annotation": "Iterates over a list of hosts cleanly."
+        },
+        {
+          "command": "if [ -d /etc/nginx ]; then echo installed; fi",
+          "output": "installed",
+          "annotation": "Checks directory existence before acting."
+        }
+      ],
+      "hints": [
+        "Always put spaces inside brackets: `[ -f file ]`, NOT `[-f file]`.",
+        "Remember `chmod +x` before running `./script.sh` directly."
+      ],
+      "expected_output": "Script runs cleanly with exit code 0 and prints expected loop/branch output.",
+      "common_mistakes": [
+        {
+          "mistake": "Missing spaces inside `[ ... ]`",
+          "why": "`[` is actually a command requiring whitespace around its arguments.",
+          "fix": "Write `[ -d /tmp ]` with spaces after `[` and before `]`."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l5-scr-e1",
+          "title": "Write a for-loop one-liner",
+          "prompt": "Loop over `dev staging prod` and print `env:<name>` for each environment.",
+          "expected_output": "env:dev, env:staging, env:prod",
+          "hints": [
+            "Use `for e in dev staging prod; do echo env:$e; done`."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "stdout_contains", "value": "env:staging" },
+            { "kind": "stdout_contains", "value": "env:prod" }
+          ]
+        },
+        {
+          "id": "l5-scr-e2",
+          "title": "Branch with if/then/else",
+          "prompt": "Write an `if` check verifying whether `/etc/hosts` exists (`-f`) and printing `ok` or `missing`.",
+          "expected_output": "ok",
+          "hints": [
+            "Try: `if [ -f /etc/hosts ]; then echo ok; else echo missing; fi`"
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "stdout_contains", "value": "ok" }
+          ]
+        },
+        {
+          "id": "l5-scr-e3",
+          "title": "Run a script file with chmod +x",
+          "prompt": "Make `/tmp/scripts/check.sh` executable and run it with `/tmp/scripts/check.sh`.",
+          "expected_output": "`CHECK_PASSED`",
+          "hints": [
+            "First `chmod +x /tmp/scripts/check.sh`, then execute `/tmp/scripts/check.sh`."
+          ],
+          "xp": 50,
+          "setup_vfs": [
+            { "kind": "write_file", "path": "/tmp/scripts/check.sh", "content": "#!/bin/bash\nif [ -f /etc/passwd ]; then echo CHECK_PASSED; fi\n", "mode": "644" }
+          ],
+          "checks": [
+            { "kind": "file_mode", "path": "/tmp/scripts/check.sh", "value": "755" },
+            { "kind": "stdout_contains", "value": "CHECK_PASSED" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l5-scr-ch",
+        "title": "Dynamic Greeting Script",
+        "prompt": "Run `~/scripts/hello.sh` after ensuring it is executable (or invoke via `bash ~/scripts/hello.sh`).",
+        "expected_output": "Greeting printing your username and current working directory.",
+        "hints": [
+          "Try `chmod +x ~/scripts/hello.sh && ~/scripts/hello.sh`."
+        ],
+        "xp": 65,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "stdout_contains", "value": "Hello from NexShell" },
+          { "kind": "stdout_contains", "value": "Current directory:" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l5-scr-q1",
+          "question": "What is the purpose of `#!/bin/bash` on line 1 of a script?",
+          "options": ["It is an ignored comment", "It specifies the interpreter (shebang) used to run the script", "It marks the file executable automatically", "It loads environment variables"],
+          "correct_index": 1,
+          "explanation": "The shebang tells the loader which interpreter should execute the script."
+        },
+        {
+          "id": "l5-scr-q2",
+          "question": "Which `test` flag checks whether a path is a regular file?",
+          "options": ["-d", "-f", "-r", "-z"],
+          "correct_index": 1,
+          "explanation": "`-f` checks for a regular file, while `-d` checks for a directory."
+        }
+      ]
+    },
+    {
+      "id": "l5-network",
+      "level": 5,
+      "order": 3,
+      "title": "Linux Networking & SSH (Simulated)",
+      "summary": "Inspect interfaces, listening ports, DNS resolution, HTTP endpoints, and SSH lab hosts safely.",
+      "duration_min": 12,
+      "xp_reward": 180,
+      "commands_covered": ["ip", "ss", "ping", "dig", "curl", "wget", "ssh", "nmap"],
+      "explanation": "Debugging networked services requires checking layers from the bottom up: interfaces & routes (`ip addr`, `ip route`), listening sockets (`ss -tuln`), DNS (`dig`), reachability (`ping -c 2`), HTTP headers (`curl -I`), and remote login (`ssh`). All networking commands in NexShell operate strictly on **safe simulated lab fixtures** (`web-prod.local`, `db-internal.local`, `api.nexshell.local`) — no real external packets ever leave your computer.",
+      "why_it_exists": "Mastering network triage commands makes diagnosing firewall blocks, stopped servers, and DNS misconfigurations methodical and fast.",
+      "syntax": [
+        "ip addr | ip route",
+        "ss -tuln",
+        "ping -c 2 HOST",
+        "dig DOMAIN",
+        "curl [-I] [-o FILE] URL",
+        "ssh user@web-prod.local"
+      ],
+      "examples": [
+        {
+          "command": "ss -tuln",
+          "output": "tcp LISTEN 0 128 0.0.0.0:22 ... ssh\ntcp LISTEN 0 128 0.0.0.0:80 ... nginx",
+          "annotation": "Shows ports currently listening based on active simulated services."
+        },
+        {
+          "command": "curl -I http://api.nexshell.local",
+          "output": "HTTP/1.1 200 OK\r\nContent-Type: application/json",
+          "annotation": "Fetches simulated HTTP headers without printing the body."
+        }
+      ],
+      "hints": [
+        "Check `/etc/hosts` to see all predefined simulated lab hostnames.",
+        "Use `curl http://localhost` — it reflects whether `nginx.service` is currently started!"
+      ],
+      "expected_output": "Accurate simulated interface, port, DNS, HTTP, and SSH responses.",
+      "common_mistakes": [
+        {
+          "mistake": "Assuming `curl` returns 200 when nginx is stopped",
+          "why": "If nothing listens on port 80, the client receives `Connection refused`.",
+          "fix": "Check `ss -tuln` and `systemctl status nginx`."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l5-net-e1",
+          "title": "Inspect listening ports",
+          "prompt": "Display all active listening ports with `ss -tuln`.",
+          "expected_output": "Active ports including `22` (ssh) and `80` (nginx).",
+          "hints": [
+            "Run `ss -tuln`."
+          ],
+          "xp": 35,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "ss" },
+            { "kind": "stdout_contains", "value": ":22" }
+          ]
+        },
+        {
+          "id": "l5-net-e2",
+          "title": "Check simulated API response",
+          "prompt": "Fetch the JSON payload from `http://api.nexshell.local` using `curl`.",
+          "expected_output": "JSON containing `\"status\": \"healthy\"`.",
+          "hints": [
+            "Run `curl http://api.nexshell.local`."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "curl" },
+            { "kind": "stdout_contains", "value": "healthy" }
+          ]
+        },
+        {
+          "id": "l5-net-e3",
+          "title": "Test simulated SSH lab host",
+          "prompt": "Open a simulated SSH check to `admin@web-prod.local`.",
+          "expected_output": "Simulated SSH banner for `web-prod.local` (10.10.0.5).",
+          "hints": [
+            "Run `ssh admin@web-prod.local`."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "command_used", "value": "ssh" },
+            { "kind": "stdout_contains", "value": "10.10.0.5" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l5-net-ch",
+        "title": "Authorized Lab Port Audit",
+        "prompt": "Run `nmap 10.10.0.10` (simulated lab host `db-internal.local`) to confirm which ports are open on the database tier.",
+        "expected_output": "Report showing `22/tcp` (ssh) and `5432/tcp` (postgresql).",
+        "hints": [
+          "Only local lab hosts (10.10.0.5, 10.10.0.10, 10.10.0.20) are permitted."
+        ],
+        "xp": 70,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "command_used", "value": "nmap" },
+          { "kind": "stdout_contains", "value": "5432/tcp" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l5-net-q1",
+          "question": "Which `curl` flag fetches only HTTP response headers?",
+          "options": ["-o", "-I", "-s", "-X"],
+          "correct_index": 1,
+          "explanation": "`curl -I` sends a HEAD request and prints only response headers."
+        },
+        {
+          "id": "l5-net-q2",
+          "question": "Which modern command replaces `netstat` for listing listening sockets?",
+          "options": ["ip", "ss", "dig", "scp"],
+          "correct_index": 1,
+          "explanation": "`ss -tuln` lists listening TCP/UDP sockets quickly on modern Linux kernels."
+        }
+      ]
+    },
+    {
+      "id": "l5-packages",
+      "level": 5,
+      "order": 4,
+      "title": "Package Management Across Distros",
+      "summary": "Install, search, and inspect packages authentically using apt, dpkg, pacman, yay, and dnf.",
+      "duration_min": 12,
+      "xp_reward": 180,
+      "commands_covered": ["apt", "apt-get", "dpkg", "pacman", "yay", "dnf"],
+      "explanation": "One of the biggest differences between Linux distributions is their package manager: **Ubuntu/Debian/Kali** use `apt` / `apt-get` + `dpkg`; **Arch Linux** uses `pacman` (plus `yay` for AUR); **Fedora** uses `dnf`. NexShell enforces this realism — running `pacman` on Ubuntu fails with `command not found`, and installing a package updates your persistent simulated database and adds `/usr/bin/<pkg>`!",
+      "why_it_exists": "Switching smoothly between Debian servers, Fedora workstations, and Arch laptops means recognizing each ecosystem's package conventions.",
+      "syntax": [
+        "Ubuntu/Debian/Kali: sudo apt update && sudo apt install PKG | dpkg -l",
+        "Arch: sudo pacman -Sy && sudo pacman -S PKG | yay -S AUR_PKG",
+        "Fedora: sudo dnf check-update && sudo dnf install PKG"
+      ],
+      "examples": [
+        {
+          "command": "sudo apt install htop",
+          "output": "Setting up htop (3.3.0-1) ... [simulated]",
+          "annotation": "Installs `htop` on Debian-family distributions."
+        },
+        {
+          "command": "sudo pacman -S jq",
+          "output": "installing jq (1.7.1-1) ... [simulated]",
+          "annotation": "Installs `jq` on Arch Linux."
+        }
+      ],
+      "hints": [
+        "Use the Distributions panel to switch between Ubuntu, Arch, and Fedora and test each package manager!",
+        "Try searching first (`apt search`, `pacman -Ss`, or `dnf search`)."
+      ],
+      "expected_output": "Package database reflects newly installed package.",
+      "common_mistakes": [
+        {
+          "mistake": "Running apt on Arch or Fedora",
+          "why": "Those distributions use `pacman` and `dnf`, respectively.",
+          "fix": "Match the package manager to your active distribution profile."
+        }
+      ],
+      "exercises": [
+        {
+          "id": "l5-pkg-e1",
+          "title": "Search for a JSON processor",
+          "prompt": "Search your active distribution's repositories for `jq`.",
+          "expected_output": "Result describing `jq` (JSON processor).",
+          "hints": [
+            "Ubuntu/Kali/Debian: `apt search jq`; Arch: `pacman -Ss jq`; Fedora: `dnf search jq`."
+          ],
+          "xp": 35,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "stdout_contains", "value": "jq" }
+          ]
+        },
+        {
+          "id": "l5-pkg-e2",
+          "title": "Install htop",
+          "prompt": "Install the `htop` package using your active distribution's package manager.",
+          "expected_output": "`htop` appears as installed in your package database.",
+          "hints": [
+            "Use `sudo apt install htop`, `sudo pacman -S htop`, or `sudo dnf install htop`."
+          ],
+          "xp": 45,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "package_installed", "value": "htop" }
+          ]
+        },
+        {
+          "id": "l5-pkg-e3",
+          "title": "Install tree",
+          "prompt": "Install the `tree` package into your simulated environment.",
+          "expected_output": "`tree` is registered as installed.",
+          "hints": [
+            "Run your distro's install command for `tree`."
+          ],
+          "xp": 40,
+          "setup_vfs": [],
+          "checks": [
+            { "kind": "package_installed", "value": "tree" }
+          ]
+        }
+      ],
+      "challenge": {
+        "id": "l5-pkg-ch",
+        "title": "Install ripgrep & Verify Binary",
+        "prompt": "Install `ripgrep` using your distribution's package manager and verify `/usr/bin/ripgrep` exists with `which ripgrep`.",
+        "expected_output": "`/usr/bin/ripgrep` exists and package is marked installed.",
+        "hints": [
+          "Install `ripgrep`, then confirm with `which ripgrep`."
+        ],
+        "xp": 70,
+        "setup_vfs": [],
+        "checks": [
+          { "kind": "package_installed", "value": "ripgrep" },
+          { "kind": "file_exists", "value": "/usr/bin/ripgrep" }
+        ]
+      },
+      "assessment": [
+        {
+          "id": "l5-pkg-q1",
+          "question": "Which package manager is native to Arch Linux?",
+          "options": ["apt", "dnf", "pacman", "dpkg"],
+          "correct_index": 2,
+          "explanation": "Arch Linux uses `pacman` (with AUR helpers like `yay`)."
+        },
+        {
+          "id": "l5-pkg-q2",
+          "question": "Which distribution family uses `dnf`?",
+          "options": ["Ubuntu", "Debian", "Fedora", "Kali Linux"],
+          "correct_index": 2,
+          "explanation": "Fedora and RHEL-family distributions use `dnf` for RPM packages."
+        }
+      ]
+    }
+  ]
+}
