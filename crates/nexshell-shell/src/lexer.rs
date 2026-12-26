@@ -216,8 +216,14 @@ fn read_word(chars: &[char], i: &mut usize) -> Result<Word, String> {
             '\\' => {
                 *i += 1;
                 if *i < chars.len() {
-                    literal.push(chars[*i]);
+                    let ch = chars[*i];
                     *i += 1;
+                    if matches!(ch, '*' | '?' | '[' | ']' | '~' | '$' | ' ') {
+                        flush_lit(&mut literal, &mut parts);
+                        parts.push(WordPart::SingleQuoted(ch.to_string()));
+                    } else {
+                        literal.push(ch);
+                    }
                 }
             }
             '\'' => {

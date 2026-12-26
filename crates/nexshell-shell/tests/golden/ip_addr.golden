@@ -1,0 +1,6 @@
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN
+link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+inet 127.0.0.1/8 scope host lo
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP
+link/ether 02:42:ac:11:00:02 brd ff:ff:ff:ff:ff:ff
+inet 10.10.0.2/24 brd 10.10.0.255 scope global eth0

@@ -1,7 +1,8 @@
 use serde::Deserialize;
 
 use crate::crypto::{verify_ed25519_signature, SignatureStatus};
-use crate::manifest::{UpdateError, UpdateManifest, UpdateResult};
+use crate::manifest::{validate_url_syntax, UpdateError, UpdateManifest, UpdateResult};
+use crate::UpdaterConfig;
 
 #[derive(Debug, Deserialize)]
 struct GitHubRelease {
@@ -37,6 +38,7 @@ pub struct GitHubUpdateClient {
     repo: String,
     public_key_b64: Option<String>,
     allow_unsigned: bool,
+    require_https: bool,
 }
 
 impl GitHubUpdateClient {
@@ -46,6 +48,35 @@ impl GitHubUpdateClient {
         repo: &str,
         public_key_b64: Option<String>,
         allow_unsigned: bool,
+    ) -> UpdateResult<Self> {
+        Self::with_transport(
+            app_version,
+            api_base,
+            repo,
+            public_key_b64,
+            allow_unsigned,
+            !allow_unsigned,
+        )
+    }
+
+    pub fn from_config(app_version: &str, cfg: &UpdaterConfig) -> UpdateResult<Self> {
+        Self::with_transport(
+            app_version,
+            &cfg.api_base,
+            &cfg.repo,
+            cfg.public_key_b64.clone(),
+            cfg.allow_unsigned,
+            cfg.require_https,
+        )
+    }
+
+    pub fn with_transport(
+        app_version: &str,
+        api_base: &str,
+        repo: &str,
+        public_key_b64: Option<String>,
+        allow_unsigned: bool,
+        require_https: bool,
     ) -> UpdateResult<Self> {
         let client = reqwest::Client::builder()
             .user_agent(format!("NexShell/{}", app_version))
@@ -58,11 +89,39 @@ impl GitHubUpdateClient {
             repo: repo.to_string(),
             public_key_b64,
             allow_unsigned,
+            require_https,
         })
+    }
+
+    pub fn allows_unsigned(&self) -> bool {
+        self.allow_unsigned
+    }
+
+    fn check_url(&self, url: &str) -> UpdateResult<()> {
+        validate_url_syntax(url)?;
+        if self.require_https {
+            if !url.starts_with("https://") {
+                return Err(UpdateError::UnsafeUrl {
+                    url: url.into(),
+                    reason: "HTTPS is mandatory for production updates".into(),
+                });
+            }
+        } else if !url.starts_with("https://")
+            && !url.starts_with("http://127.0.0.1")
+            && !url.starts_with("http://localhost")
+        {
+            return Err(UpdateError::UnsafeUrl {
+                url: url.into(),
+                reason: "plain HTTP is permitted only on loopback test hosts".into(),
+            });
+        }
+        Ok(())
     }
 
     pub async fn fetch_latest_manifest(&self) -> UpdateResult<FetchedManifest> {
         let url = format!("{}/repos/{}/releases/latest", self.api_base, self.repo);
+        self.check_url(&url)?;
+
         let resp = self
             .client
             .get(&url)
@@ -106,31 +165,32 @@ impl GitHubUpdateClient {
             .iter()
             .find(|a| a.name == "update-manifest.json.sig");
 
-        let signature_status = match (&self.public_key_b64, sig_asset) {
-            (Some(pk), Some(sa)) if !pk.trim().is_empty() => {
+        let configured_key = self
+            .public_key_b64
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        // Mandatory Ed25519 signature verification BEFORE parsing untrusted manifest JSON.
+        let signature_status = match (configured_key, sig_asset) {
+            (Some(pk), Some(sa)) => {
                 let sig_bytes = self.download_bytes(&sa.browser_download_url).await?;
                 let sig_str = String::from_utf8_lossy(&sig_bytes);
                 verify_ed25519_signature(&raw_bytes, &sig_str, pk)?;
                 SignatureStatus::Verified
             }
-            (Some(pk), None) if !pk.trim().is_empty() && !self.allow_unsigned => {
+            (Some(_), None) if !self.allow_unsigned => {
                 return Err(UpdateError::InvalidSignature(
-                    "release manifest is missing required Ed25519 signature".into(),
+                    "release manifest is missing required Ed25519 signature (update-manifest.json.sig)"
+                        .into(),
                 ));
             }
-            (_, Some(sa)) => {
-                // Signature present but no pinned key configured yet
-                let _ = sa;
-                SignatureStatus::UnsignedNotConfigured
+            (None, _) if !self.allow_unsigned => {
+                return Err(UpdateError::InvalidSignature(
+                    "no trusted Ed25519 public key is configured for mandatory verification".into(),
+                ));
             }
-            _ => {
-                if !self.allow_unsigned {
-                    return Err(UpdateError::InvalidSignature(
-                        "unsigned manifests are disallowed by configuration".into(),
-                    ));
-                }
-                SignatureStatus::UnsignedNotConfigured
-            }
+            (Some(_), None) | (None, _) => SignatureStatus::UnsignedNotConfigured,
         };
 
         let mut manifest: UpdateManifest = serde_json::from_slice(&raw_bytes)
@@ -142,6 +202,9 @@ impl GitHubUpdateClient {
             manifest.release_url = release.html_url.clone();
         }
         manifest.validate()?;
+        for entry in &manifest.files {
+            self.check_url(&entry.download_url)?;
+        }
 
         Ok(FetchedManifest {
             manifest,
@@ -154,6 +217,7 @@ impl GitHubUpdateClient {
     }
 
     pub async fn download_bytes(&self, url: &str) -> UpdateResult<Vec<u8>> {
+        self.check_url(url)?;
         let resp = self
             .client
             .get(url)

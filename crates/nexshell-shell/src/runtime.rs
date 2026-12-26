@@ -147,7 +147,16 @@ impl ProcessTable {
         }
     }
 
+    pub const MAX_PROCESSES: usize = 256;
+
     pub fn spawn(&mut self, user: &str, command: &str) -> u32 {
+        if self.processes.len() >= Self::MAX_PROCESSES {
+            if let Some(pos) = self.processes.iter().position(|p| p.pid >= 1450) {
+                self.processes.remove(pos);
+            } else if let Some(pos) = self.processes.iter().position(|p| p.pid > 1) {
+                self.processes.remove(pos);
+            }
+        }
         let pid = self.next_pid;
         self.next_pid += 1;
         self.processes.push(SimProcess {

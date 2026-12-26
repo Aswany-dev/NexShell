@@ -9,7 +9,9 @@ pub use assistant::{
     analyze_input, diagnose_error, AssistantMode, CompletionItem, ContextualHint, ErrorDiagnosis,
     HighlightedToken, InputAnalysis,
 };
-pub use command_db::{all_commands, find_command, CommandDoc, FlagDoc};
+pub use command_db::{
+    all_commands, all_commands_ref, find_command, find_command_ref, CommandDoc, FlagDoc,
+};
 pub use loader::LessonCatalog;
 pub use progress::{
     achievement_catalog, AchievementDef, CommandStats, MasteryTier, ProgressSummary,

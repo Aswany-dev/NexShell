@@ -6,6 +6,10 @@ license.workspace = true
 repository.workspace = true
 description = "Simulated POSIX/Bash command interpreter and runtime for NexShell"
 
+[[bin]]
+name = "nexshell-docgen"
+path = "src/bin/nexshell-docgen.rs"
+
 [dependencies]
 chrono.workspace = true
 flate2.workspace = true

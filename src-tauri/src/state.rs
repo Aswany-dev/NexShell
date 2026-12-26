@@ -13,7 +13,7 @@ use nexshell_distro::{
 };
 use nexshell_shell::{ExecResult, ShellSession};
 use nexshell_updater::{
-    apply_incremental_update, compute_update_plan, load_local_manifest, ApplyReport,
+    apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
     FetchedManifest, GitHubUpdateClient, UpdatePlan, UpdaterConfig,
 };
 use nexshell_vfs::Vfs;
@@ -591,13 +591,7 @@ impl AppState {
     }
 
     pub async fn check_for_updates(&mut self) -> UpdateCheckResponse {
-        let client = match GitHubUpdateClient::new(
-            APP_VERSION,
-            &self.updater_config.api_base,
-            &self.updater_config.repo,
-            self.updater_config.public_key_b64.clone(),
-            self.updater_config.allow_unsigned,
-        ) {
+        let client = match GitHubUpdateClient::from_config(APP_VERSION, &self.updater_config) {
             Ok(c) => c,
             Err(e) => {
                 return UpdateCheckResponse {
@@ -655,17 +649,18 @@ impl AppState {
         let Some((plan, fetched)) = self.last_fetched_update.clone() else {
             return Err("No update check has found an applicable update yet.".into());
         };
-        let client = GitHubUpdateClient::new(
-            APP_VERSION,
-            &self.updater_config.api_base,
-            &self.updater_config.repo,
-            self.updater_config.public_key_b64.clone(),
-            self.updater_config.allow_unsigned,
+        let client = GitHubUpdateClient::from_config(APP_VERSION, &self.updater_config)
+            .map_err(|e| e.to_string())?;
+        let log_path = self.data_dir.join("update-install.log");
+        apply_incremental_update_with_log(
+            &client,
+            &self.install_dir,
+            &log_path,
+            &plan,
+            &fetched.manifest,
         )
-        .map_err(|e| e.to_string())?;
-        apply_incremental_update(&client, &self.install_dir, &plan, &fetched.manifest)
-            .await
-            .map_err(|e| e.to_string())
+        .await
+        .map_err(|e| e.to_string())
     }
 }
 

@@ -82,7 +82,10 @@ pub fn cmd_tar(session: &mut ShellSession, args: &[String]) -> CommandOutput {
             let mut builder = tar::Builder::new(&mut raw_tar);
             for inp in &inputs {
                 let abs = resolve_arg_path(session, inp);
-                let rel_name = inp.trim_start_matches("./").trim_end_matches('/');
+                let rel_name = inp
+                    .trim_start_matches('/')
+                    .trim_start_matches("./")
+                    .trim_end_matches('/');
                 if let Err(e) =
                     append_vfs_to_tar(session, &abs, rel_name, &mut builder, verbose, &mut log)
                 {

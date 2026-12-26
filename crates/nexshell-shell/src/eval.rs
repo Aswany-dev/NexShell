@@ -8,6 +8,28 @@ use crate::ShellSession;
 
 const MAX_SUBST_DEPTH: usize = 8;
 const MAX_LOOP_ITERATIONS: usize = 10_000;
+/// Hard cap on accumulated stdout or stderr per command execution (2 MiB).
+pub const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+const TRUNCATION_NOTICE: &str = "\n[nexshell: output truncated at 2 MiB limit]\n";
+
+fn push_capped(buf: &mut String, chunk: &str) -> bool {
+    if buf.len() >= MAX_OUTPUT_BYTES {
+        return true;
+    }
+    let remaining = MAX_OUTPUT_BYTES - buf.len();
+    if chunk.len() <= remaining {
+        buf.push_str(chunk);
+        false
+    } else {
+        let mut cut = remaining;
+        while cut > 0 && !chunk.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        buf.push_str(&chunk[..cut]);
+        buf.push_str(TRUNCATION_NOTICE);
+        true
+    }
+}
 
 /// Executes an AST `List` against `session`, returning `(stdout, stderr, exit_code, cleared)`.
 pub fn eval_list(
@@ -42,19 +64,22 @@ pub fn eval_list(
         if item.op == ListOp::Background {
             let cmd_label = "background job".to_string();
             let pid = session.processes.spawn(&session.user.username, &cmd_label);
-            out_all.push_str(&format!("[1] {}\n", pid));
+            let _ = push_capped(&mut out_all, &format!("[1] {}\n", pid));
             last_code = 0;
             session.last_exit_code = 0;
             continue;
         }
 
         let (o, e, code, clr) = eval_pipeline(session, &item.pipeline, stdin, depth);
-        out_all.push_str(&o);
-        err_all.push_str(&e);
+        let out_capped = push_capped(&mut out_all, &o);
+        let err_capped = push_capped(&mut err_all, &e);
         last_code = code;
         session.last_exit_code = code;
         if clr {
             cleared = true;
+        }
+        if out_capped || err_capped {
+            break;
         }
 
         match item.op {
@@ -89,7 +114,7 @@ fn eval_pipeline(
     for (idx, cmd) in pipeline.commands.iter().enumerate() {
         let is_last = idx + 1 == pipeline.commands.len();
         let (o, e, code, clr) = eval_command(session, cmd, &current_stdin, depth);
-        err_all.push_str(&e);
+        let _ = push_capped(&mut err_all, &e);
         last_code = code;
         if clr {
             cleared = true;
@@ -119,8 +144,8 @@ fn eval_command(
                 let (mut o, mut e, code, mut clr) = eval_list(session, cond, stdin, depth);
                 if code == 0 {
                     let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
-                    o.push_str(&bo);
-                    e.push_str(&be);
+                    let _ = push_capped(&mut o, &bo);
+                    let _ = push_capped(&mut e, &be);
                     clr |= bclr;
                     return (o, e, bcode, clr);
                 }
@@ -142,15 +167,21 @@ fn eval_command(
             let mut clr = false;
             for (idx, val) in items.into_iter().enumerate() {
                 if idx >= MAX_LOOP_ITERATIONS {
-                    err.push_str("nexshell: loop iteration limit exceeded (safety guard)\n");
+                    let _ = push_capped(
+                        &mut err,
+                        "nexshell: loop iteration limit exceeded (safety guard)\n",
+                    );
                     return (out, err, 1, clr);
                 }
                 session.env.insert(var.clone(), val);
                 let (o, e, c, cl) = eval_list(session, body, stdin, depth);
-                out.push_str(&o);
-                err.push_str(&e);
+                let out_capped = push_capped(&mut out, &o);
+                let err_capped = push_capped(&mut err, &e);
                 last = c;
                 clr |= cl;
+                if out_capped || err_capped {
+                    break;
+                }
             }
             (out, err, last, clr)
         }
@@ -163,21 +194,27 @@ fn eval_command(
             loop {
                 iters += 1;
                 if iters > MAX_LOOP_ITERATIONS {
-                    err.push_str("nexshell: while loop iteration limit exceeded (safety guard)\n");
+                    let _ = push_capped(
+                        &mut err,
+                        "nexshell: while loop iteration limit exceeded (safety guard)\n",
+                    );
                     return (out, err, 1, clr);
                 }
                 let (co, ce, ccode, cclr) = eval_list(session, cond, stdin, depth);
-                out.push_str(&co);
-                err.push_str(&ce);
+                let c_out_cap = push_capped(&mut out, &co);
+                let c_err_cap = push_capped(&mut err, &ce);
                 clr |= cclr;
-                if ccode != 0 {
+                if c_out_cap || c_err_cap || ccode != 0 {
                     break;
                 }
                 let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
-                out.push_str(&bo);
-                err.push_str(&be);
+                let b_out_cap = push_capped(&mut out, &bo);
+                let b_err_cap = push_capped(&mut err, &be);
                 last = bcode;
                 clr |= bclr;
+                if b_out_cap || b_err_cap {
+                    break;
+                }
             }
             (out, err, last, clr)
         }

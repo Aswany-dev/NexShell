@@ -27,25 +27,33 @@ export const AcademyView: React.FC<Props> = ({
   onStartChallenge,
   onAssessmentSubmitted,
 }) => {
-  const defaultId = initialLessonId || levels[0]?.lesson_summaries[0]?.id || 'l1-intro';
-  const [selectedId, setSelectedId] = useState(defaultId);
-  const [lesson, setLesson] = useState<Lesson | null>(null);
-  const [loading, setLoading] = useState(false);
+  const fallbackId = initialLessonId || levels[0]?.lesson_summaries[0]?.id || 'l1-intro';
+  const [selection, setSelection] = useState<{ initial: string | null; id: string }>({
+    initial: initialLessonId,
+    id: fallbackId,
+  });
+  const selectedId =
+    selection.initial === initialLessonId ? selection.id : fallbackId;
+  const setSelectedId = (id: string) => {
+    setSelection({ initial: initialLessonId, id });
+  };
 
-  useEffect(() => {
-    if (initialLessonId) setSelectedId(initialLessonId);
-  }, [initialLessonId]);
+  const [lessonState, setLessonState] = useState<{ id: string | null; data: Lesson | null }>({
+    id: null,
+    data: null,
+  });
+  const lesson = lessonState.id === selectedId ? lessonState.data : null;
+  const loading = lessonState.id !== selectedId;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getLessonDetail(selectedId)
       .then((l) => {
-        if (active) setLesson(l);
+        if (active) setLessonState({ id: selectedId, data: l });
       })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        if (active) setLessonState({ id: selectedId, data: null });
       });
     return () => {
       active = false;

@@ -5,7 +5,7 @@ use nexshell_shell::ExecResult;
 use nexshell_vfs::{UserContext, Vfs};
 use serde::{Deserialize, Serialize};
 
-use crate::command_db::{all_commands, find_command, ArgDoc, FlagDoc};
+use crate::command_db::{all_commands_ref, find_command_ref, ArgDoc, FlagDoc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -88,7 +88,7 @@ pub fn analyze_input(
         } else {
             *raw_cmd
         };
-        find_command(lookup_name).map(|doc| {
+        find_command_ref(lookup_name).map(|doc| {
             let typed_flags: Vec<&str> = seg_parts
                 .iter()
                 .skip(1)
@@ -121,11 +121,11 @@ pub fn analyze_input(
                 None
             };
             ContextualHint {
-                command: doc.name,
-                syntax: doc.syntax,
-                summary: doc.summary,
+                command: doc.name.clone(),
+                syntax: doc.syntax.clone(),
+                summary: doc.summary.clone(),
                 args: if mode == AssistantMode::Guided {
-                    doc.args
+                    doc.args.clone()
                 } else {
                     Vec::new()
                 },
@@ -151,13 +151,13 @@ pub fn analyze_input(
     let user = UserContext::root(); // path suggestions inspect public tree safely
 
     if word_idx == 0 && !current_word.contains('/') && !current_word.starts_with('$') {
-        for doc in all_commands() {
+        for doc in all_commands_ref() {
             if doc.name.starts_with(current_word) {
                 completions.push(CompletionItem {
                     label: doc.name.clone(),
-                    insert_text: doc.name,
+                    insert_text: doc.name.clone(),
                     kind: "command".into(),
-                    detail: doc.summary,
+                    detail: doc.summary.clone(),
                 });
             }
         }
@@ -174,15 +174,15 @@ pub fn analyze_input(
         }
     } else if current_word.starts_with('-') && word_idx >= 1 {
         if let Some(cmd_name) = seg_parts.first() {
-            if let Some(doc) = find_command(cmd_name) {
-                for f in doc.flags {
+            if let Some(doc) = find_command_ref(cmd_name) {
+                for f in &doc.flags {
                     let flag_token = f.flag.split(' ').next().unwrap_or(&f.flag);
                     if flag_token.starts_with(current_word) {
                         completions.push(CompletionItem {
                             label: f.flag.clone(),
                             insert_text: flag_token.to_string(),
                             kind: "flag".into(),
-                            detail: f.description,
+                            detail: f.description.clone(),
                         });
                     }
                 }
@@ -290,10 +290,10 @@ pub fn diagnose_error(
 
         // Typo detection using Damerau-Levenshtein distance <= 2
         let mut best: Option<(String, usize)> = None;
-        for doc in all_commands() {
+        for doc in all_commands_ref() {
             let d = damerau_levenshtein(first, &doc.name);
             if d > 0 && d <= 2 && best.as_ref().is_none_or(|(_, bd)| d < *bd) {
-                best = Some((doc.name, d));
+                best = Some((doc.name.clone(), d));
             }
         }
         if let Some((fix_cmd, _)) = best {
@@ -388,7 +388,7 @@ pub fn diagnose_error(
     }
 
     if stderr.contains("missing operand") || stderr.contains("usage:") {
-        if let Some(doc) = find_command(first) {
+        if let Some(doc) = find_command_ref(first) {
             return Some(ErrorDiagnosis {
                 headline: format!("Incomplete `{}` command", first),
                 explanation: format!("`{}` requires additional arguments to run.", first),
@@ -511,7 +511,7 @@ fn highlight_line(line: &str, distro: DistroId) -> Vec<HighlightedToken> {
         }
         let kind = if expect_cmd {
             expect_cmd = word == "sudo";
-            if let Some(doc) = find_command(&word) {
+            if let Some(doc) = find_command_ref(&word) {
                 if doc.distros.contains(&"all".to_string())
                     || doc.distros.contains(&distro.as_str().to_string())
                 {

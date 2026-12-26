@@ -34,6 +34,79 @@ interface Props {
   onConsumePrefill?: () => void;
 }
 
+const LARGE_OUTPUT_LINE_LIMIT = 400;
+const LARGE_OUTPUT_CHAR_LIMIT = 64_000;
+const LARGE_OUTPUT_EDGE_LINES = 150;
+
+interface EntryRowProps {
+  item: HistoryEntry;
+  showDiagnosis: boolean;
+  onRunSuggested: (cmd: string) => void;
+}
+
+const TerminalEntryRow = React.memo<EntryRowProps>(({ item, showDiagnosis, onRunSuggested }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  const lines = item.stdout ? item.stdout.split('\n') : [];
+  const isLarge =
+    item.stdout.length > LARGE_OUTPUT_CHAR_LIMIT || lines.length > LARGE_OUTPUT_LINE_LIMIT;
+  const displayedStdout =
+    isLarge && !expanded
+      ? `${lines.slice(0, LARGE_OUTPUT_EDGE_LINES).join('\n')}\n… (${lines.length - LARGE_OUTPUT_EDGE_LINES * 2} lines hidden for smooth rendering) …\n${lines.slice(-LARGE_OUTPUT_EDGE_LINES).join('\n')}`
+      : item.stdout;
+
+  return (
+    <div className="term-entry">
+      <div className="term-cmd-line">
+        <span className="term-prompt-prefix">{renderAnsi(item.prompt)}</span>
+        <span>{item.command}</span>
+      </div>
+      {item.stdout && (
+        <div className="term-output">
+          {renderAnsi(displayedStdout)}
+          {isLarge && (
+            <button
+              className="diag-fix-btn"
+              style={{ marginTop: 6, display: 'inline-block' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpanded((prev) => !prev);
+              }}
+            >
+              {expanded ? 'Collapse large output' : `Show all ${lines.length} lines`}
+            </button>
+          )}
+        </div>
+      )}
+      {item.stderr && <div className="term-stderr">{renderAnsi(item.stderr)}</div>}
+      {item.diagnosis && showDiagnosis && (
+        <div className="term-diagnosis">
+          <div className="diag-head">
+            <AlertTriangle size={13} />
+            <span>{item.diagnosis.headline}</span>
+          </div>
+          <div style={{ color: 'var(--text-secondary)' }}>{item.diagnosis.explanation}</div>
+          <div style={{ color: 'var(--text-primary)' }}>{item.diagnosis.suggestion}</div>
+          {item.diagnosis.suggested_command && (
+            <button
+              className="diag-fix-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRunSuggested(item.diagnosis!.suggested_command!);
+              }}
+            >
+              <CornerDownLeft size={10} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+              Run: {item.diagnosis.suggested_command}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+
+TerminalEntryRow.displayName = 'TerminalEntryRow';
+
 export const TerminalPane: React.FC<Props> = ({
   tab,
   distro,
@@ -57,9 +130,16 @@ export const TerminalPane: React.FC<Props> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastTabTime = useRef(0);
 
+  const [lastPrefill, setLastPrefill] = useState<string | null>(null);
+  if (prefillCommand && prefillCommand !== lastPrefill) {
+    setLastPrefill(prefillCommand);
+    setInput(prefillCommand);
+  } else if (!prefillCommand && lastPrefill !== null) {
+    setLastPrefill(null);
+  }
+
   useEffect(() => {
     if (prefillCommand) {
-      setInput(prefillCommand);
       inputRef.current?.focus();
       onConsumePrefill?.();
     }
@@ -71,8 +151,6 @@ export const TerminalPane: React.FC<Props> = ({
 
   useEffect(() => {
     if (!input) {
-      setAnalysis(null);
-      setShowCompletions(false);
       return;
     }
     const timer = window.setTimeout(() => {
@@ -195,6 +273,17 @@ export const TerminalPane: React.FC<Props> = ({
       .catch(() => setHoverDoc(null));
   };
 
+  const submitRef = useRef(submitCommand);
+  useEffect(() => {
+    submitRef.current = submitCommand;
+  });
+  const handleRunSuggested = React.useCallback((cmd: string) => {
+    void submitRef.current(cmd);
+  }, []);
+
+  const effectiveAnalysis = input ? analysis : null;
+  const effectiveShowCompletions = input ? showCompletions : false;
+
   return (
     <div className="term-pane" onClick={() => !rSearchOpen && inputRef.current?.focus()}>
       <div className="term-scroll" ref={scrollRef}>
@@ -209,36 +298,12 @@ export const TerminalPane: React.FC<Props> = ({
         </div>
 
         {entries.map((item) => (
-          <div key={item.id} className="term-entry">
-            <div className="term-cmd-line">
-              <span className="term-prompt-prefix">{renderAnsi(item.prompt)}</span>
-              <span>{item.command}</span>
-            </div>
-            {item.stdout && <div className="term-output">{renderAnsi(item.stdout)}</div>}
-            {item.stderr && <div className="term-stderr">{renderAnsi(item.stderr)}</div>}
-            {item.diagnosis && assistantMode !== 'off' && (
-              <div className="term-diagnosis">
-                <div className="diag-head">
-                  <AlertTriangle size={13} />
-                  <span>{item.diagnosis.headline}</span>
-                </div>
-                <div style={{ color: 'var(--text-secondary)' }}>{item.diagnosis.explanation}</div>
-                <div style={{ color: 'var(--text-primary)' }}>{item.diagnosis.suggestion}</div>
-                {item.diagnosis.suggested_command && (
-                  <button
-                    className="diag-fix-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void submitCommand(item.diagnosis!.suggested_command!);
-                    }}
-                  >
-                    <CornerDownLeft size={10} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    Run: {item.diagnosis.suggested_command}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <TerminalEntryRow
+            key={item.id}
+            item={item}
+            showDiagnosis={assistantMode !== 'off'}
+            onRunSuggested={handleRunSuggested}
+          />
         ))}
 
         {/* Live syntax-highlighted input line */}
@@ -246,8 +311,8 @@ export const TerminalPane: React.FC<Props> = ({
           <span className="term-prompt-prefix">{renderAnsi(tab.prompt)}</span>
           <div className="term-input-wrap">
             <div className="term-input-mirror" aria-hidden="true">
-              {analysis?.tokens.length ? (
-                analysis.tokens.map((t, i) => (
+              {effectiveAnalysis?.tokens.length ? (
+                effectiveAnalysis.tokens.map((t, i) => (
                   <span
                     key={i}
                     className={`tok-${t.kind}`}
@@ -261,8 +326,8 @@ export const TerminalPane: React.FC<Props> = ({
               ) : (
                 <span>{input}</span>
               )}
-              {analysis?.ghost_completion && (
-                <span className="tok-ghost">{analysis.ghost_completion}</span>
+              {effectiveAnalysis?.ghost_completion && (
+                <span className="tok-ghost">{effectiveAnalysis.ghost_completion}</span>
               )}
             </div>
             <input
@@ -270,7 +335,14 @@ export const TerminalPane: React.FC<Props> = ({
               className="term-input-real"
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInput(v);
+                if (!v) {
+                  setAnalysis(null);
+                  setShowCompletions(false);
+                }
+              }}
               onKeyDown={handleKeyDown}
               autoFocus
               spellCheck={false}
@@ -328,9 +400,9 @@ export const TerminalPane: React.FC<Props> = ({
         </div>
       )}
 
-      {showCompletions && analysis && analysis.completions.length > 0 && (
+      {effectiveShowCompletions && effectiveAnalysis && effectiveAnalysis.completions.length > 0 && (
         <div className="completions-grid">
-          {analysis.completions.map((c) => (
+          {effectiveAnalysis.completions.map((c) => (
             <button
               key={c.insert_text}
               className="comp-chip"
@@ -346,7 +418,7 @@ export const TerminalPane: React.FC<Props> = ({
         </div>
       )}
 
-      <AssistantBar mode={assistantMode} hint={analysis?.hint ?? null} />
+      <AssistantBar mode={assistantMode} hint={effectiveAnalysis?.hint ?? null} />
     </div>
   );
 };

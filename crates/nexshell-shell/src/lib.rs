@@ -3,7 +3,13 @@ pub mod commands;
 pub mod eval;
 pub mod lexer;
 pub mod parser;
+pub mod registry;
 pub mod runtime;
+
+pub use registry::{
+    all_command_specs, all_invocable_names, command_counts, find_command_spec, is_known_command,
+    ArgSpec, CommandCategory, CommandCounts, CommandSpec, CommandStatus, FlagSpec,
+};
 
 use std::collections::BTreeMap;
 use std::time::Instant;

@@ -190,7 +190,17 @@ export default function App() {
         diagnosis: res.diagnosis,
       };
       setEntrySeq((n) => n + 1);
-      setHistories((h) => ({ ...h, [tabId]: [...(h[tabId] || []), entry] }));
+      setHistories((h) => {
+        const next = [...(h[tabId] || []), entry];
+        const MAX_SCROLLBACK_ENTRIES = 500;
+        return {
+          ...h,
+          [tabId]:
+            next.length > MAX_SCROLLBACK_ENTRIES
+              ? next.slice(next.length - MAX_SCROLLBACK_ENTRIES)
+              : next,
+        };
+      });
     }
 
     setTabs((prev) =>

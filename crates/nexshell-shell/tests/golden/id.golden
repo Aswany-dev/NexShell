@@ -1,0 +1,1 @@
+uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo),1001(dev),33(www-data)

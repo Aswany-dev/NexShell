@@ -6,15 +6,18 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   linux:
-    name: Linux (fmt, clippy, test, frontend)
+    name: Linux (lint, fmt, clippy, test, docgen, changelog, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Tauri v2 system dependencies
         run: |
@@ -27,16 +30,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Build frontend
+      - name: Lint, typecheck, and build frontend
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
           npm run typecheck
           npm run build
 
@@ -49,26 +53,36 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
+      - name: Verify generated command documentation
+        run: cargo run -p nexshell-shell --bin nexshell-docgen -- --check
+
+      - name: Validate CHANGELOG.md and version consistency
+        run: python3 scripts/validate_changelog.py
+
+      - name: Build Linux desktop release binary
+        run: cargo build --release -p nexshell-desktop
+
   windows:
-    name: Windows (core tests & frontend build)
+    name: Windows (lint, core tests, Tauri check)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Build frontend
+      - name: Lint, typecheck, and build frontend
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
           npm run typecheck
           npm run build
 

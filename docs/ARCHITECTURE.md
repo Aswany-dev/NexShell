@@ -8,9 +8,9 @@
 | ----- | ------- | ----------------- |
 | `crates/nexshell-vfs` | Inode-arena virtual Linux filesystem, pure POSIX path normalization, octal/symbolic permissions, symlinks, `/dev`, `/proc`, `/sys`, binary-safe atomic JSON snapshots | Persistence snapshots only (`save_to_file` / `load_from_file`) |
 | `crates/nexshell-distro` | 5 distribution profiles (Ubuntu, Kali, Arch, Debian, Fedora), ANSI prompt renderers, simulated package catalogs, FHS VFS bootstrapper | None |
-| `crates/nexshell-shell` | Quote-aware lexer, recursive-descent AST parser, evaluator, Bash control flow, simulated processes/services/journal/network, 65+ commands incl. real in-memory `tar` & `gzip` | None |
-| `crates/nexshell-academy` | Lazy JSON curriculum loader (6 levels, 24 lessons), declarative VFS lab setup & live verifier, 65+ command docs DB, Intelligent Assistant (hints/highlighting/autocomplete/typo diagnosis), XP/streak/mastery/achievement engine | Progress JSON persistence & optional resource pack reads |
-| `crates/nexshell-updater` | Versioned manifest v1, strict relative path validation, SHA-256 streaming hashing, Ed25519 signature verification, diff planner, staging/backup/rollback applier, `nexshell-manifest-gen` release CLI | HTTPS GitHub Releases & install-dir updates |
+| `crates/nexshell-shell` | Quote-aware lexer, recursive-descent AST parser, evaluator, Bash control flow, simulated processes/services/journal/network, <!-- BEGIN:COMMAND_COUNT -->98<!-- END:COMMAND_COUNT --> canonical commands (<!-- BEGIN:COMMAND_BREAKDOWN -->98 canonical commands (9 aliases, 107 total invocable: 63 implemented, 6 partial, 29 simulated)<!-- END:COMMAND_BREAKDOWN -->) incl. real in-memory `tar` & `gzip` | None |
+| `crates/nexshell-academy` | Lazy JSON curriculum loader (6 levels, 24 lessons), declarative VFS lab setup & live verifier, registry-backed command docs DB, Intelligent Assistant (hints/highlighting/autocomplete/typo diagnosis), XP/streak/mastery/achievement engine | Progress JSON persistence & optional resource pack reads |
+| `crates/nexshell-updater` | Versioned manifest v1, strict relative path validation, SHA-256 streaming hashing, mandatory Ed25519 signature verification, diff planner, staging/backup/rollback applier, update installation log, `nexshell-manifest-gen` release CLI | HTTPS GitHub Releases & install-dir updates |
 | `crates/nexshell-preview` | Tiny dev-only `tiny_http` bridge wrapping the exact `AppState` for headless browser verification | Localhost preview port only |
 | `src-tauri` (`nexshell-desktop`) | Tauri v2 desktop host wiring minimal least-privilege capabilities, IPC handlers, and React/TypeScript UI | OS user data directory & Tauri window |
 
@@ -22,7 +22,7 @@ flowchart LR
     IPC --> LEX["Lexer (Quotes, Vars, Ops, Redirs)"]
     LEX --> PARSE["AST Parser (Pipelines, Chains, if/for/while)"]
     PARSE --> EVAL["Evaluator (Expansion, Globs, Streams, Loop Guard)"]
-    EVAL --> CMD["Command Registry (65+ Pure Rust Handlers)"]
+    EVAL --> CMD["Command Registry (<!-- BEGIN:COMMAND_COUNT -->98<!-- END:COMMAND_COUNT --> Pure Rust Handlers)"]
     CMD --> VFS["Virtual Filesystem & Sim Runtime"]
     VFS --> RES["ExecResult (stdout, stderr, exit_code, cwd)"]
     RES --> ASST["Assistant Error Diagnosis"]
@@ -53,7 +53,10 @@ flowchart TD
 
 ## Performance & Memory Characteristics
 
+- **O(1) zero-copy registry lookups**: `nexshell-shell::registry` and `nexshell-academy::command_db` cache command specs and alias maps inside `OnceLock` (`5.0 µs` p50 `analyze_input` latency).
+- **Bounded runtime resources**: Output accumulation is capped at `2 MiB` (`MAX_OUTPUT_BYTES`), loop iterations at `10,000`, script recursion at `8`, simulated processes at `256` (`MAX_PROCESSES`), and terminal UI scrollback at `500` entries per tab.
+- **Memoized terminal rendering**: `TerminalEntryRow` uses `React.memo` with a stable action ref and automatically collapses outputs larger than `400` lines or `64 KB` with an expand toggle.
 - **Lazy curriculum loading**: Startup reads only lightweight level indices; full lesson bodies load on demand and cache in memory.
 - **Zero background daemons**: Everything runs synchronously in-process inside the Tauri host (no Docker, WSL, or QEMU VM overhead).
 - **Compact release profile**: Root `Cargo.toml` enables `opt-level = "z"`, full LTO, `codegen-units = 1`, `panic = "abort"`, and symbol stripping.
-- **Zero external UI bloat**: Lightweight React 19 + TypeScript + vanilla CSS variables (`~200 KB` gzipped frontend bundle).
+- See [docs/BENCHMARKS.md](BENCHMARKS.md) for reproducible release-mode measurements.

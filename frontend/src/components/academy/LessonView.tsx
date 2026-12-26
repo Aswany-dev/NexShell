@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Play, CheckCircle2, AlertCircle, Trophy, HelpCircle } from 'lucide-react';
 import { api } from '../../api/bridge';
 import type { AssessmentSubmission, Lesson } from '../../api/types';
@@ -22,20 +22,41 @@ export const LessonView: React.FC<Props> = ({
   onStartChallenge,
   onAssessmentSubmitted,
 }) => {
-  const [answers, setAnswers] = useState<number[]>([]);
-  const [sub, setSub] = useState<AssessmentSubmission | null>(null);
+  const [quizState, setQuizState] = useState<{
+    lessonId: string;
+    answers: number[];
+    sub: AssessmentSubmission | null;
+  }>(() => ({
+    lessonId: lesson.id,
+    answers: lesson.assessment.map(() => -1),
+    sub: null,
+  }));
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    setAnswers(lesson.assessment.map(() => -1));
-    setSub(null);
-  }, [lesson.id]);
+  const answers =
+    quizState.lessonId === lesson.id
+      ? quizState.answers
+      : lesson.assessment.map(() => -1);
+  const sub = quizState.lessonId === lesson.id ? quizState.sub : null;
+
+  const setAnswers = (updater: number[] | ((prev: number[]) => number[])) => {
+    setQuizState((prev) => {
+      const base =
+        prev.lessonId === lesson.id ? prev.answers : lesson.assessment.map(() => -1);
+      const nextAnswers = typeof updater === 'function' ? updater(base) : updater;
+      return {
+        lessonId: lesson.id,
+        answers: nextAnswers,
+        sub: prev.lessonId === lesson.id ? prev.sub : null,
+      };
+    });
+  };
 
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
       const res = await api.submitAssessment(lesson.id, answers);
-      setSub(res);
+      setQuizState({ lessonId: lesson.id, answers, sub: res });
       onAssessmentSubmitted(res);
     } finally {
       setSubmitting(false);

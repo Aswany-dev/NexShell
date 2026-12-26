@@ -1,0 +1,23 @@
+NAME
+    chmod - Changes file permissions using octal or symbolic modes.
+
+STATUS
+    Implemented (Enforces real octal (including sticky/suid bits) and symbolic modes inside the VFS.)
+
+SYNOPSIS
+    chmod [OPTIONS] MODE FILE...
+
+ARGUMENTS
+    MODE             Octal (755, 600) or symbolic (+x, u=rw,go=r)
+    FILE             Target file or directory
+
+OPTIONS
+    -R, --recursive      Apply recursively to directory contents
+    -v                   Accepted for compatibility
+
+EXAMPLES
+    chmod +x ~/scripts/hello.sh
+    chmod 600 id_ed25519
+
+SEE ALSO
+    chown, chgrp, umask

@@ -246,15 +246,21 @@ export interface InputAnalysis {
   completions: CompletionItem[];
 }
 
+export type CommandStatus = 'implemented' | 'partial' | 'simulated';
+
 export interface CommandDoc {
   name: string;
+  aliases: string[];
   category: string;
+  status: CommandStatus;
+  status_note: string;
   summary: string;
   syntax: string;
   args: ArgDoc[];
   flags: FlagDoc[];
   examples: string[];
   distros: string[];
+  related: string[];
 }
 
 export interface MasteryRow {
@@ -357,5 +363,6 @@ export interface ApplyReport {
   files_removed: number;
   bytes_downloaded: number;
   backup_dir: string;
+  log_path?: string;
   restart_required: boolean;
 }

@@ -1,111 +1,10 @@
-use chrono::Utc;
+use chrono::{Datelike, NaiveDate, Utc};
 
 use crate::commands::{resolve_arg_path, CommandOutput};
+use crate::registry::{
+    all_command_specs, command_counts, find_command_spec, is_known_command, CommandCategory,
+};
 use crate::ShellSession;
-
-const KNOWN_COMMANDS: &[&str] = &[
-    "pwd",
-    "cd",
-    "ls",
-    "tree",
-    "realpath",
-    "basename",
-    "dirname",
-    "mkdir",
-    "touch",
-    "cp",
-    "mv",
-    "rm",
-    "rmdir",
-    "ln",
-    "stat",
-    "file",
-    "readlink",
-    "find",
-    "echo",
-    "printf",
-    "cat",
-    "head",
-    "tail",
-    "wc",
-    "grep",
-    "sort",
-    "uniq",
-    "cut",
-    "tr",
-    "diff",
-    "tee",
-    "xargs",
-    "sed",
-    "awk",
-    "chmod",
-    "chown",
-    "chgrp",
-    "umask",
-    "id",
-    "groups",
-    "whoami",
-    "sudo",
-    "su",
-    "hostname",
-    "uname",
-    "date",
-    "uptime",
-    "cal",
-    "env",
-    "export",
-    "unset",
-    "alias",
-    "unalias",
-    "history",
-    "clear",
-    "which",
-    "type",
-    "help",
-    "man",
-    "neofetch",
-    "true",
-    "false",
-    "exit",
-    "test",
-    "[",
-    "seq",
-    "expr",
-    "bash",
-    "sh",
-    "source",
-    "ps",
-    "kill",
-    "pkill",
-    "top",
-    "htop",
-    "free",
-    "df",
-    "du",
-    "lsblk",
-    "tar",
-    "gzip",
-    "gunzip",
-    "systemctl",
-    "journalctl",
-    "curl",
-    "wget",
-    "ssh",
-    "ping",
-    "ip",
-    "ifconfig",
-    "ss",
-    "netstat",
-    "dig",
-    "nslookup",
-    "nmap",
-    "apt",
-    "apt-get",
-    "dpkg",
-    "pacman",
-    "yay",
-    "dnf",
-];
 
 pub fn cmd_hostname(session: &ShellSession, args: &[String]) -> CommandOutput {
     if args.first().map(String::as_str) == Some("-I") {
@@ -153,12 +52,39 @@ pub fn cmd_uptime(session: &ShellSession) -> CommandOutput {
 }
 
 pub fn cmd_cal() -> CommandOutput {
-    let now = Utc::now();
-    let header = now.format("   %B %Y").to_string();
-    CommandOutput::ok(format!(
-        "{}\nSu Mo Tu We Th Fr Sa\n       1  2  3  4  5\n 6  7  8  9 10 11 12\n13 14 15 16 17 18 19\n20 21 22 23 24 25 26\n27 28 29 30 31\n",
-        header
-    ))
+    let now = Utc::now().date_naive();
+    let year = now.year();
+    let month = now.month();
+    let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap_or(now);
+    let next_month = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+    };
+    let days_in_month = next_month
+        .map(|n| (n - first).num_days() as u32)
+        .unwrap_or(30);
+    let start_col = first.weekday().num_days_from_sunday();
+
+    let title = first.format("%B %Y").to_string();
+    let pad = 20usize.saturating_sub(title.len()) / 2;
+    let mut out = format!("{}{}\nSu Mo Tu We Th Fr Sa\n", " ".repeat(pad), title);
+
+    let mut col = start_col;
+    for _ in 0..start_col {
+        out.push_str("   ");
+    }
+    for day in 1..=days_in_month {
+        out.push_str(&format!("{:>2}", day));
+        col += 1;
+        if col == 7 || day == days_in_month {
+            out.push('\n');
+            col = 0;
+        } else {
+            out.push(' ');
+        }
+    }
+    CommandOutput::ok(out)
 }
 
 pub fn cmd_env(session: &ShellSession, args: &[String]) -> CommandOutput {
@@ -244,9 +170,7 @@ pub fn cmd_which(session: &ShellSession, args: &[String]) -> CommandOutput {
     let mut out = String::new();
     let mut code = 0;
     for a in args {
-        if KNOWN_COMMANDS.contains(&a.as_str())
-            || session.vfs.exists("/", &format!("/usr/bin/{}", a))
-        {
+        if is_known_command(a) || session.vfs.exists("/", &format!("/usr/bin/{}", a)) {
             out.push_str(&format!("/usr/bin/{}\n", a));
         } else {
             code = 1;
@@ -260,13 +184,12 @@ pub fn cmd_type(session: &ShellSession, args: &[String]) -> CommandOutput {
     for a in args {
         if let Some(val) = session.aliases.get(a) {
             out.push_str(&format!("{} is aliased to `{}'\n", a, val));
-        } else if matches!(
-            a.as_str(),
-            "cd" | "pwd" | "echo" | "export" | "alias" | "history" | "test" | "exit"
-        ) {
-            out.push_str(&format!("{} is a shell builtin\n", a));
-        } else if KNOWN_COMMANDS.contains(&a.as_str()) {
-            out.push_str(&format!("{} is /usr/bin/{}\n", a, a));
+        } else if let Some(spec) = find_command_spec(a) {
+            if spec.is_builtin {
+                out.push_str(&format!("{} is a shell builtin\n", a));
+            } else {
+                out.push_str(&format!("{} is /usr/bin/{}\n", a, a));
+            }
         } else {
             out.push_str(&format!("bash: type: {}: not found\n", a));
         }
@@ -275,25 +198,46 @@ pub fn cmd_type(session: &ShellSession, args: &[String]) -> CommandOutput {
 }
 
 pub fn cmd_help(session: &ShellSession) -> CommandOutput {
-    CommandOutput::ok(format!(
+    let counts = command_counts();
+    let specs = all_command_specs();
+    let mut out = format!(
         "\x1b[1;36mNexShell Simulated Linux Terminal\x1b[0m — {} {}\n\
-         Notice: All commands run strictly inside an isolated virtual filesystem.\n\n\
-         \x1b[1mNavigation:\x1b[0m    pwd, cd, ls, tree, realpath, basename, dirname\n\
-         \x1b[1mFiles:\x1b[0m         mkdir, touch, cp, mv, rm, rmdir, ln, stat, file, readlink, find\n\
-         \x1b[1mText:\x1b[0m          echo, printf, cat, head, tail, wc, grep, sort, uniq, cut, tr, diff, tee, xargs, sed, awk\n\
-         \x1b[1mPermissions:\x1b[0m   chmod, chown, chgrp, umask, id, groups, whoami, sudo, su\n\
-         \x1b[1mSystem:\x1b[0m        hostname, uname, date, uptime, cal, env, export, alias, history, clear, which, man, neofetch\n\
-         \x1b[1mProcesses:\x1b[0m     ps, kill, pkill, top, htop, free, df, du, lsblk\n\
-         \x1b[1mArchives:\x1b[0m      tar, gzip, gunzip\n\
-         \x1b[1mServices:\x1b[0m      systemctl, journalctl\n\
-         \x1b[1mNetworking:\x1b[0m    curl, wget, ssh, ping, ip, ifconfig, ss, netstat, dig, nslookup, nmap (lab sim)\n\
-         \x1b[1mPackages ({}):\x1b[0m {}\n\n\
-         Tip: Run \x1b[32mman <command>\x1b[0m for concise manual pages or open the \x1b[32mAcademy\x1b[0m sidebar.\n",
+         Registry: {} canonical commands ({} aliases, {} total invocable) — {} implemented, {} partial, {} simulated\n\
+         Notice: All commands run strictly inside an isolated virtual filesystem.\n\n",
         session.profile.name,
         session.profile.version,
-        session.profile.name,
-        session.profile.supported_pkg_tools.join(", ")
-    ))
+        counts.canonical,
+        counts.aliases,
+        counts.total_invocable,
+        counts.implemented,
+        counts.partial,
+        counts.simulated
+    );
+
+    let distro_id = session.profile.id.as_str();
+    for category in CommandCategory::ALL {
+        let names: Vec<&str> = specs
+            .iter()
+            .filter(|s| s.category == category && s.supports_distro(distro_id))
+            .map(|s| s.name)
+            .collect();
+        if !names.is_empty() {
+            let label = if category == CommandCategory::Packages {
+                format!("Packages ({}):", session.profile.name)
+            } else {
+                format!("{}:", category.display_name())
+            };
+            out.push_str(&format!(
+                "\x1b[1m{:<18}\x1b[0m {}\n",
+                label,
+                names.join(", ")
+            ));
+        }
+    }
+    out.push_str(
+        "\nTip: Run \x1b[32mman <command>\x1b[0m for full registry documentation or open the \x1b[32mCommand Library\x1b[0m.\n",
+    );
+    CommandOutput::ok(out)
 }
 
 pub fn cmd_man(session: &ShellSession, args: &[String]) -> CommandOutput {
@@ -303,25 +247,51 @@ pub fn cmd_man(session: &ShellSession, args: &[String]) -> CommandOutput {
             1,
         );
     };
-    let page = match topic.as_str() {
-        "ls" => "NAME\n    ls - list directory contents\nSYNOPSIS\n    ls [-l] [-a] [-A] [-h] [-R] [-t] [-S] [-r] [FILE]...\nEXAMPLES\n    ls -la       List all files including hidden dotfiles\n    ls -lh       Human-readable file sizes",
-        "cd" => "NAME\n    cd - change the working directory\nSYNOPSIS\n    cd [DIR | - | ~]",
-        "chmod" => "NAME\n    chmod - change file mode bits\nSYNOPSIS\n    chmod [-R] MODE FILE...\nEXAMPLES\n    chmod +x script.sh     Make script executable\n    chmod 600 secret.key   Owner read/write only",
-        "grep" => "NAME\n    grep - print lines matching a pattern\nSYNOPSIS\n    grep [-i] [-n] [-v] [-r] [-c] [-l] [-o] [-w] PATTERN [FILE]...",
-        "find" => "NAME\n    find - search for files in a directory hierarchy\nSYNOPSIS\n    find [PATH] [-name GLOB] [-iname GLOB] [-type f|d|l] [-maxdepth N] [-perm OCTAL] [-empty]",
-        "tar" => "NAME\n    tar - archiving utility (real in-memory VFS tar/gzip)\nSYNOPSIS\n    tar -czf archive.tar.gz dir/   Create compressed archive\n    tar -xzf archive.tar.gz        Extract archive\n    tar -tzf archive.tar.gz        List archive contents",
-        "systemctl" => "NAME\n    systemctl - control the simulated systemd service manager\nSYNOPSIS\n    systemctl status|start|stop|restart|enable|disable|is-active|list-units [UNIT]",
-        "awk" => "NAME\n    awk - pattern scanning and processing language\nSYNOPSIS\n    awk [-F sep] 'BEGIN{...} /pat/{...} END{...}' [FILE]",
-        "sed" => "NAME\n    sed - stream editor for filtering and transforming text\nSYNOPSIS\n    sed [-n] [-i] 's/old/new/g' [FILE]",
-        other if KNOWN_COMMANDS.contains(&other) => {
-            return CommandOutput::ok(format!(
-                "NAME\n    {} — simulated Linux utility inside NexShell ({})\nNOTE\n    Open the Command Library panel for full syntax, flags, and interactive examples.\n",
-                other, session.profile.name
-            ));
-        }
-        other => return CommandOutput::err(format!("No manual entry for {}\n", other), 16),
+    let Some(spec) = find_command_spec(topic) else {
+        return CommandOutput::err(format!("No manual entry for {}\n", topic), 16);
     };
-    CommandOutput::ok(format!("{}\n", page))
+
+    let mut page = format!(
+        "NAME\n    {} - {}\n\nSTATUS\n    {} ({})\n",
+        spec.name,
+        spec.summary,
+        spec.status.display_name(),
+        spec.status_note
+    );
+    if !spec.aliases.is_empty() {
+        page.push_str(&format!("\nALIASES\n    {}\n", spec.aliases.join(", ")));
+    }
+    page.push_str(&format!("\nSYNOPSIS\n    {}\n", spec.syntax));
+    if !spec.args.is_empty() {
+        page.push_str("\nARGUMENTS\n");
+        for a in spec.args {
+            page.push_str(&format!("    {:<16} {}\n", a.name, a.description));
+        }
+    }
+    if !spec.flags.is_empty() {
+        page.push_str("\nOPTIONS\n");
+        for f in spec.flags {
+            page.push_str(&format!("    {:<20} {}\n", f.flag, f.description));
+        }
+    }
+    if !spec.examples.is_empty() {
+        page.push_str("\nEXAMPLES\n");
+        for ex in spec.examples {
+            page.push_str(&format!("    {}\n", ex));
+        }
+    }
+    if !spec.supports_distro(session.profile.id.as_str()) {
+        page.push_str(&format!(
+            "\nNOTE\n    Available on: {} (current distro: {} uses '{}').\n",
+            spec.distros.join(", "),
+            session.profile.name,
+            session.profile.package_manager
+        ));
+    }
+    if !spec.related.is_empty() {
+        page.push_str(&format!("\nSEE ALSO\n    {}\n", spec.related.join(", ")));
+    }
+    CommandOutput::ok(page)
 }
 
 pub fn cmd_neofetch(session: &ShellSession) -> CommandOutput {

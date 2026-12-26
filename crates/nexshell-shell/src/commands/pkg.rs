@@ -222,16 +222,21 @@ pub fn cmd_pacman(session: &mut ShellSession, tool: &str, args: &[String]) -> Co
             let mut err = String::new();
             let mut code = 0;
             for p in pkgs {
+                let Some(avail) = session.packages.available.get(p.as_str()).cloned() else {
+                    err.push_str(&format!("error: target not found: {}\n", p));
+                    code = 1;
+                    continue;
+                };
+                if avail.aur && tool != "yay" {
+                    err.push_str(&format!(
+                        "error: target not found: {} (AUR package — try 'yay -S {}')\n",
+                        p, p
+                    ));
+                    code = 1;
+                    continue;
+                }
                 match session.packages.install(p) {
                     Ok(spec) => {
-                        if spec.aur && tool != "yay" {
-                            err.push_str(&format!(
-                                "error: target not found: {} (AUR package — try 'yay -S {}')\n",
-                                p, p
-                            ));
-                            code = 1;
-                            continue;
-                        }
                         record_pkg_binary(session, &spec.name, &spec.description);
                         out.push_str(&format!(
                             "resolving dependencies...\ninstalling {} ({}) ... [simulated]\n",

@@ -93,9 +93,14 @@ export const UpdateModal: React.FC<Props> = ({
                   <span style={{ margin: '0 8px', color: 'var(--text-muted)' }}>→</span>
                   <span className="tag green">v{plan.to_version}</span>
                 </div>
-                <span className="tag green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span
+                  className={`tag ${plan.signature_status === 'verified' ? 'green' : 'red'}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
                   <ShieldCheck size={12} />
-                  {plan.signature_status === 'verified' ? 'Ed25519 Verified + SHA-256' : 'SHA-256 Verified'}
+                  {plan.signature_status === 'verified'
+                    ? 'Ed25519 Verified + Size & SHA-256'
+                    : 'Unverified Signature'}
                 </span>
               </div>
 
@@ -127,7 +132,7 @@ export const UpdateModal: React.FC<Props> = ({
               )}
 
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Safety guarantee: Files are staged and SHA-256 verified before apply, backed up automatically, and rolled back on any error. Your settings, progress, and virtual filesystems are never touched.
+                Safety guarantee: Manifests require a valid Ed25519 signature. Files are staged and verified by exact byte size and SHA-256 before apply, logged to <code>update-install.log</code>, backed up automatically, and rolled back on any error. Your settings, progress, and virtual filesystems are never touched.
               </div>
             </>
           )}
@@ -171,7 +176,11 @@ export const UpdateModal: React.FC<Props> = ({
             <RefreshCw size={13} /> Recheck
           </button>
           {plan?.status === 'incremental' && !report && (
-            <button className="icon-btn primary" disabled={applying} onClick={() => void handleInstall()}>
+            <button
+              className="icon-btn primary"
+              disabled={applying || plan.signature_status !== 'verified'}
+              onClick={() => void handleInstall()}
+            >
               <Download size={13} /> {applying ? 'Staging & Verifying...' : 'Download & Apply Update'}
             </button>
           )}

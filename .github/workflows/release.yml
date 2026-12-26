@@ -18,16 +18,73 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-windows:
-    name: Build Windows Installer & Portable
-    runs-on: windows-latest
+  validate:
+    name: Mandatory Release Validation Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: Install Tauri v2 system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Determine version tag
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Lint, typecheck, and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Verify generated command docs
+        run: cargo run -p nexshell-shell --bin nexshell-docgen -- --check
+
+      - name: Validate CHANGELOG.md and release tag
+        run: python3 scripts/validate_changelog.py --tag "${{ steps.ver.outputs.tag }}"
+
+  build-windows:
+    name: Build Windows Installer, Portable & Signed Manifest
+    needs: [validate]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -45,18 +102,23 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
           npm run typecheck
           npm run build
 
       - name: Build Tauri Windows bundle (NSIS + exe)
         shell: pwsh
+        env:
+          NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: |
           .\frontend\node_modules\.bin\tauri.cmd build --bundles nsis --config src-tauri/tauri.ci.conf.json
 
       - name: Build manifest generator
+        env:
+          NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: cargo build --release --bin nexshell-manifest-gen
 
-      - name: Stage portable exe, content packs & generate incremental manifest
+      - name: Stage portable exe, content packs & generate signed incremental manifest
         shell: pwsh
         env:
           NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
@@ -74,36 +136,36 @@ jobs:
             --platform windows-x64 `
             --base-url $baseUrl `
             --repo "${{ github.repository }}" `
-            --out release-assets
+            --out release-assets `
+            --require-signature
 
           New-Item -ItemType Directory -Force -Path upload-bundle | Out-Null
           Copy-Item release-assets/update-manifest.json upload-bundle/
+          Copy-Item release-assets/update-manifest.json.sig upload-bundle/
           Copy-Item release-assets/SHA256SUMS.txt upload-bundle/
-          if (Test-Path release-assets/update-manifest.json.sig) {
-            Copy-Item release-assets/update-manifest.json.sig upload-bundle/
-          }
           Copy-Item release-assets/files/* upload-bundle/
 
-          # Portable zip
           Compress-Archive -Path dist-stage/* -DestinationPath "upload-bundle/NexShell-$tag-windows-x64-portable.zip" -Force
 
-          # NSIS installer
           $nsis = Get-ChildItem -Path target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
           if (-not $nsis) {
             throw "NSIS installer not found in target/release/bundle/nsis!"
           }
           Copy-Item $nsis.FullName "upload-bundle/NexShell-$tag-windows-x64-setup.exe"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-release
           path: upload-bundle/*
 
   build-linux:
-    name: Build Linux Release Binary
+    name: Build Linux Release Binary & Signed Manifest
+    needs: [validate]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Tauri v2 system dependencies
         run: |
@@ -113,7 +175,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -124,52 +186,129 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build frontend
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
+          npm run typecheck
           npm run build
 
-      - name: Build Linux desktop release binary
-        run: cargo build --release -p nexshell-desktop
+      - name: Build Linux desktop release binary and manifest generator
+        env:
+          NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
+        run: |
+          cargo build --release -p nexshell-desktop
+          cargo build --release --bin nexshell-manifest-gen
 
-      - name: Package Linux portable archive
+      - name: Package Linux portable archive & signed incremental manifest
+        env:
+          NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.version }}"
           mkdir -p linux-stage/resources/content/lessons linux-upload
           cp target/release/nexshell-desktop linux-stage/nexshell
+          chmod 755 linux-stage/nexshell
           cp content/lessons/*.json linux-stage/resources/content/lessons/
+
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          ./target/release/nexshell-manifest-gen \
+            --dir linux-stage \
+            --version "$VER" \
+            --platform linux-x64 \
+            --base-url "$BASE_URL" \
+            --repo "${{ github.repository }}" \
+            --out linux-manifest-out \
+            --require-signature
+
+          cp linux-manifest-out/update-manifest.json linux-upload/update-manifest-linux-x64.json
+          cp linux-manifest-out/update-manifest.json.sig linux-upload/update-manifest-linux-x64.json.sig
+          cp linux-manifest-out/SHA256SUMS.txt linux-upload/SHA256SUMS-linux.txt
+          cp linux-manifest-out/files/* linux-upload/
           tar -czf "linux-upload/NexShell-${TAG}-linux-x64.tar.gz" -C linux-stage .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-release
           path: linux-upload/*
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manifest-verifier
+          path: target/release/nexshell-manifest-gen
+
   publish:
-    name: Publish GitHub Release
-    needs: [build-windows, build-linux]
+    name: Validate Artifacts & Publish GitHub Release
+    needs: [validate, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: all-artifacts
 
-      - name: Flatten release artifacts
+      - name: Verify release artifacts, signatures, checksums & changelog notes
+        env:
+          NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
           mkdir -p final-assets
           cp all-artifacts/windows-release/* final-assets/
           cp all-artifacts/linux-release/* final-assets/
+          chmod +x all-artifacts/manifest-verifier/nexshell-manifest-gen
+
+          # Required artifact presence and non-empty checks
+          for req in \
+            "NexShell-${TAG}-windows-x64-setup.exe" \
+            "NexShell-${TAG}-windows-x64-portable.zip" \
+            "NexShell-${TAG}-linux-x64.tar.gz" \
+            "update-manifest.json" \
+            "update-manifest.json.sig" \
+            "SHA256SUMS.txt" \
+            "update-manifest-linux-x64.json" \
+            "update-manifest-linux-x64.json.sig" \
+            "SHA256SUMS-linux.txt"; do
+            if [ ! -s "final-assets/$req" ]; then
+              echo "ERROR: Missing or empty required artifact: $req" >&2
+              exit 1
+            fi
+          done
+
+          PUBKEY_ARGS=""
+          if [ -n "$NEXSHELL_PUBLIC_KEY" ]; then
+            PUBKEY_ARGS="--pubkey $NEXSHELL_PUBLIC_KEY"
+          fi
+
+          # Verify Windows and Linux manifests + detached Ed25519 signatures + every referenced file size & SHA-256
+          ./all-artifacts/manifest-verifier/nexshell-manifest-gen --verify \
+            --manifest final-assets/update-manifest.json \
+            --sig final-assets/update-manifest.json.sig \
+            --files-dir final-assets \
+            $PUBKEY_ARGS
+
+          ./all-artifacts/manifest-verifier/nexshell-manifest-gen --verify \
+            --manifest final-assets/update-manifest-linux-x64.json \
+            --sig final-assets/update-manifest-linux-x64.json.sig \
+            --files-dir final-assets \
+            $PUBKEY_ARGS
+
+          # Verify extracted Linux SHA256SUMS against unpacked linux archive
+          mkdir -p linux-verify
+          tar -xzf "final-assets/NexShell-${TAG}-linux-x64.tar.gz" -C linux-verify
+          (cd linux-verify && sha256sum -c ../final-assets/SHA256SUMS-linux.txt)
+
+          # Extract version-specific release notes strictly from CHANGELOG.md
+          python3 scripts/validate_changelog.py --tag "$TAG" --extract-notes release-notes.md
           ls -la final-assets
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: NexShell ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          body_path: CHANGELOG.md
+          body_path: release-notes.md
           files: final-assets/*

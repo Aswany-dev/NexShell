@@ -1,34 +1,64 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
+use chrono::Utc;
 use nexshell_updater::{
-    sha256_file, sign_ed25519_manifest, ChangelogNotes, FileEntry, UpdateManifest,
-    MANIFEST_SCHEMA_VERSION,
+    embedded_public_key_b64, generate_ed25519_keypair, sha256_file, sign_ed25519_manifest,
+    verify_ed25519_signature, ChangelogNotes, FileEntry, UpdateManifest, MANIFEST_SCHEMA_VERSION,
 };
 
-/// Release engineering CLI: walks a build staging directory, emits `update-manifest.json`,
-/// optional `update-manifest.json.sig`, `SHA256SUMS.txt`, and flattened uploadable per-file assets.
+/// Release engineering CLI for generating, signing, and verifying incremental update manifests.
 ///
-/// Usage:
-///   nexshell-manifest-gen --dir <input_dir> --version <semver> --platform <win-x64|linux-x64>
-///                         --base-url <https://github.com/.../releases/download/vX.Y.Z>
-///                         --out <out_dir> [--repo <owner/repo>]
-fn main() {
+/// Modes:
+///   Generate:
+///     nexshell-manifest-gen --dir <input_dir> --version <semver> --platform <win-x64|linux-x64>
+///                           --base-url <url> --out <out_dir> [--repo <owner/repo>] [--require-signature]
+///   Keygen:
+///     nexshell-manifest-gen --keygen
+///   Verify:
+///     nexshell-manifest-gen --verify --manifest <path> --sig <path> [--pubkey <b64>] [--files-dir <dir>]
+fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
     let get = |flag: &str| -> Option<String> {
         args.iter()
             .position(|a| a == flag)
             .and_then(|i| args.get(i + 1).cloned())
     };
 
-    let input_dir = PathBuf::from(get("--dir").expect("missing --dir"));
-    let version = get("--version").expect("missing --version");
+    if has("--keygen") {
+        let (priv_b64, pub_b64) = generate_ed25519_keypair();
+        println!("NEXSHELL_SIGNING_KEY={}", priv_b64);
+        println!("NEXSHELL_PUBLIC_KEY={}", pub_b64);
+        return ExitCode::SUCCESS;
+    }
+
+    if has("--verify") {
+        return run_verify(&get);
+    }
+
+    let Some(input_dir) = get("--dir").map(PathBuf::from) else {
+        eprintln!("missing --dir");
+        return ExitCode::FAILURE;
+    };
+    let Some(version) = get("--version") else {
+        eprintln!("missing --version");
+        return ExitCode::FAILURE;
+    };
     let clean_ver = version.trim_start_matches('v').to_string();
     let platform = get("--platform").unwrap_or_else(|| "windows-x64".to_string());
-    let base_url = get("--base-url").expect("missing --base-url");
-    let out_dir = PathBuf::from(get("--out").expect("missing --out"));
+    let Some(base_url) = get("--base-url") else {
+        eprintln!("missing --base-url");
+        return ExitCode::FAILURE;
+    };
+    let Some(out_dir) = get("--out").map(PathBuf::from) else {
+        eprintln!("missing --out");
+        return ExitCode::FAILURE;
+    };
     let repo = get("--repo").unwrap_or_else(|| "Aswany-dev/NexShell".to_string());
+    let require_sig = has("--require-signature");
 
     let assets_dir = out_dir.join("files");
     fs::create_dir_all(&assets_dir).expect("create assets out dir");
@@ -51,9 +81,9 @@ fn main() {
         version: clean_ver.clone(),
         platform,
         release_url: format!("https://github.com/{}/releases/tag/v{}", repo, clean_ver),
-        published_at: "2026-12-25T00:00:00Z".to_string(),
+        published_at: Utc::now().to_rfc3339(),
         release_notes: format!(
-            "NexShell v{} release with incremental file-level update manifest.",
+            "NexShell v{} release with signed incremental file-level update manifest.",
             clean_ver
         ),
         changelog: ChangelogNotes::default(),
@@ -62,18 +92,32 @@ fn main() {
         files: entries,
     };
 
-    manifest
-        .validate()
-        .expect("generated manifest must validate");
+    if let Err(e) = manifest.validate() {
+        eprintln!("ERROR: generated manifest failed validation: {}", e);
+        return ExitCode::FAILURE;
+    }
     let manifest_bytes = serde_json::to_vec_pretty(&manifest).expect("serialize manifest");
     fs::write(out_dir.join("update-manifest.json"), &manifest_bytes).expect("write manifest");
 
-    if let Ok(priv_b64) = env::var("NEXSHELL_SIGNING_KEY") {
-        if !priv_b64.trim().is_empty() {
-            let sig = sign_ed25519_manifest(&manifest_bytes, &priv_b64)
-                .expect("sign manifest with NEXSHELL_SIGNING_KEY");
+    let priv_opt = env::var("NEXSHELL_SIGNING_KEY")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    match priv_opt {
+        Some(priv_b64) => {
+            let sig = match sign_ed25519_manifest(&manifest_bytes, &priv_b64) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("ERROR: failed signing manifest: {}", e);
+                    return ExitCode::FAILURE;
+                }
+            };
             fs::write(out_dir.join("update-manifest.json.sig"), sig).expect("write sig");
         }
+        None if require_sig => {
+            eprintln!("ERROR: --require-signature set, but NEXSHELL_SIGNING_KEY is unset or empty");
+            return ExitCode::FAILURE;
+        }
+        None => {}
     }
 
     fs::write(
@@ -86,6 +130,111 @@ fn main() {
         manifest.files.len(),
         out_dir.display()
     );
+    ExitCode::SUCCESS
+}
+
+fn run_verify(get: &impl Fn(&str) -> Option<String>) -> ExitCode {
+    let Some(manifest_path) = get("--manifest").map(PathBuf::from) else {
+        eprintln!("--verify requires --manifest <path>");
+        return ExitCode::FAILURE;
+    };
+    let Some(sig_path) = get("--sig").map(PathBuf::from) else {
+        eprintln!("--verify requires --sig <path>");
+        return ExitCode::FAILURE;
+    };
+    let pubkey = get("--pubkey").unwrap_or_else(|| embedded_public_key_b64().to_string());
+
+    let raw = match fs::read(&manifest_path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!(
+                "ERROR: failed reading manifest {}: {}",
+                manifest_path.display(),
+                e
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let sig_str = match fs::read_to_string(&sig_path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!(
+                "ERROR: failed reading signature {}: {}",
+                sig_path.display(),
+                e
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(e) = verify_ed25519_signature(&raw, &sig_str, &pubkey) {
+        eprintln!("ERROR: signature verification failed: {}", e);
+        return ExitCode::FAILURE;
+    }
+    let manifest: UpdateManifest = match serde_json::from_slice(&raw) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("ERROR: invalid manifest JSON: {}", e);
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(e) = manifest.validate() {
+        eprintln!("ERROR: manifest validation failed: {}", e);
+        return ExitCode::FAILURE;
+    }
+
+    if let Some(files_dir) = get("--files-dir").map(PathBuf::from) {
+        for entry in &manifest.files {
+            let asset_name = format!("inc__{}", entry.path.replace('/', "__"));
+            let direct_path = files_dir.join(&entry.path);
+            let flat_path = files_dir.join(&asset_name);
+            let target = if direct_path.exists() {
+                direct_path
+            } else if flat_path.exists() {
+                flat_path
+            } else {
+                eprintln!(
+                    "ERROR: missing referenced file '{}' (checked direct path and {})",
+                    entry.path, asset_name
+                );
+                return ExitCode::FAILURE;
+            };
+            let actual_size = match fs::metadata(&target) {
+                Ok(m) => m.len(),
+                Err(e) => {
+                    eprintln!("ERROR: stat failed for '{}': {}", target.display(), e);
+                    return ExitCode::FAILURE;
+                }
+            };
+            if actual_size != entry.size {
+                eprintln!(
+                    "ERROR: size mismatch for '{}': expected {}, got {}",
+                    entry.path, entry.size, actual_size
+                );
+                return ExitCode::FAILURE;
+            }
+            let actual_hash = match sha256_file(&target) {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("ERROR: hash failed for '{}': {}", target.display(), e);
+                    return ExitCode::FAILURE;
+                }
+            };
+            if !actual_hash.eq_ignore_ascii_case(&entry.sha256) {
+                eprintln!(
+                    "ERROR: SHA-256 mismatch for '{}': expected {}, got {}",
+                    entry.path, entry.sha256, actual_hash
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    println!(
+        "Verified update manifest v{} ({} files, Ed25519 signature valid).",
+        manifest.version,
+        manifest.files.len()
+    );
+    ExitCode::SUCCESS
 }
 
 fn collect_files(

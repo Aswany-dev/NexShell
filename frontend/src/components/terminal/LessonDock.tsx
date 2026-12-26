@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Circle, Lightbulb, RotateCcw, X, Trophy } from 'lucide-react';
 import type { ActiveLab, VerificationReport } from '../../api/types';
 
@@ -19,11 +19,17 @@ export const LessonDock: React.FC<Props> = ({
   onClose,
   onOpenLesson,
 }) => {
-  const [revealedHints, setRevealedHints] = useState(0);
-
-  useEffect(() => {
-    setRevealedHints(0);
-  }, [lab.item_id]);
+  const [hintState, setHintState] = useState<{ itemId: string; count: number }>({
+    itemId: lab.item_id,
+    count: 0,
+  });
+  const revealedHints = hintState.itemId === lab.item_id ? hintState.count : 0;
+  const setRevealedHints = (updater: (prev: number) => number) => {
+    setHintState((prev) => {
+      const base = prev.itemId === lab.item_id ? prev.count : 0;
+      return { itemId: lab.item_id, count: updater(base) };
+    });
+  };
 
   return (
     <aside className="lesson-dock" aria-label="Interactive lab companion">

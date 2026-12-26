@@ -1,0 +1,8 @@
+Starting Nmap 7.95-sim (NexShell Educational Lab — NO live packets sent)
+Nmap scan report for web-prod.local (10.10.0.5)
+Host is up (0.0004s latency).
+PORT      STATE SERVICE    VERSION
+22/tcp    open  ssh        OpenSSH 9.6p1
+80/tcp    open  http       nginx 1.26.1
+443/tcp   open  https      nginx 1.26.1
+Nmap done: 1 simulated lab host scanned.

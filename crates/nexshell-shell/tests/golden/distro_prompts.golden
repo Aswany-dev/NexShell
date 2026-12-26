@@ -1,0 +1,11 @@
+=== ubuntu ===
+[1;32mlearner@ubuntu-sim[0m:[1;34m~[0m$ 
+=== kali ===
+[1;34m┌──([1;36mkali㉿kali-sim[1;34m)-[[0;37m~[1;34m]
+└─[1;36m$[0m 
+=== arch ===
+[1;36m[archuser@arch-sim [1;37m~[1;36m]$[0m 
+=== debian ===
+[1;35mdebian@debian-sim[0m:[1;34m~[0m$ 
+=== fedora ===
+[1;34m[fedora@fedora-sim [1;37m~[1;34m]$[0m 

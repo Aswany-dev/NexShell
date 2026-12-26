@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Single-Source-of-Truth Command Registry** (`nexshell-shell::registry`): Canonical registry covering all **98 canonical commands** and **9 aliases** (**107 total invocable names**: 63 implemented, 6 partial, 29 simulated) with O(1) `OnceLock` lookup, supported flags, arguments, examples, related commands, and status notes.
+- **Automated Documentation Generator** (`nexshell-docgen`): Generates `docs/COMMANDS.md` and syncs marker-delimited counts in `README.md` and `docs/ARCHITECTURE.md`, with `--check` verification in CI.
+- **Comprehensive Automated Test Suites**:
+  - Bijective registry-vs-dispatcher parity, unit tests for all 107 invocable commands/aliases, and regression tests (`command_unit_tests.rs`).
+  - Pipeline/redirection/archive/env-scoping integration tests (`integration_tests.rs`).
+  - Deterministic golden terminal output & 5-distro prompt snapshot tests (`golden_tests.rs`).
+  - Lexer/parser edge-case tests (`parser_tests.rs`), VFS isolation tests + static source audit banning host process spawning (`isolation_tests.rs`), permission/ownership matrix tests (`permission_tests.rs`), 5-distro compatibility tests (`distro_compat_tests.rs`), and Bash scripting & safety-guard tests (`scripting_tests.rs`).
+  - Expanded Academy tests across all 6 levels, alias hints, mastery tiers, streak reset, and achievement deduplication.
+  - Expanded Updater tests covering all 8 required scenarios (normal signed incremental, truncated download, size & hash mismatch, invalid/missing signatures & HTTPS enforcement, 404 missing file, failed install with executable rollback, and multi-version sequential updates).
+- **Updater Installation Audit Log** (`nexshell-updater::log`): Records every `applied`, `rolled_back`, `rejected`, and `failed` attempt as JSON Lines in `update-install.log`.
+- **Release Tooling Enhancements** (`nexshell-manifest-gen`): Added `--keygen`, `--require-signature`, `--verify` (manifest schema, Ed25519 signature, file sizes, and SHA-256 verification), and real UTC timestamps.
+- **Performance Benchmark Suite & Report** (`nexshell-bench` + `docs/BENCHMARKS.md`): Measures startup time, RSS memory, VFS ops, shell throughput, 10k-line log processing, `tar.gz` roundtrip, `analyze_input` latency percentiles, and process stress.
+- **Frontend ESLint & Changelog Validator**: Added ESLint 9 flat config (`frontend/eslint.config.js`, `npm run lint`) and `scripts/validate_changelog.py` (with `--tag` consistency verification and `--extract-notes`).
+
+### Changed
+- **Resolved v1.0.0 Command Count Discrepancy**: Previously `CHANGELOG.md` and `docs/ARCHITECTURE.md` stated `65+` commands while `README.md` stated `92+`. All docs, `help`, `man`, and the Command Library UI now derive exact counts from `nexshell-shell::registry` (`98` canonical / `9` aliases / `107` total invocable).
+- **Command Library UI**: Now displays exact registry counts, command aliases, implementation status filter (`All`, `Implemented`, `Partial`, `Simulated`), status badges, and honest status notes.
+- **Dynamic `help`, `man`, `which`, and `type`**: Driven directly from `nexshell-shell::registry` instead of hardcoded command lists.
+- **Performance & Rendering Optimizations**: Added zero-copy `find_command_ref`/`all_commands_ref` lookups, `MAX_OUTPUT_BYTES` (2 MiB) cap, `MAX_PROCESSES` (256) cap, `React.memo` `TerminalEntryRow` with stable callback refs, collapsible large outputs (`>400` lines / `>64 KB`), and a `500`-entry per-tab scrollback cap.
+- **CI/CD Pipelines**: Upgraded `.github/workflows/ci.yml` and `.github/workflows/release.yml` to Node 24-compatible major action tags (`actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `softprops/action-gh-release@v3`, `Swatinem/rust-cache@v2`), added mandatory release validation gate, required Ed25519 signing on both Windows and Linux manifests, full artifact & checksum verification, and version-specific changelog notes extraction.
+
+### Fixed
+- `pacman -S <aur-pkg>` no longer mutates the installed package database before rejecting AUR packages (users are still directed to `yay`).
+- `cal` now computes exact real UTC weekday alignment and day count via `chrono::Datelike` instead of a static 31-day layout.
+- `lexer` backslash-escaped glob/special characters (e.g. `echo \*`) no longer trigger unintended VFS glob expansion.
+- `tar -c` now strips leading `/` from member paths (matching GNU `tar`), fixing roundtrip archiving and extraction of absolute paths.
+- Fixed React 19 `eslint-plugin-react-hooks` issues across `AcademyView`, `LessonView`, `LessonDock`, `TerminalPane`, and `ansi.tsx` (zero lint errors/warnings).
+
+### Security
+- **Mandatory Ed25519 Verification & HTTPS Enforcement**: `UpdaterConfig::default()` now enforces `allow_unsigned = false`, `require_https = true`, and verifies manifests against the embedded 32-byte Ed25519 public key (`NEXSHELL_PUBLIC_KEY` build-time override / `DEFAULT_EMBEDDED_PUBLIC_KEY_B64`) **before** parsing manifest JSON.
+- **Hardened Staging, Path, Size & Rollback Controls**: Manifests reject duplicate paths, files over 256 MiB, control chars, embedded URL credentials, reserved updater state paths, and protected user-data filenames. Staging rejects unexpected extra files or symlinks. Apply checks exact byte size and SHA-256 on download, staging, and post-apply, guards against symlink escapes, tracks new files before copy, and restores renamed executables on rollback.
+- **Updater UI Gate**: `UpdateModal` disables the install button unless `signature_status === 'verified'`.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
