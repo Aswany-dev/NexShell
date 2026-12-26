@@ -34,8 +34,13 @@ fn spawn_mock_server(
         while !stop_c.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
                     let mut buf = [0u8; 4096];
                     if let Ok(n) = stream.read(&mut buf) {
+                        if n == 0 {
+                            continue;
+                        }
                         let req = String::from_utf8_lossy(&buf[..n]);
                         let path = req
                             .lines()
@@ -54,6 +59,8 @@ fn spawn_mock_server(
                         } else {
                             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         }
+                        let _ = stream.flush();
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
                     }
                 }
                 Err(_) => thread::sleep(std::time::Duration::from_millis(5)),
@@ -206,8 +213,13 @@ async fn incremental_update_skips_unchanged_and_preserves_user_data() {
     let handle = thread::spawn(move || {
         while !s2.load(Ordering::Relaxed) {
             if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_nonblocking(false);
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
                 let mut buf = [0u8; 4096];
                 if let Ok(n) = stream.read(&mut buf) {
+                    if n == 0 {
+                        continue;
+                    }
                     let req = String::from_utf8_lossy(&buf[..n]);
                     let path = req
                         .lines()
@@ -223,6 +235,8 @@ async fn incremental_update_skips_unchanged_and_preserves_user_data() {
                     } else {
                         let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     }
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 }
             } else {
                 thread::sleep(std::time::Duration::from_millis(5));
