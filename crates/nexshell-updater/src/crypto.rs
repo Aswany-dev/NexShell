@@ -15,7 +15,7 @@ use crate::manifest::{UpdateError, UpdateResult};
 /// is not overridden at compile time. Official release pipelines may inject their active
 /// verifying key via `NEXSHELL_PUBLIC_KEY` or rotate this constant alongside the private
 /// GitHub Actions secret `NEXSHELL_SIGNING_KEY`. No private key is ever committed to git.
-pub const DEFAULT_EMBEDDED_PUBLIC_KEY_B64: &str = "6mxC/wQVhxKiL+AWrcGVgHgHvhYsQTpmZH6UrOIWGTY=";
+pub const DEFAULT_EMBEDDED_PUBLIC_KEY_B64: &str = "nm7VoEUYGAVWdKowhdrVfvLeK80KOIyGkD8WNDOGBJk=";
 
 /// Returns the trusted Ed25519 public key embedded into this binary.
 pub fn embedded_public_key_b64() -> &'static str {
