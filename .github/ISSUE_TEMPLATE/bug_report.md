@@ -10,7 +10,7 @@ assignees: ""
 A clear and concise description of the bug.
 
 ## Environment
-- NexShell Version: (e.g. `v1.0.0`)
+- NexShell Version: (e.g. `v1.1.0`, found in Settings → Data & Updates)
 - OS: (e.g. Windows 11, Ubuntu 24.04)
 - Distribution Profile: (Ubuntu / Kali / Arch / Debian / Fedora)
 

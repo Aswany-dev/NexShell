@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Guides
+    url: https://github.com/Aswany-dev/NexShell/tree/main/docs
+    about: Read the Architecture, Command Reference, Plugin API, and Releasing guides.
+  - name: Changelog & Releases
+    url: https://github.com/Aswany-dev/NexShell/releases
+    about: Check the latest signed Windows and Linux builds and release notes.
