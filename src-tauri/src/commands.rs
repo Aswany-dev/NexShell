@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use nexshell_academy::{ChallengeScenario, CommandDoc, InputAnalysis, Lesson, ProgressSummary};
+use nexshell_academy::{
+    ActiveReviewPrompt, ChallengeScenario, CommandDoc, InputAnalysis, Lesson, ProgressSummary,
+    RetentionDashboard,
+};
 use nexshell_distro::DistroId;
 use nexshell_shell::InstalledPlugin;
 use nexshell_updater::ApplyReport;
@@ -9,8 +12,9 @@ use tokio::sync::Mutex;
 
 use crate::state::{
     ActiveLab, AppSettings, AppState, AssessmentSubmission, BootstrapState, ExecuteResponse,
-    PlaygroundRunResponse, ProgressReport, SnapshotMeta, TabSnapshot, UpdateCheckResponse,
-    VfsDirListing, VfsFilePreview, VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
+    PlaygroundRunResponse, ProgressReport, ReviewMiniTaskResult, ReviewSubmissionResult,
+    SnapshotMeta, TabSnapshot, UpdateCheckResponse, VfsDirListing, VfsFilePreview,
+    VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
 };
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -249,6 +253,66 @@ pub async fn submit_assessment(
     answers: Vec<usize>,
 ) -> Result<AssessmentSubmission, String> {
     state.lock().await.submit_assessment(&lesson_id, &answers)
+}
+
+#[tauri::command]
+pub async fn get_due_review(
+    state: State<'_, SharedState>,
+    current_lesson_id: Option<String>,
+    force_practice: Option<bool>,
+) -> Result<Option<ActiveReviewPrompt>, String> {
+    state.lock().await.get_due_review(
+        current_lesson_id.as_deref(),
+        force_practice.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub async fn submit_review_answer(
+    state: State<'_, SharedState>,
+    question_id: String,
+    selected_index: usize,
+    hesitant: Option<bool>,
+) -> Result<ReviewSubmissionResult, String> {
+    state
+        .lock()
+        .await
+        .submit_review_answer(&question_id, selected_index, hesitant.unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn verify_review_mini_task(
+    state: State<'_, SharedState>,
+    question_id: String,
+    command: String,
+    hesitant: Option<bool>,
+    record_failure: Option<bool>,
+) -> Result<ReviewMiniTaskResult, String> {
+    state.lock().await.verify_review_mini_task(
+        &question_id,
+        &command,
+        hesitant.unwrap_or(false),
+        record_failure.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub async fn postpone_review(
+    state: State<'_, SharedState>,
+    concept_id: String,
+    current_lesson_id: Option<String>,
+) -> Result<RetentionDashboard, String> {
+    Ok(state
+        .lock()
+        .await
+        .postpone_review(&concept_id, current_lesson_id.as_deref()))
+}
+
+#[tauri::command]
+pub async fn get_retention_dashboard(
+    state: State<'_, SharedState>,
+) -> Result<RetentionDashboard, String> {
+    Ok(state.lock().await.get_retention_dashboard())
 }
 
 #[tauri::command]

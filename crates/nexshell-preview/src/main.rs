@@ -260,6 +260,50 @@ async fn main() {
                 app.submit_assessment(lid, &ans)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_due_review" => {
+                let lid = args.get("currentLessonId").and_then(Value::as_str);
+                let force = args
+                    .get("forcePractice")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.get_due_review(lid, force)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "submit_review_answer" => {
+                let qid = args.get("questionId").and_then(Value::as_str).unwrap_or("");
+                let idx = args
+                    .get("selectedIndex")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as usize;
+                let hesitant = args
+                    .get("hesitant")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.submit_review_answer(qid, idx, hesitant)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "verify_review_mini_task" => {
+                let qid = args.get("questionId").and_then(Value::as_str).unwrap_or("");
+                let cmd_str = args.get("command").and_then(Value::as_str).unwrap_or("");
+                let hesitant = args
+                    .get("hesitant")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let record_failure = args
+                    .get("recordFailure")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.verify_review_mini_task(qid, cmd_str, hesitant, record_failure)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "postpone_review" => {
+                let cid = args.get("conceptId").and_then(Value::as_str).unwrap_or("");
+                let lid = args.get("currentLessonId").and_then(Value::as_str);
+                serde_json::to_value(app.postpone_review(cid, lid)).map_err(|e| e.to_string())
+            }
+            "get_retention_dashboard" => {
+                serde_json::to_value(app.get_retention_dashboard()).map_err(|e| e.to_string())
+            }
             "get_progress_report" => {
                 serde_json::to_value(app.progress_report()).map_err(|e| e.to_string())
             }

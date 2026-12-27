@@ -3,13 +3,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use chrono::Utc;
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
-    find_command, validate_custom_challenge, verify_checks, AchievementDef, AnalysisContext,
-    AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc, CustomChallengeExport,
-    ErrorDiagnosis, ErrorMode, InputAnalysis, LearningRecommendation, LearningTrackIndex, Lesson,
-    LessonCatalog, LevelIndex, MasteryTier, ProgressSummary, SkillLevel, TerminalMode,
-    UnlockedAchievement, UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
+    find_command, find_question, validate_custom_challenge, verify_checks, AchievementDef,
+    ActiveReviewPrompt, AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario,
+    CommandDoc, CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis,
+    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
+    ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
+    TerminalMode, UnlockedAchievement, UserProgress, VerificationReport,
+    CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
@@ -120,6 +123,8 @@ pub struct AppSettings {
     pub experience_level: String,
     #[serde(default = "default_true")]
     pub show_welcome_on_start: bool,
+    #[serde(default = "default_true")]
+    pub retention_reviews_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -148,6 +153,7 @@ impl Default for AppSettings {
             onboarding_completed: false,
             experience_level: default_experience_level(),
             show_welcome_on_start: true,
+            retention_reviews_enabled: true,
         }
     }
 }
@@ -410,6 +416,25 @@ pub struct ProgressReport {
     pub unlocked_achievements: Vec<UnlockedAchievement>,
     pub all_achievements: Vec<AchievementDef>,
     pub distros_visited: Vec<String>,
+    pub retention: RetentionDashboard,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewSubmissionResult {
+    pub outcome: ReviewOutcome,
+    pub unlocked_achievements: Vec<UnlockedAchievement>,
+    pub progress: ProgressSummary,
+    pub dashboard: RetentionDashboard,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewMiniTaskResult {
+    pub passed: bool,
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub verification: VerificationReport,
+    pub submission: Option<ReviewSubmissionResult>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -474,7 +499,16 @@ impl AppState {
             UserProgress::load_from_file(&data_dir.join("progress.json")).unwrap_or_default();
         progress.daily_xp_goal = settings.daily_xp_goal;
 
-        let catalog = LessonCatalog::new(resources_dir);
+        let mut catalog = LessonCatalog::new(resources_dir);
+        if !progress.completed_lessons.is_empty() {
+            if let Ok(all_lessons) = catalog.all_lessons() {
+                progress.retention.sync_completed_lessons(
+                    &progress.completed_lessons,
+                    &all_lessons,
+                    Utc::now(),
+                );
+            }
+        }
         let distro = settings.active_distro;
         let (shared_vfs, shared_packages, shared_services, shared_processes) =
             load_shared_env(&data_dir, distro);
@@ -961,6 +995,10 @@ impl AppState {
                     );
                     lab_done_now = is_new;
                     unlocked_extra = ach;
+                }
+                if lab_done_now && !lab.is_scenario {
+                    self.progress
+                        .record_lesson_concepts(&lab.lesson_id, &lab.commands_covered);
                 }
             }
         }
@@ -1573,6 +1611,8 @@ impl AppState {
         let prev_xp = self.progress.xp;
         let unlocked = if passed {
             self.progress
+                .record_lesson_concepts(lesson_id, &lesson.commands_covered);
+            self.progress
                 .mark_assessment_passed(lesson_id, lesson.xp_reward)
                 .1
         } else {
@@ -1589,6 +1629,146 @@ impl AppState {
             unlocked_achievements: unlocked,
             progress: self.progress.summary(),
         })
+    }
+
+    // --- Smart Learning Retention (Spaced Repetition) API ---
+
+    pub fn get_due_review(
+        &mut self,
+        current_lesson_id: Option<&str>,
+        force_practice: bool,
+    ) -> Result<Option<ActiveReviewPrompt>, String> {
+        // Respect user setting for automatic surprise reviews inside lessons;
+        // manual on-demand practice from the Memory Review dashboard always works.
+        if !force_practice
+            && current_lesson_id.is_some()
+            && !self.settings.retention_reviews_enabled
+        {
+            return Ok(None);
+        }
+
+        if let Ok(all_lessons) = self.catalog.all_lessons() {
+            if !self.progress.completed_lessons.is_empty() {
+                let added = self.progress.retention.sync_completed_lessons(
+                    &self.progress.completed_lessons,
+                    &all_lessons,
+                    Utc::now(),
+                );
+                if added > 0 {
+                    self.persist_meta();
+                }
+            }
+        }
+
+        let current_commands = current_lesson_id
+            .and_then(|lid| self.catalog.get_lesson(lid).ok())
+            .map(|l| l.commands_covered)
+            .unwrap_or_default();
+
+        Ok(self.progress.retention.select_review(
+            current_lesson_id,
+            &current_commands,
+            Utc::now(),
+            force_practice,
+        ))
+    }
+
+    pub fn submit_review_answer(
+        &mut self,
+        question_id: &str,
+        selected_index: usize,
+        hesitant: bool,
+    ) -> Result<ReviewSubmissionResult, String> {
+        let question = find_question(question_id)
+            .ok_or_else(|| format!("Unknown retention question: {}", question_id))?;
+        let correct_index = question.correct_index.ok_or_else(|| {
+            "Question is a practical mini-task; use verify_review_mini_task".to_string()
+        })?;
+        let correct = selected_index == correct_index;
+        let (outcome, unlocked) = self
+            .progress
+            .record_retention_review(&question, correct, hesitant);
+        self.persist_meta();
+        Ok(ReviewSubmissionResult {
+            outcome,
+            unlocked_achievements: unlocked,
+            progress: self.progress.summary(),
+            dashboard: self.progress.retention.dashboard(Utc::now()),
+        })
+    }
+
+    pub fn verify_review_mini_task(
+        &mut self,
+        question_id: &str,
+        command: &str,
+        hesitant: bool,
+        record_failure: bool,
+    ) -> Result<ReviewMiniTaskResult, String> {
+        let question = find_question(question_id)
+            .ok_or_else(|| format!("Unknown retention question: {}", question_id))?;
+        if question.question_type != ReviewQuestionType::PracticalMiniTask {
+            return Err("Question is not a practical mini-task".into());
+        }
+
+        // Execute inside an isolated scratch simulation session so quick memory checks
+        // never disturb the user's active lesson workspace or virtual filesystem.
+        let mut scratch = ShellSession::new(self.settings.active_distro);
+        apply_setup(&mut scratch, &question.setup_vfs);
+        let exec = scratch.execute(command);
+        let verification = verify_checks(&scratch, &exec, &question.checks);
+        let passed = verification.passed;
+
+        let submission = if passed || record_failure {
+            let (outcome, unlocked) = self
+                .progress
+                .record_retention_review(&question, passed, hesitant);
+            self.persist_meta();
+            Some(ReviewSubmissionResult {
+                outcome,
+                unlocked_achievements: unlocked,
+                progress: self.progress.summary(),
+                dashboard: self.progress.retention.dashboard(Utc::now()),
+            })
+        } else {
+            None
+        };
+
+        Ok(ReviewMiniTaskResult {
+            passed,
+            stdout: exec.stdout,
+            stderr: exec.stderr,
+            exit_code: exec.exit_code,
+            verification,
+            submission,
+        })
+    }
+
+    pub fn postpone_review(
+        &mut self,
+        concept_id: &str,
+        current_lesson_id: Option<&str>,
+    ) -> RetentionDashboard {
+        self.progress
+            .retention
+            .postpone(concept_id, current_lesson_id);
+        self.persist_meta();
+        self.progress.retention.dashboard(Utc::now())
+    }
+
+    pub fn get_retention_dashboard(&mut self) -> RetentionDashboard {
+        if !self.progress.completed_lessons.is_empty() {
+            if let Ok(all_lessons) = self.catalog.all_lessons() {
+                let added = self.progress.retention.sync_completed_lessons(
+                    &self.progress.completed_lessons,
+                    &all_lessons,
+                    Utc::now(),
+                );
+                if added > 0 {
+                    self.persist_meta();
+                }
+            }
+        }
+        self.progress.retention.dashboard(Utc::now())
     }
 
     pub fn progress_report(&mut self) -> ProgressReport {
@@ -1683,6 +1863,7 @@ impl AppState {
             unlocked_achievements: self.progress.achievements.clone(),
             all_achievements: achievement_catalog().to_vec(),
             distros_visited: self.progress.distros_visited.iter().cloned().collect(),
+            retention: self.get_retention_dashboard(),
         }
     }
 
@@ -2162,8 +2343,17 @@ impl AppState {
     }
 
     pub fn import_progress_json(&mut self, raw: &str) -> Result<ProgressSummary, String> {
-        let imported: UserProgress =
+        let mut imported: UserProgress =
             serde_json::from_str(raw).map_err(|e| format!("Invalid progress JSON: {}", e))?;
+        if !imported.completed_lessons.is_empty() {
+            if let Ok(all_lessons) = self.catalog.all_lessons() {
+                imported.retention.sync_completed_lessons(
+                    &imported.completed_lessons,
+                    &all_lessons,
+                    Utc::now(),
+                );
+            }
+        }
         self.progress = imported;
         self.persist_meta();
         Ok(self.progress.summary())
@@ -2848,5 +3038,81 @@ add_ten "$1"
         assert!(!parsed.onboarding_completed);
         assert_eq!(parsed.experience_level, "beginner");
         assert!(parsed.show_welcome_on_start);
+        assert!(parsed.retention_reviews_enabled);
+    }
+
+    #[test]
+    fn retention_end_to_end_surprise_review_mini_task_and_persistence() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+
+        // Fresh user has no due review yet
+        assert!(state
+            .get_due_review(Some("l1-files"), false)
+            .unwrap()
+            .is_none());
+
+        // Complete l1-nav assessment -> records pwd, ls, cd as learned concepts
+        let nav_lesson = state.catalog.get_lesson("l1-nav").unwrap();
+        let answers: Vec<usize> = nav_lesson
+            .assessment
+            .iter()
+            .map(|q| q.correct_index)
+            .collect();
+        let sub = state.submit_assessment("l1-nav", &answers).unwrap();
+        assert!(sub.passed);
+
+        // Moving to l1-files yields a surprise review for an l1-nav concept
+        let prompt = state
+            .get_due_review(Some("l1-files"), false)
+            .unwrap()
+            .expect("Expected surprise review when entering l1-files");
+        assert!(prompt.is_surprise);
+        assert!(["cmd:pwd", "cmd:ls", "cmd:cd"].contains(&prompt.question.concept_id.as_str()));
+
+        // Submit correct answer -> earns XP & updates dashboard
+        let xp_before = state.progress.xp;
+        let correct_idx = prompt.question.correct_index.unwrap();
+        let res = state
+            .submit_review_answer(&prompt.question.id, correct_idx, false)
+            .unwrap();
+        assert!(res.outcome.correct);
+        assert!(res.outcome.xp_earned > 0);
+        assert!(state.progress.xp > xp_before);
+        assert_eq!(res.dashboard.concepts_learned, 3);
+
+        // Verify a PracticalMiniTask executes cleanly without mutating shared_vfs
+        let mini_res = state
+            .verify_review_mini_task(
+                "q-mkdir-task-1",
+                "mkdir -p /tmp/review/web/logs",
+                false,
+                false,
+            )
+            .unwrap();
+        assert!(mini_res.passed);
+        assert!(mini_res.submission.is_some());
+        assert!(
+            !state.shared_vfs.exists("/", "/tmp/review/web/logs"),
+            "Mini-task scratch session must not pollute the active user VFS"
+        );
+
+        // Disabling retention_reviews_enabled suppresses automatic surprise prompts in lessons,
+        // while manual practice (force_practice = true) still works.
+        let mut settings = state.settings.clone();
+        settings.retention_reviews_enabled = false;
+        state.update_settings(settings);
+        assert!(state
+            .get_due_review(Some("l1-reading"), false)
+            .unwrap()
+            .is_none());
+        assert!(state.get_due_review(None, true).unwrap().is_some());
+
+        // Reload from disk preserves all retention concepts, review streak, and history
+        let mut reloaded = AppState::initialize(dir.path().to_path_buf(), None);
+        let dash = reloaded.get_retention_dashboard();
+        assert!(dash.concepts_learned >= 3);
+        assert!(dash.total_reviews >= 2);
+        assert!(!dash.recent_history.is_empty());
     }
 }

@@ -2,6 +2,7 @@ pub mod assistant;
 pub mod command_db;
 pub mod loader;
 pub mod progress;
+pub mod retention;
 pub mod schema;
 pub mod verifier;
 
@@ -17,6 +18,13 @@ pub use loader::LessonCatalog;
 pub use progress::{
     achievement_catalog, AchievementDef, ChallengeAttempt, CommandStats, LearningRecommendation,
     MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress,
+};
+pub use retention::{
+    concept_catalog, deserialize_retention_graceful, find_concept, find_concept_by_command,
+    find_question, question_bank, ActiveReviewPrompt, ConceptDashboardRow, ConceptDef,
+    ConceptMastery, ConceptProgress, ConceptReviewEntry, GlobalReviewRecord, RetentionDashboard,
+    RetentionQuestion, RetentionState, ReviewConfidence, ReviewOutcome, ReviewQuestionType,
+    DEFAULT_SCHEDULE_DAYS,
 };
 pub use schema::{
     validate_custom_challenge, AssessmentQuestion, Challenge, ChallengeScenario, CheckRule,

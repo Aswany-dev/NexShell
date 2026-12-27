@@ -2014,6 +2014,7 @@ dependencies = [
 name = "nexshell-desktop"
 version = "1.0.0"
 dependencies = [
+ "chrono",
  "dirs 6.0.0",
  "nexshell-academy",
  "nexshell-distro",
@@ -2041,6 +2042,7 @@ dependencies = [
 name = "nexshell-preview"
 version = "1.0.0"
 dependencies = [
+ "chrono",
  "nexshell-academy",
  "nexshell-distro",
  "nexshell-shell",

@@ -307,6 +307,11 @@ pub struct UserProgress {
     pub total_hints_used: u32,
     #[serde(default)]
     pub scripts_executed: u32,
+    #[serde(
+        default,
+        deserialize_with = "crate::retention::deserialize_retention_graceful"
+    )]
+    pub retention: crate::retention::RetentionState,
 }
 
 impl Default for UserProgress {
@@ -332,6 +337,7 @@ impl Default for UserProgress {
             challenge_history: Vec::new(),
             total_hints_used: 0,
             scripts_executed: 0,
+            retention: crate::retention::RetentionState::default(),
         }
     }
 }
@@ -352,6 +358,8 @@ pub struct ProgressSummary {
     pub completed_challenges_count: usize,
     pub achievements_count: usize,
     pub total_achievements: usize,
+    #[serde(default)]
+    pub retention_due_count: usize,
 }
 
 impl UserProgress {
@@ -512,6 +520,7 @@ impl UserProgress {
             completed_challenges_count: self.completed_challenges.len(),
             achievements_count: self.achievements.len(),
             total_achievements: achievement_catalog().len(),
+            retention_due_count: self.retention.due_count(Utc::now(), None),
         }
     }
 
@@ -678,6 +687,34 @@ impl UserProgress {
         } else {
             (false, Vec::new())
         }
+    }
+
+    /// Registers concepts learned in a lesson into the spaced-repetition engine.
+    pub fn record_lesson_concepts(
+        &mut self,
+        lesson_id: &str,
+        commands_covered: &[String],
+    ) -> Vec<String> {
+        self.retention
+            .record_lesson_learned(lesson_id, commands_covered, Utc::now())
+    }
+
+    /// Records a retention review attempt, awards earned XP, and evaluates achievements.
+    pub fn record_retention_review(
+        &mut self,
+        question: &crate::retention::RetentionQuestion,
+        correct: bool,
+        hesitant: bool,
+    ) -> (crate::retention::ReviewOutcome, Vec<UnlockedAchievement>) {
+        let outcome = self
+            .retention
+            .record_review(question, correct, hesitant, Utc::now());
+        let unlocked = if outcome.xp_earned > 0 {
+            self.award_xp(outcome.xp_earned, None)
+        } else {
+            Vec::new()
+        };
+        (outcome, unlocked)
     }
 
     fn evaluate_achievements(&mut self, used_pipe: bool) -> Vec<UnlockedAchievement> {

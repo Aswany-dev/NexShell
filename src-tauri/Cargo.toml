@@ -10,6 +10,7 @@ description = "NexShell desktop application powered by Tauri v2 and pure Rust si
 tauri-build.workspace = true
 
 [dependencies]
+chrono.workspace = true
 dirs.workspace = true
 nexshell-academy.workspace = true
 nexshell-distro.workspace = true
