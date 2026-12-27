@@ -68,6 +68,7 @@ export interface AppSettings {
   onboarding_completed: boolean;
   experience_level: ExperienceLevel;
   show_welcome_on_start: boolean;
+  retention_reviews_enabled?: boolean;
 }
 
 export interface TabSnapshot {
@@ -96,6 +97,7 @@ export interface ProgressSummary {
   completed_challenges_count: number;
   achievements_count: number;
   total_achievements: number;
+  retention_due_count?: number;
 }
 
 export interface LessonSummary {
@@ -596,6 +598,117 @@ export interface ProgressReport {
   unlocked_achievements: UnlockedAchievement[];
   all_achievements: AchievementDef[];
   distros_visited: string[];
+  retention?: RetentionDashboard;
+}
+
+export type ReviewQuestionType =
+  | 'multiple_choice'
+  | 'command_identification'
+  | 'predict_output'
+  | 'find_mistake'
+  | 'practical_mini_task';
+
+export type ConceptMastery = 'new' | 'learning' | 'developing' | 'proficient' | 'mastered';
+
+export interface RetentionQuestion {
+  id: string;
+  concept_id: string;
+  command: string;
+  introduced_in_lesson: string;
+  question_type: ReviewQuestionType;
+  prompt: string;
+  code_snippet?: string | null;
+  options: string[];
+  correct_index?: number | null;
+  explanation: string;
+  reminder: string;
+  example_command: string;
+  solution_command?: string | null;
+  xp_reward: number;
+}
+
+export interface ActiveReviewPrompt {
+  question: RetentionQuestion;
+  concept_title: string;
+  mastery: ConceptMastery;
+  correct_reviews: number;
+  incorrect_reviews: number;
+  needs_practice: boolean;
+  introduced_in_lesson: string;
+  is_surprise: boolean;
+}
+
+export interface ReviewOutcome {
+  question_id: string;
+  concept_id: string;
+  command: string;
+  correct: boolean;
+  hesitant: boolean;
+  explanation: string;
+  reminder: string;
+  example_command: string;
+  xp_earned: number;
+  new_mastery: ConceptMastery;
+  next_review_label: string;
+  interval_days: number;
+  review_streak: number;
+  needs_practice: boolean;
+}
+
+export interface ConceptDashboardRow {
+  concept_id: string;
+  command: string;
+  title: string;
+  introduced_in_lesson: string;
+  mastery: ConceptMastery;
+  correct_reviews: number;
+  incorrect_reviews: number;
+  due_now: boolean;
+  needs_practice: boolean;
+  next_review_label: string;
+  last_reviewed_at: string | null;
+}
+
+export interface GlobalReviewRecord {
+  timestamp: string;
+  concept_id: string;
+  command: string;
+  question_id: string;
+  question_type: ReviewQuestionType;
+  correct: boolean;
+  hesitant: boolean;
+  xp_earned: number;
+}
+
+export interface RetentionDashboard {
+  concepts_learned: number;
+  total_concepts: number;
+  due_count: number;
+  needs_practice_count: number;
+  mastered_count: number;
+  total_reviews: number;
+  accuracy_pct: number;
+  review_streak: number;
+  best_review_streak: number;
+  schedule_days: number[];
+  concepts: ConceptDashboardRow[];
+  recent_history: GlobalReviewRecord[];
+}
+
+export interface ReviewSubmissionResult {
+  outcome: ReviewOutcome;
+  unlocked_achievements: UnlockedAchievement[];
+  progress: ProgressSummary;
+  dashboard: RetentionDashboard;
+}
+
+export interface ReviewMiniTaskResult {
+  passed: boolean;
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  verification: VerificationReport;
+  submission: ReviewSubmissionResult | null;
 }
 
 export interface AssessmentSubmission {

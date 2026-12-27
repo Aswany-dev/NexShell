@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Brain,
   CheckCircle2,
   Compass,
   Download,
@@ -27,6 +28,7 @@ import type {
   ProgressSummary,
   TabSnapshot,
   TerminalMode,
+  UnlockedAchievement,
   VerificationReport,
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
@@ -39,8 +41,9 @@ import { HistoryEntry } from '../terminal/TerminalPane';
 import { ChallengeCreatorModal } from './ChallengeCreatorModal';
 import { InteractiveLessonWorkspace } from './InteractiveLessonWorkspace';
 import { LearningPathView } from './LearningPathView';
+import { RetentionDashboard } from './RetentionDashboard';
 
-export type AcademyMode = 'path' | 'tracks' | 'challenges';
+export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'review';
 
 interface Props {
   levels: LevelIndex[];
@@ -66,6 +69,7 @@ interface Props {
   completedExercises: Set<string>;
   completedChallenges: Set<string>;
   passedAssessments: Set<string>;
+  retentionReviewsEnabled: boolean;
   onStartExercise: (lessonId: string, idx: number, stayInStudio?: boolean) => Promise<void>;
   onStartChallenge: (lessonId: string, stayInStudio?: boolean) => Promise<void>;
   onStartScenario: (scenarioId: string) => void;
@@ -78,6 +82,7 @@ interface Props {
   onExportCustomChallenge: (challengeId: string) => Promise<void>;
   onImportCustomChallenge: (rawJson: string) => Promise<ChallengeScenario>;
   onAssessmentSubmitted: (sub: AssessmentSubmission) => void;
+  onRetentionProgress: (progress: ProgressSummary, unlocked: UnlockedAchievement[]) => void;
   onConsumeInitialLesson?: () => void;
   notify: (msg: string) => void;
 }
@@ -114,6 +119,7 @@ export const AcademyView: React.FC<Props> = ({
   completedExercises,
   completedChallenges,
   passedAssessments,
+  retentionReviewsEnabled,
   onStartExercise,
   onStartChallenge,
   onStartScenario,
@@ -126,6 +132,7 @@ export const AcademyView: React.FC<Props> = ({
   onExportCustomChallenge,
   onImportCustomChallenge,
   onAssessmentSubmitted,
+  onRetentionProgress,
   onConsumeInitialLesson,
   notify,
 }) => {
@@ -225,6 +232,7 @@ export const AcademyView: React.FC<Props> = ({
         completedExercises={completedExercises}
         completedChallenges={completedChallenges}
         passedAssessments={passedAssessments}
+        retentionReviewsEnabled={retentionReviewsEnabled}
         onBack={() => setActiveLessonId(null)}
         onSelectLesson={(lid) => setActiveLessonId(lid)}
         onStartExercise={(lid, i) => onStartExercise(lid, i, true)}
@@ -234,11 +242,13 @@ export const AcademyView: React.FC<Props> = ({
         onToggleErrorMode={onToggleErrorMode}
         onAssistantModeChange={onAssistantModeChange}
         onAssessmentSubmitted={onAssessmentSubmitted}
+        onRetentionProgress={onRetentionProgress}
       />
     );
   }
 
   const curriculumPct = Math.round((completedLessons.size / Math.max(1, totalUniqueLessons)) * 100);
+  const dueReviewCount = progress.retention_due_count ?? 0;
 
   const handleSaveAndLaunch = async (payload: ChallengeScenario) => {
     const list = await onSaveCustomChallenge(payload);
@@ -303,6 +313,10 @@ export const AcademyView: React.FC<Props> = ({
             </TabsTrigger>
             <TabsTrigger value="challenges">
               <Trophy size={13} /> {t('acad.challenges')} ({scenarios.length + customScenarios.length})
+            </TabsTrigger>
+            <TabsTrigger value="review">
+              <Brain size={13} /> {t('retention.tab')}
+              {dueReviewCount > 0 && <Badge tone="warning">{dueReviewCount}</Badge>}
             </TabsTrigger>
           </TabsList>
 
@@ -491,6 +505,16 @@ export const AcademyView: React.FC<Props> = ({
                 );
               })}
             </div>
+          </TabsContent>
+
+          <TabsContent value="review">
+            <RetentionDashboard
+              onProgressUpdated={onRetentionProgress}
+              onStartFirstLesson={() => {
+                setMode('path');
+                setActiveLessonId(recommendedLessonId);
+              }}
+            />
           </TabsContent>
         </div>
       </Tabs>

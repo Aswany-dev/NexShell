@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   ActiveLab,
+  ActiveReviewPrompt,
   ApplyReport,
   AppSettings,
   AssessmentSubmission,
@@ -14,6 +15,9 @@ import type {
   PlaygroundRunResponse,
   ProgressReport,
   ProgressSummary,
+  RetentionDashboard,
+  ReviewMiniTaskResult,
+  ReviewSubmissionResult,
   SnapshotMeta,
   TabSnapshot,
   UpdateCheckResponse,
@@ -95,6 +99,25 @@ export const api = {
   clearActiveLab: () => call<void>('clear_active_lab'),
   submitAssessment: (lessonId: string, answers: number[]) =>
     call<AssessmentSubmission>('submit_assessment', { lessonId, answers }),
+  getDueReview: (currentLessonId: string | null = null, forcePractice = false) =>
+    call<ActiveReviewPrompt | null>('get_due_review', { currentLessonId, forcePractice }),
+  submitReviewAnswer: (questionId: string, selectedIndex: number, hesitant = false) =>
+    call<ReviewSubmissionResult>('submit_review_answer', { questionId, selectedIndex, hesitant }),
+  verifyReviewMiniTask: (
+    questionId: string,
+    command: string,
+    hesitant = false,
+    recordFailure = false,
+  ) =>
+    call<ReviewMiniTaskResult>('verify_review_mini_task', {
+      questionId,
+      command,
+      hesitant,
+      recordFailure,
+    }),
+  postponeReview: (conceptId: string, currentLessonId: string | null = null) =>
+    call<RetentionDashboard>('postpone_review', { conceptId, currentLessonId }),
+  getRetentionDashboard: () => call<RetentionDashboard>('get_retention_dashboard'),
   getProgressReport: () => call<ProgressReport>('get_progress_report'),
   exportProgress: () => call<string>('export_progress'),
   importProgress: (rawJson: string) => call<ProgressSummary>('import_progress', { rawJson }),

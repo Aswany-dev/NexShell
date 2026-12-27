@@ -577,6 +577,18 @@ export const SettingsView: React.FC<Props> = ({
 
               <div className="settings-row">
                 <div className="settings-row-text">
+                  <div className="settings-row-title">{t('set.retentionReviews')}</div>
+                  <div className="settings-row-desc">{t('set.retentionReviewsDesc')}</div>
+                </div>
+                <Switch
+                  checked={settings.retention_reviews_enabled !== false}
+                  aria-label={t('set.retentionReviews')}
+                  onCheckedChange={(checked) => patch({ retention_reviews_enabled: checked })}
+                />
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
                   <div className="settings-row-title">Show Welcome Back Home on launch</div>
                   <div className="settings-row-desc">
                     Open your progress summary and recommended lesson before jumping into the terminal.
@@ -770,8 +782,11 @@ export const SettingsView: React.FC<Props> = ({
                 <h2 className="dock-section-title" style={{ marginBottom: 8 }}>{t('set.updates')}</h2>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div>
+                      About: <strong style={{ color: 'var(--text-primary)' }}>NexShell</strong>{' '}
+                      <span className="mono" dir="ltr">v{appVersion}</span> · Semantic Versioning · Safe simulated Rust engine · MIT License
+                    </div>
                     <div>Repository: <span className="mono" dir="ltr">{repo}</span></div>
-                    <div>Current version: <span className="mono" dir="ltr">v{appVersion}</span></div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
                       <Switch
                         checked={settings.auto_check_updates}

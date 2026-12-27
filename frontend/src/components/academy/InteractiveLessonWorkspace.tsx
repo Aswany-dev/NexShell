@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -12,14 +12,17 @@ import {
 import { api } from '../../api/bridge';
 import type {
   ActiveLab,
+  ActiveReviewPrompt,
   AssessmentSubmission,
   AssistantMode,
   CursorStyle,
   DistroProfile,
   ErrorMode,
   Lesson,
+  ProgressSummary,
   TabSnapshot,
   TerminalMode,
+  UnlockedAchievement,
   VerificationReport,
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
@@ -30,6 +33,7 @@ import { RichText } from '../ui/RichText';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { HistoryEntry, TerminalPane } from '../terminal/TerminalPane';
+import { MemoryCheckCard } from './MemoryCheckCard';
 
 interface Props {
   lesson: Lesson;
@@ -49,6 +53,7 @@ interface Props {
   completedExercises: Set<string>;
   completedChallenges: Set<string>;
   passedAssessments: Set<string>;
+  retentionReviewsEnabled: boolean;
   onBack: () => void;
   onSelectLesson: (lessonId: string) => void;
   onStartExercise: (lessonId: string, idx: number) => Promise<void>;
@@ -58,6 +63,7 @@ interface Props {
   onToggleErrorMode: () => void;
   onAssistantModeChange: (mode: AssistantMode) => void;
   onAssessmentSubmitted: (sub: AssessmentSubmission) => void;
+  onRetentionProgress: (progress: ProgressSummary, unlocked: UnlockedAchievement[]) => void;
 }
 
 type StudioPanelTab = 'guide' | 'pitfalls' | 'quiz';
@@ -80,6 +86,7 @@ export const InteractiveLessonWorkspace: React.FC<Props> = ({
   completedExercises,
   completedChallenges,
   passedAssessments,
+  retentionReviewsEnabled,
   onBack,
   onSelectLesson,
   onStartExercise,
@@ -89,6 +96,7 @@ export const InteractiveLessonWorkspace: React.FC<Props> = ({
   onToggleErrorMode,
   onAssistantModeChange,
   onAssessmentSubmitted,
+  onRetentionProgress,
 }) => {
   const { t } = useI18n();
   const [panelTab, setPanelTab] = useState<StudioPanelTab>('guide');
@@ -96,6 +104,8 @@ export const InteractiveLessonWorkspace: React.FC<Props> = ({
   const [quizAnswers, setQuizAnswers] = useState<number[]>(() => lesson.assessment.map(() => -1));
   const [quizSub, setQuizSub] = useState<AssessmentSubmission | null>(null);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [surpriseReview, setSurpriseReview] = useState<ActiveReviewPrompt | null>(null);
+  const checkedLessonRef = useRef<string | null>(null);
 
   // Auto-activate Exercise 1 on entry so ghost-text command demonstration appears immediately
   useEffect(() => {
@@ -114,6 +124,25 @@ export const InteractiveLessonWorkspace: React.FC<Props> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson.id]);
+
+  // Gently check for at most one due surprise review per lesson visit (never interrupts typing)
+  useEffect(() => {
+    if (!retentionReviewsEnabled) return;
+    if (checkedLessonRef.current === lesson.id) return;
+    checkedLessonRef.current = lesson.id;
+    let alive = true;
+    api
+      .getDueReview(lesson.id, false)
+      .then((prompt) => {
+        if (alive) setSurpriseReview(prompt);
+      })
+      .catch(() => {
+        if (alive) setSurpriseReview(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [lesson.id, retentionReviewsEnabled]);
 
   const isChallengeStep = stepIndex >= lesson.exercises.length;
   const currentExercise = !isChallengeStep ? lesson.exercises[stepIndex] : null;
@@ -424,6 +453,20 @@ export const InteractiveLessonWorkspace: React.FC<Props> = ({
             </Button>
           </div>
         </div>
+
+        {retentionReviewsEnabled && surpriseReview && (
+          <div className="studio-memory-dock">
+            <MemoryCheckCard
+              key={surpriseReview.question.id}
+              prompt={surpriseReview}
+              currentLessonId={lesson.id}
+              mode="surprise"
+              onCompleted={(p, unlocked) => onRetentionProgress(p, unlocked)}
+              onContinue={() => setSurpriseReview(null)}
+              onPostpone={() => setSurpriseReview(null)}
+            />
+          </div>
+        )}
 
         <TerminalPane
           tab={tab}

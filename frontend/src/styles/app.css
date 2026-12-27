@@ -3395,3 +3395,421 @@ code.inline-code {
   vertical-align: baseline;
 }
 
+/* ==========================================================================
+   Smart Learning Retention (Quick Memory Check & Memory Review Dashboard)
+   ========================================================================== */
+.studio-memory-dock {
+  flex-shrink: 0;
+  padding: 12px 18px 0;
+  background: var(--bg-term);
+  max-height: 48%;
+  overflow-y: auto;
+}
+
+.memory-check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.memory-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.memory-check-badges {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.memory-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.memory-check-type {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.memory-check-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.memory-check-prompt {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 550;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.memory-check-code {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-term);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.memory-reminder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  padding: 3px 6px;
+  border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.memory-reminder-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.memory-reminder-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border-inline-start: 3px solid var(--amber);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.memory-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.memory-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  text-align: start;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.memory-option:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+.memory-option:disabled {
+  cursor: default;
+}
+.memory-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.memory-option.is-correct {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.memory-option.is-wrong {
+  border-color: var(--amber);
+  background: var(--bg-surface);
+  opacity: 0.9;
+}
+
+.memory-option-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.memory-option.is-correct .memory-option-letter {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.memory-option-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.memory-mini-runner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.memory-mini-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-term);
+  border: 1px solid var(--border);
+}
+.memory-mini-form:focus-within {
+  border-color: var(--accent);
+}
+.memory-mini-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.memory-mini-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+.memory-mini-retry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.memory-mini-retry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--amber);
+}
+
+.memory-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+.memory-feedback.is-correct {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.memory-feedback.is-refresh {
+  border-color: var(--border-strong);
+  border-inline-start: 3px solid var(--amber);
+}
+.memory-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.memory-feedback-body {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  margin: 0;
+}
+.memory-feedback-example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: var(--r-xs);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+.memory-feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+/* Memory Review Dashboard */
+.retention-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1020px;
+}
+.retention-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.retention-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.retention-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.retention-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 550;
+}
+.retention-kpi-val {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.retention-kpi-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.retention-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.retention-concept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.retention-concept-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+.retention-concept-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.retention-cmd-pill {
+  padding: 3px 8px;
+  border-radius: var(--r-xs);
+  background: var(--bg-term);
+  border: 1px solid var(--border);
+  color: var(--tok-cmd);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.retention-concept-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.retention-concept-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.retention-concept-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.retention-next-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 7px;
+  border-radius: var(--r-full);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+.retention-next-pill.is-due {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+.retention-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.retention-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 900px) {
+  .memory-options-grid {
+    grid-template-columns: 1fr;
+  }
+  .retention-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+

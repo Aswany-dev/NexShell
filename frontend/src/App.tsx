@@ -1182,6 +1182,7 @@ export default function App() {
                         completedExercises={completedExercises}
                         completedChallenges={completedChallenges}
                         passedAssessments={passedAssessments}
+                        retentionReviewsEnabled={boot.settings.retention_reviews_enabled !== false}
                         onStartExercise={(lid, idx, stayInStudio) =>
                           handleStartExercise(lid, idx, stayInStudio)
                         }
@@ -1198,6 +1199,18 @@ export default function App() {
                         onExportCustomChallenge={handleExportCustomChallenge}
                         onImportCustomChallenge={handleImportCustomChallenge}
                         onAssessmentSubmitted={handleAssessmentSubmitted}
+                        onRetentionProgress={(p, unlocked) => {
+                          const prev = bootRef.current?.progress;
+                          setBoot((b) => (b ? { ...b, progress: p } : b));
+                          handleProgressDelta(prev, p, 0);
+                          if (unlocked.length > 0) {
+                            for (const ach of unlocked) {
+                              pushNotification('achievement', ach.title, ach.description, 'Achievement');
+                            }
+                            playSound('achievement');
+                          }
+                          void refreshProgress();
+                        }}
                         onConsumeInitialLesson={() => setSelectedLessonId(null)}
                         notify={notify}
                       />
@@ -1238,6 +1251,11 @@ export default function App() {
                             setView('terminal');
                           }}
                           onOpenPlayground={() => setView('playground')}
+                          onOpenRetentionReview={() => {
+                            setSelectedLessonId(null);
+                            setAcademyMode('review');
+                            setView('academy');
+                          }}
                         />
                       </Suspense>
                     )}

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Brain,
   Calendar,
   CheckCircle2,
   Clock,
@@ -27,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ProgressReport, SkillLevel } from '../../api/types';
+import { masteryBadgeTone } from '../academy/MemoryCheckCard';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
@@ -39,6 +41,7 @@ interface Props {
   onLaunchScenario: (scenarioId: string) => void;
   onTryCommand: (cmd: string) => void;
   onOpenPlayground: () => void;
+  onOpenRetentionReview?: () => void;
 }
 
 function formatDuration(secs: number | null): string {
@@ -114,6 +117,7 @@ export const ProgressView: React.FC<Props> = ({
   onLaunchScenario,
   onTryCommand,
   onOpenPlayground,
+  onOpenRetentionReview,
 }) => {
   if (!report) {
     return (
@@ -210,6 +214,65 @@ export const ProgressView: React.FC<Props> = ({
             </span>
           </div>
         </section>
+
+        {/* Smart Learning Retention Summary */}
+        {report.retention && (
+          <section className="panel-card">
+            <div className="analytics-section-head">
+              <h2 className="analytics-section-title">
+                <Brain size={14} style={{ color: 'var(--accent)' }} /> Smart Learning Retention
+              </h2>
+              {onOpenRetentionReview && (
+                <Button variant="secondary" size="xs" onClick={onOpenRetentionReview}>
+                  Open Memory Review <ArrowRight size={12} />
+                </Button>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: report.retention.concepts.length > 0 ? 12 : 0 }}>
+              <span>
+                <strong style={{ color: 'var(--text-primary)' }}>{report.retention.concepts_learned}</strong>/{report.retention.total_concepts} concepts learned
+              </span>
+              <span>
+                <strong style={{ color: report.retention.due_count > 0 ? 'var(--amber)' : 'var(--accent)' }}>
+                  {report.retention.due_count}
+                </strong>{' '}
+                due now
+              </span>
+              <span>
+                <strong style={{ color: 'var(--text-primary)' }}>{report.retention.needs_practice_count}</strong> need extra practice
+              </span>
+              <span>
+                <strong style={{ color: 'var(--text-primary)' }}>{report.retention.review_streak}</strong> review streak
+                {report.retention.total_reviews > 0 && ` (${report.retention.accuracy_pct}% recall)`}
+              </span>
+            </div>
+            {report.retention.concepts.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {report.retention.concepts.slice(0, 4).map((c) => (
+                  <div
+                    key={c.concept_id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '5px 9px',
+                      borderRadius: 'var(--r-sm)',
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <code className="mono" dir="ltr" style={{ color: 'var(--tok-cmd)', fontWeight: 600 }}>
+                      {c.command}
+                    </code>
+                    <Badge tone={masteryBadgeTone(c.mastery)}>{c.mastery}</Badge>
+                    <span style={{ color: 'var(--text-muted)' }}>{c.next_review_label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Recommended Next Steps */}
         {report.recommendations.length > 0 && (
