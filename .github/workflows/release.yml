@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version tag (e.g. v1.0.0)"
+        description: "Version tag (e.g. v1.1.0)"
         required: true
-        default: "v1.0.0"
+        default: "v1.1.0"
+      dry_run:
+        description: "Validate, build, and verify artifacts without publishing a GitHub Release"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -69,8 +74,20 @@ jobs:
       - name: Verify generated command docs
         run: cargo run -p nexshell-shell --bin nexshell-docgen -- --check
 
-      - name: Validate CHANGELOG.md and release tag
-        run: python3 scripts/validate_changelog.py --tag "${{ steps.ver.outputs.tag }}"
+      - name: Validate Semantic Version sync, CHANGELOG.md, and release tests
+        run: |
+          python3 scripts/version_manager.py check --tag "${{ steps.ver.outputs.tag }}"
+          python3 scripts/validate_changelog.py --tag "${{ steps.ver.outputs.tag }}"
+          python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Verify release signing secret is configured
+        env:
+          NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
+        run: |
+          if [ -z "$NEXSHELL_SIGNING_KEY" ]; then
+            echo "ERROR: Repository secret NEXSHELL_SIGNING_KEY is missing. Signed manifests are mandatory; refusing to proceed with an unsigned release." >&2
+            exit 1
+          fi
 
   build-windows:
     name: Build Windows Installer, Portable & Signed Manifest
@@ -312,7 +329,14 @@ jobs:
           python3 scripts/validate_changelog.py --tag "$TAG" --extract-notes release-notes.md
           ls -la final-assets
 
+      - name: Dry-run verification summary
+        if: ${{ inputs.dry_run == true }}
+        run: |
+          echo "Dry-run mode enabled: all artifacts, signatures, checksums, and changelog notes passed verification."
+          echo "Skipping GitHub Release publication."
+
       - name: Create GitHub Release
+        if: ${{ inputs.dry_run != true }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}

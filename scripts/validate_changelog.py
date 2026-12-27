@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG_PATH = ROOT / "CHANGELOG.md"
 CARGO_TOML_PATH = ROOT / "Cargo.toml"
 PACKAGE_JSON_PATH = ROOT / "frontend" / "package.json"
+PACKAGE_LOCK_PATH = ROOT / "frontend" / "package-lock.json"
 TAURI_CONF_PATH = ROOT / "src-tauri" / "tauri.conf.json"
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
@@ -38,15 +39,16 @@ def parse_sections(text: str) -> dict[str, tuple[str, str]]:
             flush()
             m_rel = RELEASE_HEADING_RE.match(line)
             if line.strip() == "## [Unreleased]":
-                current_key = "Unreleased"
-                current_heading = line
-                buf = []
+                key = "Unreleased"
             elif m_rel:
-                current_key = m_rel.group(1)
-                current_heading = line
-                buf = []
+                key = m_rel.group(1)
             else:
                 raise ValueError(f"Invalid changelog section heading: {line!r}")
+            if key in sections:
+                raise ValueError(f"Duplicate changelog section heading for '{key}'")
+            current_key = key
+            current_heading = line
+            buf = []
         elif current_key is not None:
             buf.append(line)
     flush()
@@ -67,6 +69,20 @@ def read_frontend_version() -> str:
     if not isinstance(ver, str) or not ver:
         raise ValueError("Could not find version in frontend/package.json")
     return ver
+
+
+def read_frontend_lock_versions() -> list[tuple[str, str]]:
+    if not PACKAGE_LOCK_PATH.exists():
+        return []
+    data = json.loads(PACKAGE_LOCK_PATH.read_text(encoding="utf-8"))
+    out: list[tuple[str, str]] = []
+    ver = data.get("version")
+    if isinstance(ver, str) and ver:
+        out.append(("frontend/package-lock.json", ver))
+    root_ver = data.get("packages", {}).get("", {}).get("version")
+    if isinstance(root_ver, str) and root_ver:
+        out.append(('frontend/package-lock.json:packages[""]', root_ver))
+    return out
 
 
 def read_tauri_version() -> str:
@@ -113,15 +129,21 @@ def main() -> int:
     cargo_ver = read_cargo_version()
     frontend_ver = read_frontend_version()
     tauri_ver = read_tauri_version()
-    if len({cargo_ver, frontend_ver, tauri_ver}) != 1:
-        print(
-            f"ERROR: version mismatch between Cargo.toml ({cargo_ver}), "
-            f"frontend/package.json ({frontend_ver}), and src-tauri/tauri.conf.json ({tauri_ver})",
-            file=sys.stderr,
-        )
+    all_versions = [
+        ("Cargo.toml", cargo_ver),
+        ("frontend/package.json", frontend_ver),
+        ("src-tauri/tauri.conf.json", tauri_ver),
+        *read_frontend_lock_versions(),
+    ]
+    if len({v for _, v in all_versions}) != 1:
+        summary = ", ".join(f"{name}={ver}" for name, ver in all_versions)
+        print(f"ERROR: version mismatch between manifests ({summary})", file=sys.stderr)
         return 1
 
     if args.tag:
+        if not args.tag.startswith("v"):
+            print(f"ERROR: release tag '{args.tag}' must start with 'v'", file=sys.stderr)
+            return 1
         raw_ver = args.tag.removeprefix("v")
         if not SEMVER_RE.match(raw_ver):
             print(f"ERROR: invalid semver tag '{args.tag}'", file=sys.stderr)

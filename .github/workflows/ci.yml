@@ -56,8 +56,11 @@ jobs:
       - name: Verify generated command documentation
         run: cargo run -p nexshell-shell --bin nexshell-docgen -- --check
 
-      - name: Validate CHANGELOG.md and version consistency
-        run: python3 scripts/validate_changelog.py
+      - name: Validate CHANGELOG.md, version sync, and versioning tests
+        run: |
+          python3 scripts/version_manager.py check
+          python3 scripts/validate_changelog.py
+          python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Build Linux desktop release binary
         run: cargo build --release -p nexshell-desktop
