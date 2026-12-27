@@ -461,7 +461,8 @@ jobs:
           ver = sys.argv[1].lstrip("v")
           for p in ("live-check/update-manifest.json", "live-check/update-manifest-linux-x64.json"):
               data = json.load(open(p, encoding="utf-8"))
-              assert data.get("version") == ver, f"{p}: expected {ver}, got {data.get(\"version\")}"
+              got = data.get("version")
+              assert got == ver, f"{p}: expected {ver}, got {got}"
               assert data.get("files"), f"{p}: manifest has no files"
           print(f"OK: Live updater manifests verified for v{ver}")
           ' "$TAG"
