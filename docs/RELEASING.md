@@ -87,25 +87,33 @@ Configure in GitHub repository settings (**Settings → Secrets and variables �
 - **Repository Secret**: `NEXSHELL_SIGNING_KEY` (base64-encoded 32-byte Ed25519 seed)
 - **Repository Variable** (optional rotation override): `NEXSHELL_PUBLIC_KEY` (base64-encoded 32-byte public key)
 
-## Publishing a Release
+## Publishing a Release (Fully Automated)
+
+NexShell enforces a permanent automatic release policy (see [`AGENTS.md`](../AGENTS.md)):
 
 1. Ensure `CHANGELOG.md` has accurate entries under `## [Unreleased]`.
 2. Run `python3 scripts/version_manager.py bump <patch|minor|major> --finalize-changelog`.
-3. Run the full verification suite locally (including `python3 scripts/validate_changelog.py --tag vX.Y.Z`).
-4. Commit the version bump and changelog update to `main` and push.
-5. Create and push an annotated Git tag:
-   ```bash
-   git tag -a vX.Y.Z -m "Release NexShell vX.Y.Z"
-   git push origin vX.Y.Z
-   ```
-6. GitHub Actions runs the **Mandatory Release Validation Gate** (`validate`), builds Windows & Linux artifacts, verifies every artifact, Ed25519 signature, and SHA-256 checksum, and publishes the GitHub Release with notes extracted strictly from `CHANGELOG.md`.
+3. Run the full verification suite locally (including `cargo test --workspace`, `python3 scripts/version_manager.py check --tag vX.Y.Z`, and `python3 scripts/validate_changelog.py --tag vX.Y.Z`).
+4. Commit the version bump, `Cargo.lock`, and `CHANGELOG.md` update to `main` and push.
+5. **Automatic GitHub Actions Release**: Pushing a finalized, unreleased version to `main` automatically triggers `.github/workflows/release.yml`:
+   - `plan`: Checks whether `vX.Y.Z` is finalized in `CHANGELOG.md` and does not already exist on GitHub Releases (preventing duplicate releases on retries or docs-only commits).
+   - `validate`: Runs frontend lint/typecheck/build, `cargo fmt`, `cargo clippy`, `cargo test --workspace`, `nexshell-docgen --check`, SemVer/changelog validation, Python tests, and verifies `NEXSHELL_SIGNING_KEY` is configured.
+   - `build-windows` & `build-linux`: Build the Windows NSIS installer, Windows portable zip, Linux tarball, incremental `inc__*` payloads, and Ed25519-signed manifests.
+   - `publish`: Verifies every artifact, signature, and checksum, creates the annotated `vX.Y.Z` Git tag if not already present, and publishes a non-draft GitHub Release.
+   - `verify-release`: Runs `python3 scripts/verify_release.py --tag vX.Y.Z` against the live GitHub Release and downloads the published manifests to confirm updater discoverability.
+
+### Verifying a Live Release Locally
+
+```bash
+python3 scripts/verify_release.py --tag v1.1.0 --repo Aswany-dev/NexShell
+```
 
 ### Testing the Release Workflow Safely (Dry Run)
 
 To test the release build and verification pipeline without publishing a production GitHub Release:
 
-- Trigger **Actions → Release → Run workflow** with `tag=vX.Y.Z` and `dry_run=true`.
-- All validation, cross-platform builds, signature checks, and checksum checks run normally, and the final `Create GitHub Release` step is skipped.
+- Trigger **Actions → Release → Run workflow** with `tag=vX.Y.Z` (or leave empty for the current repo version) and `dry_run=true`.
+- All validation, cross-platform builds, signature checks, and checksum checks run normally, and Git tagging + GitHub Release publication are skipped.
 
 ## Optional `nexshell-manifest-gen` Flags
 

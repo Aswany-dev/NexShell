@@ -154,15 +154,59 @@ class SemanticVersioningTests(unittest.TestCase):
         self.assertFalse(is_docs_only_change(["frontend/src/App.tsx"]))
         self.assertFalse(is_docs_only_change(["Cargo.toml"]))
 
+    def test_verify_release_payload_validation(self) -> None:
+        from scripts.verify_release import required_asset_names, validate_release_payload
+
+        tag = "v1.1.0"
+        valid_assets = [{"name": name, "size": 1024} for name in required_asset_names(tag)]
+        valid_assets.append({"name": "inc__nexshell.exe", "size": 2048})
+
+        valid_payload = {
+            "tagName": tag,
+            "isDraft": False,
+            "url": f"https://github.com/Aswany-dev/NexShell/releases/tag/{tag}",
+            "assets": valid_assets,
+        }
+        self.assertEqual(validate_release_payload(valid_payload, tag), [])
+
+        # Draft release must fail
+        draft_payload = dict(valid_payload, isDraft=True)
+        self.assertTrue(any("draft" in e.lower() for e in validate_release_payload(draft_payload, tag)))
+
+        # Missing required Windows installer or signature must fail
+        missing_exe = dict(
+            valid_payload,
+            assets=[a for a in valid_assets if a["name"] != f"NexShell-{tag}-windows-x64-setup.exe"],
+        )
+        self.assertTrue(any("windows-x64-setup.exe" in e for e in validate_release_payload(missing_exe, tag)))
+
+        # Empty (0 byte) signature must fail
+        empty_sig = dict(
+            valid_payload,
+            assets=[
+                {"name": a["name"], "size": 0 if a["name"] == "update-manifest.json.sig" else a["size"]}
+                for a in valid_assets
+            ],
+        )
+        self.assertTrue(any("empty" in e.lower() for e in validate_release_payload(empty_sig, tag)))
+
+        # Missing incremental payload must fail
+        no_inc = dict(valid_payload, assets=[a for a in valid_assets if not a["name"].startswith("inc__")])
+        self.assertTrue(any("incremental" in e.lower() for e in validate_release_payload(no_inc, tag)))
+
     def test_live_repository_version_sync_and_release_workflow_guards(self) -> None:
         # Live repo must always be synchronized
         current = check_version_sync(ROOT)
         self.assertGreaterEqual(current.major, 1)
 
         release_yml = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        # Release workflow must not run on every main push
-        self.assertNotIn("branches: [main]", release_yml)
+        # Permanent policy: automatic main-branch release detection with duplicate-release guard
+        self.assertIn("branches:\n      - main", release_yml)
         self.assertIn('"v*.*.*"', release_yml)
+        self.assertIn("should_release", release_yml)
+        self.assertIn("draft: false", release_yml)
+        self.assertIn("verify-release:", release_yml)
+        self.assertIn("scripts/verify_release.py", release_yml)
         # Mandatory quality & security gates
         for required_snippet in (
             "cargo test --workspace",
@@ -173,6 +217,7 @@ class SemanticVersioningTests(unittest.TestCase):
             "scripts/version_manager.py",
             "--require-signature",
             "nexshell-manifest-gen --verify",
+            "NEXSHELL_SIGNING_KEY",
             "dry_run",
         ):
             self.assertIn(required_snippet, release_yml)

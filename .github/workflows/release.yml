@@ -2,14 +2,16 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*.*.*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version tag (e.g. v1.1.0)"
-        required: true
-        default: "v1.1.0"
+        description: "Version tag (leave empty to use current synchronized repo version)"
+        required: false
+        default: ""
       dry_run:
         description: "Validate, build, and verify artifacts without publishing a GitHub Release"
         required: false
@@ -19,12 +21,89 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  plan:
+    name: Determine Release Eligibility
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should_release: ${{ steps.decide.outputs.should_release }}
+      tag: ${{ steps.decide.outputs.tag }}
+      version: ${{ steps.decide.outputs.version }}
+      dry_run: ${{ steps.decide.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Decide whether to run full release pipeline
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          SYNC_VER="$(python3 scripts/version_manager.py current)"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="v${SYNC_VER}"
+          fi
+          VER="${TAG#v}"
+          DRY_RUN="false"
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            DRY_RUN="true"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
+
+          # On direct push to main, only release when the synchronized version is finalized
+          # in CHANGELOG.md and no GitHub Release exists yet for that tag (prevents duplicates
+          # and avoids releasing docs-only or maintenance commits without a version bump).
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ]; then
+            if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              echo "Release $TAG already exists on GitHub. Skipping duplicate release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! python3 scripts/validate_changelog.py --tag "$TAG" >/dev/null 2>&1; then
+              echo "Version $TAG is not yet finalized in CHANGELOG.md. Skipping release on main."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Detected new finalized release $TAG on main; starting automated release pipeline."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # For explicit tag pushes or workflow_dispatch, prevent duplicate live publication
+          if [ "$DRY_RUN" != "true" ] && gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG already exists on GitHub. Skipping duplicate publication."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+
   validate:
     name: Mandatory Release Validation Gate
+    needs: [plan]
+    if: ${{ needs.plan.outputs.should_release == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -48,12 +127,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Determine version tag
-        id: ver
-        run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
       - name: Lint, typecheck, and build frontend
         working-directory: frontend
         run: |
@@ -76,8 +149,8 @@ jobs:
 
       - name: Validate Semantic Version sync, CHANGELOG.md, and release tests
         run: |
-          python3 scripts/version_manager.py check --tag "${{ steps.ver.outputs.tag }}"
-          python3 scripts/validate_changelog.py --tag "${{ steps.ver.outputs.tag }}"
+          python3 scripts/version_manager.py check --tag "${{ needs.plan.outputs.tag }}"
+          python3 scripts/validate_changelog.py --tag "${{ needs.plan.outputs.tag }}"
           python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Verify release signing secret is configured
@@ -91,7 +164,7 @@ jobs:
 
   build-windows:
     name: Build Windows Installer, Portable & Signed Manifest
-    needs: [validate]
+    needs: [plan, validate]
     runs-on: windows-latest
     permissions:
       contents: read
@@ -106,14 +179,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Determine version
-        id: ver
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.event.inputs.tag }}" -ne "") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
-          echo "tag=$tag" >> $env:GITHUB_OUTPUT
-          echo "version=$($tag.TrimStart('v'))" >> $env:GITHUB_OUTPUT
 
       - name: Build frontend
         working-directory: frontend
@@ -140,8 +205,8 @@ jobs:
         env:
           NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
         run: |
-          $tag = "${{ steps.ver.outputs.tag }}"
-          $ver = "${{ steps.ver.outputs.version }}"
+          $tag = "${{ needs.plan.outputs.tag }}"
+          $ver = "${{ needs.plan.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist-stage/resources/content/lessons | Out-Null
           New-Item -ItemType Directory -Force -Path dist-stage/resources/content/challenges | Out-Null
           Copy-Item target/release/nexshell-desktop.exe dist-stage/nexshell.exe
@@ -181,7 +246,7 @@ jobs:
 
   build-linux:
     name: Build Linux Release Binary & Signed Manifest
-    needs: [validate]
+    needs: [plan, validate]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -202,13 +267,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Determine version
-        id: ver
-        run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
       - name: Build frontend
         working-directory: frontend
         run: |
@@ -228,8 +286,8 @@ jobs:
         env:
           NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
-          VER="${{ steps.ver.outputs.version }}"
+          TAG="${{ needs.plan.outputs.tag }}"
+          VER="${{ needs.plan.outputs.version }}"
           mkdir -p linux-stage/resources/content/lessons linux-stage/resources/content/challenges linux-upload
           cp target/release/nexshell-desktop linux-stage/nexshell
           chmod 755 linux-stage/nexshell
@@ -265,11 +323,13 @@ jobs:
           path: target/release/nexshell-manifest-gen
 
   publish:
-    name: Validate Artifacts & Publish GitHub Release
-    needs: [validate, build-windows, build-linux]
+    name: Validate Artifacts, Tag & Publish GitHub Release
+    needs: [plan, validate, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v8
         with:
@@ -279,7 +339,7 @@ jobs:
         env:
           NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${{ needs.plan.outputs.tag }}"
           mkdir -p final-assets
           cp all-artifacts/windows-release/* final-assets/
           cp all-artifacts/linux-release/* final-assets/
@@ -330,16 +390,78 @@ jobs:
           ls -la final-assets
 
       - name: Dry-run verification summary
-        if: ${{ inputs.dry_run == true }}
+        if: ${{ needs.plan.outputs.dry_run == 'true' }}
         run: |
           echo "Dry-run mode enabled: all artifacts, signatures, checksums, and changelog notes passed verification."
-          echo "Skipping GitHub Release publication."
+          echo "Skipping Git tag creation and GitHub Release publication."
+
+      - name: Create annotated Git tag if missing
+        if: ${{ needs.plan.outputs.dry_run != 'true' }}
+        run: |
+          TAG="${{ needs.plan.outputs.tag }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; reusing existing tag."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+          fi
 
       - name: Create GitHub Release
-        if: ${{ inputs.dry_run != true }}
+        if: ${{ needs.plan.outputs.dry_run != 'true' }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: NexShell ${{ github.event.inputs.tag || github.ref_name }}
+          tag_name: ${{ needs.plan.outputs.tag }}
+          name: NexShell ${{ needs.plan.outputs.tag }}
           body_path: release-notes.md
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
           files: final-assets/*
+
+  verify-release:
+    name: Verify Published Release & Updater Discoverability
+    needs: [plan, publish]
+    if: ${{ needs.plan.outputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest-verifier
+          path: verifier
+
+      - name: Verify live GitHub Release, assets, and signed updater manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.plan.outputs.tag }}"
+          chmod +x verifier/nexshell-manifest-gen
+
+          # 1. Verify release is published (non-draft) and all required assets are uploaded
+          python3 scripts/verify_release.py --tag "$TAG" --repo "${{ github.repository }}"
+
+          # 2. Download live manifests & signatures from the published GitHub Release
+          mkdir -p live-check
+          gh release download "$TAG" --repo "${{ github.repository }}" \
+            --pattern "update-manifest*.json" \
+            --pattern "update-manifest*.json.sig" \
+            --dir live-check
+
+          # 3. Confirm manifest version matches published tag
+          python3 -c '
+          import json, sys
+          ver = sys.argv[1].lstrip("v")
+          for p in ("live-check/update-manifest.json", "live-check/update-manifest-linux-x64.json"):
+              data = json.load(open(p, encoding="utf-8"))
+              assert data.get("version") == ver, f"{p}: expected {ver}, got {data.get(\"version\")}"
+              assert data.get("files"), f"{p}: manifest has no files"
+          print(f"OK: Live updater manifests verified for v{ver}")
+          ' "$TAG"
