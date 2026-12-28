@@ -155,11 +155,19 @@ class SemanticVersioningTests(unittest.TestCase):
         self.assertFalse(is_docs_only_change(["Cargo.toml"]))
 
     def test_verify_release_payload_validation(self) -> None:
-        from scripts.verify_release import required_asset_names, validate_release_payload
+        from scripts.verify_release import (
+            allowed_asset_names,
+            required_asset_names,
+            validate_directory,
+            validate_release_payload,
+        )
 
-        tag = "v1.1.0"
-        valid_assets = [{"name": name, "size": 1024} for name in required_asset_names(tag)]
-        valid_assets.append({"name": "inc__nexshell.exe", "size": 2048})
+        tag = "v1.2.0"
+        expected_required = required_asset_names(tag)
+        self.assertEqual(len(expected_required), 8)
+        self.assertEqual(allowed_asset_names(tag), set(expected_required))
+
+        valid_assets = [{"name": name, "size": 1024} for name in expected_required]
 
         valid_payload = {
             "tagName": tag,
@@ -173,7 +181,7 @@ class SemanticVersioningTests(unittest.TestCase):
         draft_payload = dict(valid_payload, isDraft=True)
         self.assertTrue(any("draft" in e.lower() for e in validate_release_payload(draft_payload, tag)))
 
-        # Missing required Windows installer or signature must fail
+        # Missing required Windows installer must fail
         missing_exe = dict(
             valid_payload,
             assets=[a for a in valid_assets if a["name"] != f"NexShell-{tag}-windows-x64-setup.exe"],
@@ -190,9 +198,84 @@ class SemanticVersioningTests(unittest.TestCase):
         )
         self.assertTrue(any("empty" in e.lower() for e in validate_release_payload(empty_sig, tag)))
 
-        # Missing incremental payload must fail
+        # Missing incremental binary must fail
         no_inc = dict(valid_payload, assets=[a for a in valid_assets if not a["name"].startswith("inc__")])
-        self.assertTrue(any("incremental" in e.lower() for e in validate_release_payload(no_inc, tag)))
+        no_inc_errors = validate_release_payload(no_inc, tag)
+        self.assertTrue(any("inc__nexshell.exe" in e for e in no_inc_errors))
+        self.assertTrue(any("inc__nexshell" in e and not e.endswith(".exe") for e in no_inc_errors))
+
+        # Disallowed extra assets must be actively rejected
+        for extra_name, expected_reason in (
+            ("inc__resources__content__lessons__level1_foundations.json", "lesson"),
+            ("inc__resources__content__challenges__scenarios.json", "lesson"),
+            (f"NexShell-{tag}-windows-x64-portable.zip", "duplicate"),
+            ("nexshell.pdb", "debug"),
+            ("SHA256SUMS.txt", "auxiliary"),
+        ):
+            extra_payload = dict(valid_payload, assets=valid_assets + [{"name": extra_name, "size": 512}])
+            extra_errors = validate_release_payload(extra_payload, tag)
+            self.assertTrue(
+                any(extra_name in e and expected_reason in e.lower() for e in extra_errors),
+                f"Expected '{extra_name}' to be rejected with '{expected_reason}', got: {extra_errors}",
+            )
+
+        # Pre-publish staging directory validation (--dir mode)
+        with tempfile.TemporaryDirectory() as tmp:
+            stage_dir = Path(tmp)
+            for name in expected_required:
+                (stage_dir / name).write_bytes(b"ok")
+            self.assertEqual(validate_directory(stage_dir, tag), [])
+
+            # Adding an individual lesson JSON into staging must fail
+            (stage_dir / "inc__resources__content__lessons__level1_foundations.json").write_bytes(b"{}")
+            dir_errors = validate_directory(stage_dir, tag)
+            self.assertTrue(any("disallowed" in e.lower() for e in dir_errors))
+
+    def test_generate_release_notes_policy(self) -> None:
+        from scripts.generate_release_notes import build_release_notes
+
+        sample_changelog = """# Changelog
+
+## [Unreleased]
+
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Quick Palette** (`frontend/src/QuickPalette.tsx`, `App.tsx`): Launch commands faster from anywhere. Includes extra internal commentary that should not bloat the bullet.
+  - Sub-bullet implementation detail that must be omitted.
+- **Verification Screenshots**: Captured screenshots in artifacts.
+
+### Fixed
+- **Clipboard Paste** (`Terminal.tsx`): Prevented duplicate lines when pasting multi-line text.
+
+## [1.2.0] - 2026-12-28
+
+### Added
+- Previous release item.
+"""
+        notes = build_release_notes("v1.3.0", sample_changelog)
+        self.assertIn("## What's New", notes)
+        self.assertIn("## Bug Fixes", notes)
+        self.assertIn("## Downloads", notes)
+        # Empty section (Improvements) must be omitted
+        self.assertNotIn("## Improvements", notes)
+        # Internal sub-bullets, file lists, and verification-only bullets must be omitted
+        self.assertNotIn("QuickPalette.tsx", notes)
+        self.assertNotIn("Sub-bullet implementation detail", notes)
+        self.assertNotIn("Verification Screenshots", notes)
+        # Only primary Windows and Linux downloads listed
+        self.assertIn("`NexShell-v1.3.0-windows-x64-setup.exe`", notes)
+        self.assertIn("`NexShell-v1.3.0-linux-x64.tar.gz`", notes)
+        self.assertNotIn("portable.zip", notes)
+
+        # Live CHANGELOG.md must generate concise notes for the current version
+        live_version = str(check_version_sync(ROOT))
+        live_notes = build_release_notes(
+            f"v{live_version}",
+            (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"),
+        )
+        self.assertIn("## Downloads", live_notes)
+        self.assertLess(len(live_notes), 2500)
 
     def test_live_repository_version_sync_and_release_workflow_guards(self) -> None:
         # Live repo must always be synchronized
@@ -207,7 +290,7 @@ class SemanticVersioningTests(unittest.TestCase):
         self.assertIn("draft: false", release_yml)
         self.assertIn("verify-release:", release_yml)
         self.assertIn("scripts/verify_release.py", release_yml)
-        # Mandatory quality & security gates
+        # Mandatory quality, security, and minimal-release policy gates
         for required_snippet in (
             "cargo test --workspace",
             "npm run lint",
@@ -215,12 +298,23 @@ class SemanticVersioningTests(unittest.TestCase):
             "npm run build",
             "scripts/validate_changelog.py",
             "scripts/version_manager.py",
+            "scripts/generate_release_notes.py",
+            'scripts/verify_release.py --tag "$TAG" --dir final-assets',
             "--require-signature",
             "nexshell-manifest-gen --verify",
             "NEXSHELL_SIGNING_KEY",
             "dry_run",
         ):
             self.assertIn(required_snippet, release_yml)
+
+        # Disallowed release bloat must not be re-introduced into release.yml
+        for forbidden_snippet in (
+            "windows-x64-portable.zip",
+            "content/lessons",
+            "content/challenges",
+            "SHA256SUMS",
+        ):
+            self.assertNotIn(forbidden_snippet, release_yml)
 
 
 if __name__ == "__main__":

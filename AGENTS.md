@@ -70,7 +70,22 @@ Rules:
 
 ---
 
-## 4. Required Final Response Format
+## 4. Minimal Release Notes & Clean Release Assets Policy (Permanent)
+
+Every GitHub Release must stay short, scannable (readable in under 30 seconds), and limited to essential files:
+
+- **Concise Release Notes** (`scripts/generate_release_notes.py`):
+  - Include only **What's New**, **Improvements**, **Bug Fixes** (omitting empty sections), and **Downloads**.
+  - Prioritize user-visible changes in plain language; exclude file paths, internal refactors, essays, and filler text.
+- **Minimal Release Assets** (enforced automatically by `scripts/verify_release.py` before and after publication):
+  - **Windows**: `NexShell-vX.Y.Z-windows-x64-setup.exe`
+  - **Linux**: `NexShell-vX.Y.Z-linux-x64.tar.gz`
+  - **Required Updater Files**: `update-manifest.json`, `update-manifest.json.sig`, `inc__nexshell.exe`, `update-manifest-linux-x64.json`, `update-manifest-linux-x64.json.sig`, `inc__nexshell`
+  - **Never upload** individual lesson/challenge JSON files (embedded in the binaries), duplicate installers/portable zips, debug symbols, source archives, temporary build files, or extra docs/checksum clutter.
+
+---
+
+## 5. Required Final Response Format
 
 After every completed update, include:
 

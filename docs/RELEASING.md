@@ -61,17 +61,21 @@ python3 scripts/version_manager.py bump major --finalize-changelog
 python3 scripts/version_manager.py is-docs-only README.md docs/RELEASING.md
 ```
 
-## Published Release Assets
+## Published Release Assets (Minimal & Clean Policy)
 
-Each tagged GitHub Release (`vX.Y.Z`) contains:
+Each tagged GitHub Release (`vX.Y.Z`) uploads **only 8 essential files** (strictly enforced by `scripts/verify_release.py --dir final-assets` before publication and again after publication):
 
-- `NexShell-vX.Y.Z-windows-x64-setup.exe` — NSIS Windows installer
-- `NexShell-vX.Y.Z-windows-x64-portable.zip` — Portable Windows executable + `resources/content/{lessons,challenges}`
-- `NexShell-vX.Y.Z-linux-x64.tar.gz` — Linux x64 portable binary + `resources/content/{lessons,challenges}`
-- `update-manifest.json` + `update-manifest.json.sig` — Ed25519-signed Windows x64 incremental manifest
-- `update-manifest-linux-x64.json` + `update-manifest-linux-x64.json.sig` — Ed25519-signed Linux x64 incremental manifest
-- `inc__*` — Individual file-level update assets referenced by the manifests
-- `SHA256SUMS.txt` & `SHA256SUMS-linux.txt` — Checksum files verified prior to publication
+**User Downloads**
+- `NexShell-vX.Y.Z-windows-x64-setup.exe` — Primary Windows x64 NSIS installer
+- `NexShell-vX.Y.Z-linux-x64.tar.gz` — Primary Linux x64 package
+
+**Required Updater Files**
+- `update-manifest.json` & `update-manifest.json.sig` — Ed25519-signed Windows x64 incremental manifest
+- `inc__nexshell.exe` — Windows x64 incremental binary payload
+- `update-manifest-linux-x64.json` & `update-manifest-linux-x64.json.sig` — Ed25519-signed Linux x64 incremental manifest
+- `inc__nexshell` — Linux x64 incremental binary payload
+
+Individual lesson/challenge JSON files (already compiled into the binaries), duplicate packages, debug symbols, temporary artifacts, and auxiliary files are excluded automatically. Release notes are generated concisely via `scripts/generate_release_notes.py` (**What's New**, **Improvements**, **Bug Fixes**, and **Downloads**).
 
 ## Ed25519 Signing Key Management
 

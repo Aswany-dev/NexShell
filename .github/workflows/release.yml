@@ -163,7 +163,7 @@ jobs:
           fi
 
   build-windows:
-    name: Build Windows Installer, Portable & Signed Manifest
+    name: Build Windows Installer & Signed Updater Manifest
     needs: [plan, validate]
     runs-on: windows-latest
     permissions:
@@ -188,7 +188,7 @@ jobs:
           npm run typecheck
           npm run build
 
-      - name: Build Tauri Windows bundle (NSIS + exe)
+      - name: Build Tauri Windows installer (NSIS)
         shell: pwsh
         env:
           NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
@@ -200,20 +200,18 @@ jobs:
           NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: cargo build --release --bin nexshell-manifest-gen
 
-      - name: Stage portable exe, content packs & generate signed incremental manifest
+      - name: Stage minimal Windows release assets & signed updater manifest
         shell: pwsh
         env:
           NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
         run: |
           $tag = "${{ needs.plan.outputs.tag }}"
           $ver = "${{ needs.plan.outputs.version }}"
-          New-Item -ItemType Directory -Force -Path dist-stage/resources/content/lessons | Out-Null
-          New-Item -ItemType Directory -Force -Path dist-stage/resources/content/challenges | Out-Null
+          # Educational content is embedded directly inside nexshell.exe; never upload separate lesson files.
+          New-Item -ItemType Directory -Force -Path dist-stage | Out-Null
           Copy-Item target/release/nexshell-desktop.exe dist-stage/nexshell.exe
-          Copy-Item content/lessons/*.json dist-stage/resources/content/lessons/
-          Copy-Item content/challenges/*.json dist-stage/resources/content/challenges/
 
-          python scripts/validate_changelog.py --tag $tag --extract-notes release-notes.md
+          python scripts/generate_release_notes.py --tag $tag --out release-notes.md
           $baseUrl = "https://github.com/${{ github.repository }}/releases/download/$tag"
           ./target/release/nexshell-manifest-gen.exe `
             --dir dist-stage `
@@ -228,10 +226,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path upload-bundle | Out-Null
           Copy-Item release-assets/update-manifest.json upload-bundle/
           Copy-Item release-assets/update-manifest.json.sig upload-bundle/
-          Copy-Item release-assets/SHA256SUMS.txt upload-bundle/
-          Copy-Item release-assets/files/* upload-bundle/
-
-          Compress-Archive -Path dist-stage/* -DestinationPath "upload-bundle/NexShell-$tag-windows-x64-portable.zip" -Force
+          Copy-Item release-assets/files/inc__nexshell.exe upload-bundle/
 
           $nsis = Get-ChildItem -Path target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
           if (-not $nsis) {
@@ -245,7 +240,7 @@ jobs:
           path: upload-bundle/*
 
   build-linux:
-    name: Build Linux Release Binary & Signed Manifest
+    name: Build Linux Package & Signed Updater Manifest
     needs: [plan, validate]
     runs-on: ubuntu-latest
     permissions:
@@ -282,19 +277,18 @@ jobs:
           cargo build --release -p nexshell-desktop
           cargo build --release --bin nexshell-manifest-gen
 
-      - name: Package Linux portable archive & signed incremental manifest
+      - name: Stage minimal Linux release assets & signed updater manifest
         env:
           NEXSHELL_SIGNING_KEY: ${{ secrets.NEXSHELL_SIGNING_KEY }}
         run: |
           TAG="${{ needs.plan.outputs.tag }}"
           VER="${{ needs.plan.outputs.version }}"
-          mkdir -p linux-stage/resources/content/lessons linux-stage/resources/content/challenges linux-upload
+          # Educational content is embedded directly inside nexshell; never upload separate lesson files.
+          mkdir -p linux-stage linux-upload
           cp target/release/nexshell-desktop linux-stage/nexshell
           chmod 755 linux-stage/nexshell
-          cp content/lessons/*.json linux-stage/resources/content/lessons/
-          cp content/challenges/*.json linux-stage/resources/content/challenges/
 
-          python3 scripts/validate_changelog.py --tag "$TAG" --extract-notes release-notes.md
+          python3 scripts/generate_release_notes.py --tag "$TAG" --out release-notes.md
           BASE_URL="https://github.com/${{ github.repository }}/releases/download/$TAG"
           ./target/release/nexshell-manifest-gen \
             --dir linux-stage \
@@ -308,9 +302,8 @@ jobs:
 
           cp linux-manifest-out/update-manifest.json linux-upload/update-manifest-linux-x64.json
           cp linux-manifest-out/update-manifest.json.sig linux-upload/update-manifest-linux-x64.json.sig
-          cp linux-manifest-out/SHA256SUMS.txt linux-upload/SHA256SUMS-linux.txt
-          cp linux-manifest-out/files/* linux-upload/
-          tar -czf "linux-upload/NexShell-${TAG}-linux-x64.tar.gz" -C linux-stage .
+          cp linux-manifest-out/files/inc__nexshell linux-upload/inc__nexshell
+          tar -czf "linux-upload/NexShell-${TAG}-linux-x64.tar.gz" -C linux-stage nexshell
 
       - uses: actions/upload-artifact@v7
         with:
@@ -323,7 +316,7 @@ jobs:
           path: target/release/nexshell-manifest-gen
 
   publish:
-    name: Validate Artifacts, Tag & Publish GitHub Release
+    name: Validate Minimal Assets, Tag & Publish GitHub Release
     needs: [plan, validate, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
@@ -335,7 +328,7 @@ jobs:
         with:
           path: all-artifacts
 
-      - name: Verify release artifacts, signatures, checksums & changelog notes
+      - name: Verify minimal release assets, signatures & concise release notes
         env:
           NEXSHELL_PUBLIC_KEY: ${{ vars.NEXSHELL_PUBLIC_KEY }}
         run: |
@@ -345,22 +338,8 @@ jobs:
           cp all-artifacts/linux-release/* final-assets/
           chmod +x all-artifacts/manifest-verifier/nexshell-manifest-gen
 
-          # Required artifact presence and non-empty checks
-          for req in \
-            "NexShell-${TAG}-windows-x64-setup.exe" \
-            "NexShell-${TAG}-windows-x64-portable.zip" \
-            "NexShell-${TAG}-linux-x64.tar.gz" \
-            "update-manifest.json" \
-            "update-manifest.json.sig" \
-            "SHA256SUMS.txt" \
-            "update-manifest-linux-x64.json" \
-            "update-manifest-linux-x64.json.sig" \
-            "SHA256SUMS-linux.txt"; do
-            if [ ! -s "final-assets/$req" ]; then
-              echo "ERROR: Missing or empty required artifact: $req" >&2
-              exit 1
-            fi
-          done
+          # Enforce strict minimal asset allowlist (rejects lesson JSONs, duplicate installers, debug symbols, etc.)
+          python3 scripts/verify_release.py --tag "$TAG" --dir final-assets
 
           PUBKEY_ARGS=""
           if [ -n "$NEXSHELL_PUBLIC_KEY" ]; then
@@ -380,19 +359,19 @@ jobs:
             --files-dir final-assets \
             $PUBKEY_ARGS
 
-          # Verify extracted Linux SHA256SUMS against unpacked linux archive
+          # Verify Linux archive unpacks cleanly and matches the signed incremental binary
           mkdir -p linux-verify
           tar -xzf "final-assets/NexShell-${TAG}-linux-x64.tar.gz" -C linux-verify
-          (cd linux-verify && sha256sum -c ../final-assets/SHA256SUMS-linux.txt)
+          cmp -s linux-verify/nexshell final-assets/inc__nexshell
 
-          # Extract version-specific release notes strictly from CHANGELOG.md
-          python3 scripts/validate_changelog.py --tag "$TAG" --extract-notes release-notes.md
+          # Generate short, user-focused release notes strictly from CHANGELOG.md
+          python3 scripts/generate_release_notes.py --tag "$TAG" --out release-notes.md
           ls -la final-assets
 
       - name: Dry-run verification summary
         if: ${{ needs.plan.outputs.dry_run == 'true' }}
         run: |
-          echo "Dry-run mode enabled: all artifacts, signatures, checksums, and changelog notes passed verification."
+          echo "Dry-run mode enabled: minimal assets, Ed25519 signatures, and concise release notes passed verification."
           echo "Skipping Git tag creation and GitHub Release publication."
 
       - name: Create annotated Git tag if missing
