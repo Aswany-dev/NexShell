@@ -28,7 +28,11 @@ interface SpanStyle {
 
 /** Parses standard ANSI SGR escape sequences into theme-aware styled React spans. */
 export function renderAnsi(text: string): React.ReactNode[] {
+  if (!text) return [];
   const esc = String.fromCharCode(0x1b);
+  if (text.indexOf(`${esc}[`) === -1) {
+    return [text];
+  }
   const regex = new RegExp(`${esc}\\[([0-9;]*)m`, 'g');
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;

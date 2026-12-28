@@ -2,12 +2,14 @@
 
 mod commands;
 mod state;
+mod window_mode;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use state::AppState;
-use tauri::Manager;
+use tauri::{Emitter, Manager, WindowEvent};
 use tokio::sync::Mutex;
+use window_mode::WindowFullscreenTracker;
 
 fn main() {
     tauri::Builder::default()
@@ -21,8 +23,34 @@ fn main() {
                 .ok()
                 .map(|r| r.join("resources").join("content"));
             let app_state = Arc::new(Mutex::new(AppState::initialize(data_dir, resources_dir)));
+            let window_tracker = Arc::new(StdMutex::new(WindowFullscreenTracker::default()));
             app.manage(app_state);
+            app.manage(window_tracker);
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(
+                event,
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+            ) {
+                let Some(tracker) = window.try_state::<window_mode::SharedWindowTracker>() else {
+                    return;
+                };
+                let is_fs = window.is_fullscreen().unwrap_or(false);
+                let changed = tracker
+                    .lock()
+                    .ok()
+                    .and_then(|mut t| t.handle_os_fullscreen_change(is_fs));
+                if let Some(new_fs) = changed {
+                    if !new_fs {
+                        let _ = window.set_decorations(true);
+                    }
+                    let _ = window.emit(
+                        "nexshell://fullscreen-changed",
+                        serde_json::json!({ "is_fullscreen": new_fs }),
+                    );
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_bootstrap_state,
@@ -78,6 +106,8 @@ fn main() {
             commands::update_settings,
             commands::check_for_updates,
             commands::apply_available_update,
+            window_mode::set_immersive_fullscreen,
+            window_mode::get_window_fullscreen_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NexShell");

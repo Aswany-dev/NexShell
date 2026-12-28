@@ -25,6 +25,7 @@ import type {
   VfsFilePreview,
   VfsMutationResult,
   VfsNodeEntry,
+  WindowFullscreenReport,
   WorkspaceLayout,
 } from './types';
 
@@ -36,7 +37,7 @@ declare global {
 
 const PREVIEW_URL = (import.meta.env.VITE_PREVIEW_API as string | undefined) || 'http://127.0.0.1:4175';
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
 }
 
@@ -148,4 +149,8 @@ export const api = {
   updateSettings: (settings: AppSettings) => call<AppSettings>('update_settings', { settings }),
   checkForUpdates: () => call<UpdateCheckResponse>('check_for_updates'),
   applyAvailableUpdate: () => call<ApplyReport>('apply_available_update'),
+  setImmersiveFullscreen: (enabled: boolean) =>
+    call<WindowFullscreenReport>('set_immersive_fullscreen', { enabled }),
+  getWindowFullscreenState: () =>
+    call<WindowFullscreenReport>('get_window_fullscreen_state'),
 };

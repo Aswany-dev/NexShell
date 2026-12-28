@@ -82,6 +82,16 @@ fn default_sound_volume() -> f32 {
 fn default_experience_level() -> String {
     "beginner".into()
 }
+fn default_immersive_shortcut() -> String {
+    "F11".into()
+}
+
+pub fn normalize_immersive_shortcut(raw: &str) -> String {
+    match raw.trim() {
+        "F11" | "Ctrl+Shift+F" | "Alt+Enter" => raw.trim().to_string(),
+        _ => default_immersive_shortcut(),
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -125,6 +135,12 @@ pub struct AppSettings {
     pub show_welcome_on_start: bool,
     #[serde(default = "default_true")]
     pub retention_reviews_enabled: bool,
+    #[serde(default)]
+    pub immersive_mode: bool,
+    #[serde(default = "default_true")]
+    pub immersive_remember_on_restart: bool,
+    #[serde(default = "default_immersive_shortcut")]
+    pub immersive_shortcut: String,
 }
 
 impl Default for AppSettings {
@@ -154,6 +170,9 @@ impl Default for AppSettings {
             experience_level: default_experience_level(),
             show_welcome_on_start: true,
             retention_reviews_enabled: true,
+            immersive_mode: false,
+            immersive_remember_on_restart: true,
+            immersive_shortcut: default_immersive_shortcut(),
         }
     }
 }
@@ -2332,6 +2351,7 @@ impl AppState {
         settings.sound_volume = settings.sound_volume.clamp(0.0, 1.0);
         settings.font_size = settings.font_size.clamp(11, 22);
         settings.line_height = settings.line_height.clamp(1.2, 2.0);
+        settings.immersive_shortcut = normalize_immersive_shortcut(&settings.immersive_shortcut);
         self.progress.daily_xp_goal = settings.daily_xp_goal;
         self.settings = settings;
         self.persist_meta();
@@ -3114,5 +3134,51 @@ add_ten "$1"
         assert!(dash.concepts_learned >= 3);
         assert!(dash.total_reviews >= 2);
         assert!(!dash.recent_history.is_empty());
+    }
+
+    #[test]
+    fn immersive_settings_defaults_and_persists_without_data_loss() {
+        let legacy_json = r#"{
+            "theme": "nexshell-dark",
+            "font_size": 14,
+            "font_family": "JetBrains Mono",
+            "assistant_mode": "guided",
+            "daily_xp_goal": 150,
+            "auto_check_updates": true,
+            "active_distro": "ubuntu",
+            "line_height": 1.5
+        }"#;
+        let parsed: AppSettings =
+            serde_json::from_str(legacy_json).expect("legacy settings.json must deserialize");
+        assert!(!parsed.immersive_mode);
+        assert!(parsed.immersive_remember_on_restart);
+        assert_eq!(parsed.immersive_shortcut, "F11");
+
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        state.execute_command("tab-1", "mkdir ~/keep-me").unwrap();
+        let xp_before = state.progress.xp;
+
+        let mut next = state.settings.clone();
+        next.immersive_mode = true;
+        next.immersive_remember_on_restart = true;
+        next.immersive_shortcut = "InvalidKey".into();
+        let saved = state.update_settings(next);
+        assert!(saved.immersive_mode);
+        assert_eq!(saved.immersive_shortcut, "F11");
+
+        let mut next2 = saved.clone();
+        next2.immersive_shortcut = "Ctrl+Shift+F".into();
+        let saved2 = state.update_settings(next2);
+        assert_eq!(saved2.immersive_shortcut, "Ctrl+Shift+F");
+
+        let reloaded = AppState::initialize(dir.path().to_path_buf(), None);
+        assert!(reloaded.settings.immersive_mode);
+        assert!(reloaded.settings.immersive_remember_on_restart);
+        assert_eq!(reloaded.settings.immersive_shortcut, "Ctrl+Shift+F");
+        assert_eq!(reloaded.progress.xp, xp_before);
+        let profile = get_profile(reloaded.settings.active_distro);
+        let home = profile.home_dir(&profile.default_user);
+        assert!(reloaded.shared_vfs.exists(&home, "keep-me"));
     }
 }

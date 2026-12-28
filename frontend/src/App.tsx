@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig, motion } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { api } from './api/bridge';
 import type {
@@ -10,6 +10,7 @@ import type {
   BootstrapState,
   ChallengeScenario,
   DistroId,
+  ImmersiveShortcut,
   InstalledPlugin,
   ProgressReport,
   SnapshotMeta,
@@ -22,6 +23,10 @@ import type {
 import { I18nProvider } from './i18n/context';
 import { Sidebar, type NavView } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
+import { ImmersiveTopBar } from './components/immersive/ImmersiveTopBar';
+import { ImmersiveLauncher } from './components/immersive/ImmersiveLauncher';
+import { ImmersiveSystemMenu } from './components/immersive/ImmersiveSystemMenu';
+import { ImmersiveFooterBar } from './components/immersive/ImmersiveFooterBar';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import type { HistoryEntry } from './components/terminal/TerminalPane';
 import { AcademyView, type AcademyMode } from './components/academy/AcademyView';
@@ -35,6 +40,11 @@ import {
   type NotificationKind,
 } from './components/ui/NotificationCenter';
 import { TooltipProvider } from './components/ui/Tooltip';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  subscribeFullscreenChanges,
+} from './utils/fullscreen';
 import { buildSuccessFeedback } from './utils/guidedLearning';
 import {
   configureSound,
@@ -115,13 +125,47 @@ export default function App() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
+  const [immersiveMode, setImmersiveMode] = useState(false);
+  const [immersiveMenuOpen, setImmersiveMenuOpen] = useState(false);
 
   const notifSeqRef = useRef(1);
   const bootRef = useRef<BootstrapState | null>(null);
+  const tabsRef = useRef<TabSnapshot[]>([]);
+  const entrySeqRef = useRef(1);
+  const activeLabRef = useRef<ActiveLab | null>(null);
+  const immersiveModeRef = useRef(false);
+  const immersiveMenuOpenRef = useRef(false);
+  const updateModalOpenRef = useRef(false);
+  const levelUpEventRef = useRef<LevelUpEvent | null>(null);
+  const renamingTabIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     bootRef.current = boot;
   }, [boot]);
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
+  useEffect(() => {
+    entrySeqRef.current = entrySeq;
+  }, [entrySeq]);
+  useEffect(() => {
+    activeLabRef.current = activeLab;
+  }, [activeLab]);
+  useEffect(() => {
+    immersiveModeRef.current = immersiveMode;
+  }, [immersiveMode]);
+  useEffect(() => {
+    immersiveMenuOpenRef.current = immersiveMenuOpen;
+  }, [immersiveMenuOpen]);
+  useEffect(() => {
+    updateModalOpenRef.current = updateModalOpen;
+  }, [updateModalOpen]);
+  useEffect(() => {
+    levelUpEventRef.current = levelUpEvent;
+  }, [levelUpEvent]);
+  useEffect(() => {
+    renamingTabIdRef.current = renamingTabId;
+  }, [renamingTabId]);
 
   // Unlock optional local audio playback only after the first user gesture
   useEffect(() => {
@@ -225,6 +269,14 @@ export default function App() {
         setShowOnboarding(needsOnboarding);
         if (!needsOnboarding) {
           setView(state.settings.show_welcome_on_start !== false ? 'home' : 'terminal');
+          if (
+            state.settings.immersive_remember_on_restart !== false &&
+            state.settings.immersive_mode === true
+          ) {
+            setImmersiveMode(true);
+            immersiveModeRef.current = true;
+            void enterFullscreen();
+          }
         }
 
         void refreshProgress();
@@ -399,6 +451,71 @@ export default function App() {
     [boot, handleSaveSettings, notify],
   );
 
+  const handleToggleReducedMotion = useCallback(() => {
+    if (!bootRef.current) return;
+    const next = !bootRef.current.settings.reduced_motion;
+    void handleSaveSettings({ ...bootRef.current.settings, reduced_motion: next });
+  }, [handleSaveSettings]);
+
+  const persistImmersivePreference = useCallback(
+    (enabled: boolean) => {
+      const current = bootRef.current;
+      if (!current) return;
+      if (current.settings.immersive_mode === enabled) return;
+      void handleSaveSettings({ ...current.settings, immersive_mode: enabled });
+    },
+    [handleSaveSettings],
+  );
+
+  const handleEnterImmersive = useCallback(async () => {
+    setImmersiveMode(true);
+    immersiveModeRef.current = true;
+    const report = await enterFullscreen();
+    persistImmersivePreference(true);
+    const current = bootRef.current;
+    const sc = current?.settings.immersive_shortcut || 'F11';
+    if (report.fallback_borderless && report.message) {
+      pushNotification('info', 'Immersive OS Mode (Borderless)', report.message);
+    } else {
+      pushNotification(
+        'info',
+        current?.settings.language === 'ar'
+          ? `تم تفعيل الوضع الغامر — اضغط Esc أو ${sc} للخروج.`
+          : `Entered Immersive OS Mode — press Esc or ${sc} to exit.`,
+      );
+    }
+  }, [persistImmersivePreference, pushNotification]);
+
+  const handleExitImmersive = useCallback(async () => {
+    setImmersiveMenuOpen(false);
+    immersiveMenuOpenRef.current = false;
+    setImmersiveMode(false);
+    immersiveModeRef.current = false;
+    await exitFullscreen();
+    persistImmersivePreference(false);
+  }, [persistImmersivePreference]);
+
+  const handleToggleImmersive = useCallback(() => {
+    if (immersiveModeRef.current) {
+      void handleExitImmersive();
+    } else {
+      void handleEnterImmersive();
+    }
+  }, [handleEnterImmersive, handleExitImmersive]);
+
+  // Synchronize with OS-initiated fullscreen changes (e.g., WM shortcut or taskbar exit)
+  useEffect(() => {
+    return subscribeFullscreenChanges((isFs) => {
+      if (!isFs && immersiveModeRef.current) {
+        setImmersiveMenuOpen(false);
+        immersiveMenuOpenRef.current = false;
+        setImmersiveMode(false);
+        immersiveModeRef.current = false;
+        persistImmersivePreference(false);
+      }
+    });
+  }, [persistImmersivePreference]);
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -407,6 +524,44 @@ export default function App() {
       const inEditable =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      const configuredShortcut: ImmersiveShortcut =
+        boot?.settings.immersive_shortcut || 'F11';
+      const matchesImmersiveShortcut =
+        (configuredShortcut === 'F11' && e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.shiftKey) ||
+        (configuredShortcut === 'Alt+Enter' && e.altKey && e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) ||
+        (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f');
+
+      if (matchesImmersiveShortcut) {
+        e.preventDefault();
+        handleToggleImmersive();
+        return;
+      }
+
+      if (immersiveModeRef.current && e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        setImmersiveMenuOpen((open) => !open);
+        return;
+      }
+
+      if (e.key === 'Escape' && immersiveModeRef.current && !e.defaultPrevented) {
+        if (immersiveMenuOpenRef.current) {
+          e.preventDefault();
+          setImmersiveMenuOpen(false);
+          return;
+        }
+        if (updateModalOpenRef.current || levelUpEventRef.current || renamingTabIdRef.current) {
+          return;
+        }
+        if (
+          document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], .rsearch-bar')
+        ) {
+          return;
+        }
+        e.preventDefault();
+        void handleExitImmersive();
+        return;
+      }
 
       if (e.ctrlKey && !e.shiftKey && !e.altKey) {
         const map: Record<string, NavView> = {
@@ -422,6 +577,7 @@ export default function App() {
         if (map[e.key]) {
           e.preventDefault();
           setView(map[e.key]);
+          setImmersiveMenuOpen(false);
           return;
         }
         if (e.key === 'b' || e.key === 'B') {
@@ -509,6 +665,8 @@ export default function App() {
     handleCloseTab,
     handleToggleSplit,
     handleTerminalModeChange,
+    handleToggleImmersive,
+    handleExitImmersive,
   ]);
 
   const handleProgressDelta = useCallback(
@@ -541,108 +699,113 @@ export default function App() {
     [pushNotification],
   );
 
-  const handleExecute = async (tabId: string, command: string) => {
-    const currentTab = tabs.find((t) => t.id === tabId);
-    const prevPrompt = currentTab?.prompt || '$ ';
-    const prevProgress = bootRef.current?.progress;
-    const res = await api.executeCommand(tabId, command);
+  const handleExecute = useCallback(
+    async (tabId: string, command: string) => {
+      const currentTab = tabsRef.current.find((t) => t.id === tabId);
+      const prevPrompt = currentTab?.prompt || '$ ';
+      const prevProgress = bootRef.current?.progress;
+      const currentLab = activeLabRef.current;
+      const res = await api.executeCommand(tabId, command);
 
-    if (res.exec.cleared) {
-      setHistories((h) => ({ ...h, [tabId]: [] }));
-    } else {
-      const coachNote =
-        activeLab && res.exec.exit_code === 0
-          ? buildSuccessFeedback(command, res.exec.exit_code)
-          : null;
-      const entry: HistoryEntry = {
-        id: entrySeq,
-        prompt: prevPrompt,
-        command,
-        stdout: res.exec.stdout,
-        stderr: res.exec.stderr,
-        exitCode: res.exec.exit_code,
-        diagnosis: res.diagnosis,
-        coachNote,
-      };
-      setEntrySeq((n) => n + 1);
-      setHistories((h) => {
-        const next = [...(h[tabId] || []), entry];
-        const MAX_SCROLLBACK_ENTRIES = 500;
-        return {
-          ...h,
-          [tabId]:
-            next.length > MAX_SCROLLBACK_ENTRIES
-              ? next.slice(next.length - MAX_SCROLLBACK_ENTRIES)
-              : next,
+      if (res.exec.cleared) {
+        setHistories((h) => ({ ...h, [tabId]: [] }));
+      } else {
+        const coachNote =
+          currentLab && res.exec.exit_code === 0
+            ? buildSuccessFeedback(command, res.exec.exit_code)
+            : null;
+        const seqId = entrySeqRef.current++;
+        const entry: HistoryEntry = {
+          id: seqId,
+          prompt: prevPrompt,
+          command,
+          stdout: res.exec.stdout,
+          stderr: res.exec.stderr,
+          exitCode: res.exec.exit_code,
+          diagnosis: res.diagnosis,
+          coachNote,
         };
-      });
-    }
-
-    if (activeLab && res.exec.exit_code === 0 && command.trim()) {
-      setLabCommandsRun((prev) => [...prev, command.trim()]);
-    }
-
-    setTabs((prev) =>
-      prev.map((t) => {
-        if (t.id !== tabId) return t;
-        const autoTitle = `${bootRef.current?.active_distro.name || 'Linux'} — ${res.exec.cwd.split('/').filter(Boolean).pop() || '/'}`;
-        return {
-          ...t,
-          cwd: res.exec.cwd,
-          prompt: res.exec.prompt,
-          user: res.exec.user,
-          history:
-            t.history[t.history.length - 1] === command ? t.history : [...t.history, command],
-          title: t.custom_title || autoTitle,
-        };
-      }),
-    );
-
-    setVfsRevision(res.vfs_revision);
-    setBoot((b) => (b ? { ...b, progress: res.progress } : b));
-    if (res.auto_snapshot) {
-      const snap = res.auto_snapshot;
-      setSnapshots((prev) => [snap, ...prev.filter((s) => s.id !== snap.id)]);
-      const cmdLabel = snap.trigger_command || command.trim().slice(0, 32);
-      pushNotification(
-        'info',
-        bootRef.current?.settings.language === 'ar'
-          ? `تم إنشاء لقطة أمان تلقائية قبل \`${cmdLabel}\``
-          : `Auto-snapshot created before \`${cmdLabel}\``,
-      );
-    }
-    if (res.verification) setVerification(res.verification);
-
-    handleProgressDelta(prevProgress, res.progress, res.xp_gained);
-
-    if (res.unlocked_achievements.length > 0) {
-      for (const ach of res.unlocked_achievements) {
-        pushNotification('achievement', ach.title, ach.description, 'Achievement');
+        setEntrySeq(entrySeqRef.current);
+        setHistories((h) => {
+          const next = [...(h[tabId] || []), entry];
+          const MAX_SCROLLBACK_ENTRIES = 500;
+          return {
+            ...h,
+            [tabId]:
+              next.length > MAX_SCROLLBACK_ENTRIES
+                ? next.slice(next.length - MAX_SCROLLBACK_ENTRIES)
+                : next,
+          };
+        });
       }
-      playSound('achievement');
-    }
 
-    if (res.lab_completed_now) {
-      setLabCompletedNow(true);
-      const isChallenge = Boolean(activeLab?.is_challenge || activeLab?.is_scenario);
-      pushNotification(
-        'success',
-        isChallenge ? 'Challenge Complete' : 'Exercise Complete',
-        activeLab?.title,
-        res.xp_gained > 0 ? `+${res.xp_gained} XP` : undefined,
+      if (currentLab && res.exec.exit_code === 0 && command.trim()) {
+        setLabCommandsRun((prev) => [...prev, command.trim()]);
+      }
+
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== tabId) return t;
+          const autoTitle = `${bootRef.current?.active_distro.name || 'Linux'} — ${res.exec.cwd.split('/').filter(Boolean).pop() || '/'}`;
+          return {
+            ...t,
+            cwd: res.exec.cwd,
+            prompt: res.exec.prompt,
+            user: res.exec.user,
+            history:
+              t.history[t.history.length - 1] === command ? t.history : [...t.history, command],
+            title: t.custom_title || autoTitle,
+          };
+        }),
       );
-      playSound(isChallenge ? 'challenge-complete' : 'lesson-complete');
-    } else if (res.exec.exit_code !== 0) {
-      playSound('error');
-    } else if (res.xp_gained > 0) {
-      playSound('xp-reward');
-    } else if (!res.exec.cleared) {
-      playSound('cmd-success');
-    }
 
-    void refreshProgress();
-    return { verification: res.verification };
-  };
+      setVfsRevision(res.vfs_revision);
+      setBoot((b) => (b ? { ...b, progress: res.progress } : b));
+      if (res.auto_snapshot) {
+        const snap = res.auto_snapshot;
+        setSnapshots((prev) => [snap, ...prev.filter((s) => s.id !== snap.id)]);
+        const cmdLabel = snap.trigger_command || command.trim().slice(0, 32);
+        pushNotification(
+          'info',
+          bootRef.current?.settings.language === 'ar'
+            ? `تم إنشاء لقطة أمان تلقائية قبل \`${cmdLabel}\``
+            : `Auto-snapshot created before \`${cmdLabel}\``,
+        );
+      }
+      if (res.verification) setVerification(res.verification);
+
+      handleProgressDelta(prevProgress, res.progress, res.xp_gained);
+
+      if (res.unlocked_achievements.length > 0) {
+        for (const ach of res.unlocked_achievements) {
+          pushNotification('achievement', ach.title, ach.description, 'Achievement');
+        }
+        playSound('achievement');
+      }
+
+      if (res.lab_completed_now) {
+        setLabCompletedNow(true);
+        const isChallenge = Boolean(currentLab?.is_challenge || currentLab?.is_scenario);
+        pushNotification(
+          'success',
+          isChallenge ? 'Challenge Complete' : 'Exercise Complete',
+          currentLab?.title,
+          res.xp_gained > 0 ? `+${res.xp_gained} XP` : undefined,
+        );
+        playSound(isChallenge ? 'challenge-complete' : 'lesson-complete');
+      } else if (res.exec.exit_code !== 0) {
+        playSound('error');
+      } else if (res.xp_gained > 0) {
+        playSound('xp-reward');
+      } else if (!res.exec.cleared) {
+        playSound('cmd-success');
+      }
+
+      void refreshProgress();
+      return { verification: res.verification };
+    },
+    [pushNotification, handleProgressDelta, refreshProgress],
+  );
 
   const handleSwitchDistro = useCallback(
     async (distro: DistroId, redirectToTerminal = true) => {
@@ -1024,73 +1187,118 @@ export default function App() {
               <NotificationCenter items={notifications} onDismiss={dismissNotification} />
             </div>
           ) : (
-            <div className="app-shell">
-              <TitleBar
-                activeDistro={boot.active_distro}
-                allDistros={boot.all_distros}
-                cwd={focusedTab?.cwd || '/'}
-                progress={boot.progress}
-                terminalMode={boot.settings.terminal_mode}
-                assistantMode={boot.settings.assistant_mode}
-                soundEnabled={boot.settings.sound_enabled}
-                language={boot.settings.language || 'en'}
-                onGoHome={() => setView('home')}
-                onSwitchDistro={(id) => void handleSwitchDistro(id)}
-                onTerminalModeChange={handleTerminalModeChange}
-                onModeChange={handleModeChange}
-                onToggleSound={handleToggleSound}
-                onLanguageChange={handleLanguageChange}
-                onOpenDistros={() => setView('distros')}
-                onOpenProgress={() => setView('progress')}
-                onCopyCwd={(path) => {
-                  navigator.clipboard?.writeText(path).catch(() => {});
-                  notify(`Copied path: ${path}`);
-                }}
-                updateState={updateState}
-                onOpenUpdate={() => void handleCheckUpdates(true)}
-                checkingUpdate={checkingUpdate}
-              />
+            <div className={`app-shell ${immersiveMode ? 'is-immersive' : ''}`}>
+              {immersiveMode ? (
+                <ImmersiveTopBar
+                  activeView={view}
+                  activeDistro={boot.active_distro}
+                  openTabsCount={tabs.length}
+                  progress={boot.progress}
+                  soundEnabled={boot.settings.sound_enabled}
+                  menuOpen={immersiveMenuOpen}
+                  shortcut={boot.settings.immersive_shortcut || 'F11'}
+                  onSelectView={setView}
+                  onToggleMenu={() => setImmersiveMenuOpen((open) => !open)}
+                  onToggleSound={handleToggleSound}
+                  onExitImmersive={() => void handleExitImmersive()}
+                  onReturnToTerminal={() => setView('terminal')}
+                />
+              ) : (
+                <TitleBar
+                  activeDistro={boot.active_distro}
+                  allDistros={boot.all_distros}
+                  cwd={focusedTab?.cwd || '/'}
+                  progress={boot.progress}
+                  terminalMode={boot.settings.terminal_mode}
+                  assistantMode={boot.settings.assistant_mode}
+                  soundEnabled={boot.settings.sound_enabled}
+                  language={boot.settings.language || 'en'}
+                  immersiveShortcut={boot.settings.immersive_shortcut || 'F11'}
+                  onGoHome={() => setView('home')}
+                  onSwitchDistro={(id) => void handleSwitchDistro(id)}
+                  onTerminalModeChange={handleTerminalModeChange}
+                  onModeChange={handleModeChange}
+                  onToggleSound={handleToggleSound}
+                  onLanguageChange={handleLanguageChange}
+                  onOpenDistros={() => setView('distros')}
+                  onOpenProgress={() => setView('progress')}
+                  onCopyCwd={(path) => {
+                    navigator.clipboard?.writeText(path).catch(() => {});
+                    notify(`Copied path: ${path}`);
+                  }}
+                  onEnterImmersive={() => void handleEnterImmersive()}
+                  updateState={updateState}
+                  onOpenUpdate={() => void handleCheckUpdates(true)}
+                  checkingUpdate={checkingUpdate}
+                />
+              )}
 
               <div className="app-body">
-                <Sidebar
-                  active={view}
-                  expanded={sidebarExpanded}
-                  onToggleExpanded={handleToggleSidebar}
-                  onSelect={setView}
-                />
+                {!immersiveMode && (
+                  <Sidebar
+                    active={view}
+                    expanded={sidebarExpanded}
+                    onToggleExpanded={handleToggleSidebar}
+                    onSelect={setView}
+                  />
+                )}
 
                 <main className="main-stage">
-                  <motion.div
-                    key={view}
-                    className="stage-motion-wrap"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    {view === 'home' && (
-                      <WelcomeView
-                        mode="home"
-                        activeDistro={boot.active_distro}
-                        progress={boot.progress}
-                        lastTab={focusedTab || null}
-                        openTabsCount={tabs.length}
-                        recommendedLesson={recommendedLesson}
-                        recentAchievements={progressReport?.unlocked_achievements.slice(0, 4) || []}
-                        totalLessons={totalLessonsCount}
-                        onContinueLesson={(lid) => {
-                          setSelectedLessonId(lid);
-                          setAcademyMode('path');
-                          setView('academy');
-                        }}
-                        onResumeTerminal={() => setView('terminal')}
-                        onOpenChallenges={() => {
-                          setAcademyMode('challenges');
-                          setView('academy');
-                        }}
-                        onOpenPlayground={() => setView('playground')}
-                        onOpenDocs={() => setView('commands')}
-                      />
-                    )}
+                  <div key={view} className="stage-motion-wrap stage-fade-in">
+                    {view === 'home' &&
+                      (immersiveMode ? (
+                        <ImmersiveLauncher
+                          activeDistro={boot.active_distro}
+                          allDistros={boot.all_distros}
+                          focusedTab={focusedTab || null}
+                          openTabsCount={tabs.length}
+                          progress={boot.progress}
+                          recommendedLesson={recommendedLesson}
+                          totalLessons={totalLessonsCount}
+                          terminalMode={boot.settings.terminal_mode}
+                          onOpenView={setView}
+                          onContinueLesson={(lid) => {
+                            setSelectedLessonId(lid);
+                            setAcademyMode('path');
+                            setView('academy');
+                          }}
+                          onOpenChallenges={() => {
+                            setAcademyMode('challenges');
+                            setView('academy');
+                          }}
+                          onSwitchDistro={(id) => void handleSwitchDistro(id)}
+                          onToggleTerminalMode={() =>
+                            handleTerminalModeChange(
+                              boot.settings.terminal_mode === 'learn' ? 'pro' : 'learn',
+                            )
+                          }
+                          onOpenSystemMenu={() => setImmersiveMenuOpen(true)}
+                        />
+                      ) : (
+                        <WelcomeView
+                          mode="home"
+                          activeDistro={boot.active_distro}
+                          progress={boot.progress}
+                          lastTab={focusedTab || null}
+                          openTabsCount={tabs.length}
+                          recommendedLesson={recommendedLesson}
+                          recentAchievements={progressReport?.unlocked_achievements.slice(0, 4) || []}
+                          totalLessons={totalLessonsCount}
+                          onContinueLesson={(lid) => {
+                            setSelectedLessonId(lid);
+                            setAcademyMode('path');
+                            setView('academy');
+                          }}
+                          onResumeTerminal={() => setView('terminal')}
+                          onOpenChallenges={() => {
+                            setAcademyMode('challenges');
+                            setView('academy');
+                          }}
+                          onOpenPlayground={() => setView('playground')}
+                          onOpenDocs={() => setView('commands')}
+                          onEnterImmersive={() => void handleEnterImmersive()}
+                        />
+                      ))}
 
                     {view === 'terminal' && (
                       <TerminalWorkspace
@@ -1319,6 +1527,8 @@ export default function App() {
                           dataDir={boot.data_dir}
                           plugins={plugins}
                           pluginApiVersion={boot.plugin_api_version || '1.0'}
+                          immersiveMode={immersiveMode}
+                          onToggleImmersive={handleToggleImmersive}
                           onSaveSettings={(s) => void handleSaveSettings(s)}
                           onResetVfs={() => void handleResetVfs()}
                           onCheckUpdates={() => void handleCheckUpdates(true)}
@@ -1335,9 +1545,44 @@ export default function App() {
                         />
                       </Suspense>
                     )}
-                  </motion.div>
+                  </div>
                 </main>
               </div>
+
+              {immersiveMode && (
+                <ImmersiveFooterBar
+                  activeView={view}
+                  activeDistro={boot.active_distro}
+                  cwd={focusedTab?.cwd || '/'}
+                  openTabsCount={tabs.length}
+                  terminalMode={boot.settings.terminal_mode}
+                  shortcut={boot.settings.immersive_shortcut || 'F11'}
+                />
+              )}
+
+              {immersiveMode && (
+                <ImmersiveSystemMenu
+                  open={immersiveMenuOpen}
+                  activeView={view}
+                  activeDistro={boot.active_distro}
+                  allDistros={boot.all_distros}
+                  terminalMode={boot.settings.terminal_mode}
+                  assistantMode={boot.settings.assistant_mode}
+                  soundEnabled={boot.settings.sound_enabled}
+                  language={boot.settings.language || 'en'}
+                  reducedMotion={Boolean(boot.settings.reduced_motion)}
+                  shortcut={boot.settings.immersive_shortcut || 'F11'}
+                  onClose={() => setImmersiveMenuOpen(false)}
+                  onSelectView={setView}
+                  onSwitchDistro={(id) => void handleSwitchDistro(id)}
+                  onTerminalModeChange={handleTerminalModeChange}
+                  onAssistantModeChange={handleModeChange}
+                  onToggleSound={handleToggleSound}
+                  onLanguageChange={handleLanguageChange}
+                  onToggleReducedMotion={handleToggleReducedMotion}
+                  onExitImmersive={() => void handleExitImmersive()}
+                />
+              )}
 
               <LevelUpBanner
                 event={levelUpEvent}

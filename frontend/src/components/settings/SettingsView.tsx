@@ -4,6 +4,7 @@ import {
   Database,
   Download,
   GraduationCap,
+  Maximize2,
   Palette,
   Play,
   RefreshCw,
@@ -21,6 +22,7 @@ import type {
   AssistantMode,
   CursorStyle,
   ErrorMode,
+  ImmersiveShortcut,
   InstalledPlugin,
   TerminalMode,
   UiLanguage,
@@ -52,6 +54,9 @@ type SettingsSection =
   | 'data';
 
 const SHORTCUTS: [string, string][] = [
+  ['F11 / Ctrl+Shift+F', 'Enter or exit Immersive Fullscreen OS Mode'],
+  ['Alt+Space', 'Open Immersive OS System Menu'],
+  ['Esc', 'Close active popup/menu or exit Immersive Mode'],
   ['Ctrl+0', 'Open Welcome Back Home dashboard'],
   ['Ctrl+1 .. Ctrl+7', 'Switch sidebar view (Shell, Academy, Docs, Progress, Distros, Settings, Scripts)'],
   ['Tab / ArrowRight', 'Accept ghost-text command chunk / full suggestion (never auto-executes)'],
@@ -105,6 +110,8 @@ interface Props {
   dataDir: string;
   plugins: InstalledPlugin[];
   pluginApiVersion: string;
+  immersiveMode?: boolean;
+  onToggleImmersive?: () => void;
   onSaveSettings: (s: AppSettings) => void;
   onResetVfs: () => void;
   onCheckUpdates: () => void;
@@ -187,6 +194,8 @@ export const SettingsView: React.FC<Props> = ({
   dataDir,
   plugins,
   pluginApiVersion,
+  immersiveMode = false,
+  onToggleImmersive,
   onSaveSettings,
   onResetVfs,
   onCheckUpdates,
@@ -705,6 +714,58 @@ export const SettingsView: React.FC<Props> = ({
 
           {section === 'motion' && (
             <div className="settings-section">
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <div className="settings-row-title">{t('set.immersiveTitle')}</div>
+                  <div className="settings-row-desc">{t('set.immersiveDesc')}</div>
+                </div>
+                {onToggleImmersive && (
+                  <Button
+                    variant={immersiveMode ? 'secondary' : 'primary'}
+                    size="sm"
+                    onClick={onToggleImmersive}
+                  >
+                    <Maximize2 size={13} />
+                    <span>{immersiveMode ? t('imm.exitMode') : t('imm.enterMode')}</span>
+                  </Button>
+                )}
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <div className="settings-row-title">{t('set.immersiveRemember')}</div>
+                  <div className="settings-row-desc">{t('set.immersiveRememberDesc')}</div>
+                </div>
+                <Switch
+                  checked={settings.immersive_remember_on_restart !== false}
+                  aria-label={t('set.immersiveRemember')}
+                  onCheckedChange={(checked) =>
+                    patch({ immersive_remember_on_restart: checked })
+                  }
+                />
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <div className="settings-row-title">{t('set.immersiveShortcut')}</div>
+                  <div className="settings-row-desc">{t('set.immersiveShortcutDesc')}</div>
+                </div>
+                <div className="settings-control" style={{ width: 'auto' }}>
+                  <SegmentedControl<ImmersiveShortcut>
+                    value={settings.immersive_shortcut || 'F11'}
+                    ariaLabel={t('set.immersiveShortcut')}
+                    layoutGroupId="settings-immersive-shortcut"
+                    size="xs"
+                    options={[
+                      { value: 'F11', label: 'F11' },
+                      { value: 'Ctrl+Shift+F', label: 'Ctrl+Shift+F' },
+                      { value: 'Alt+Enter', label: 'Alt+Enter' },
+                    ]}
+                    onChange={(v) => patch({ immersive_shortcut: v })}
+                  />
+                </div>
+              </div>
+
               <div className="settings-row">
                 <div className="settings-row-text">
                   <div className="settings-row-title">UI animations &amp; transitions</div>

@@ -158,10 +158,12 @@ function tokenizeShellPreview(cmd: string): string[] {
 }
 
 function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
   const m = a.length;
   const n = b.length;
   if (m === 0) return n;
   if (n === 0) return m;
+  if (Math.abs(m - n) > 2 || m > 64 || n > 64) return 99;
   const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
   for (let i = 0; i <= m; i += 1) dp[i][0] = i;
   for (let j = 0; j <= n; j += 1) dp[0][j] = j;
@@ -324,7 +326,7 @@ export function computeGuidanceState(params: {
     conceptGuide: null,
   };
 
-  if (terminalMode === 'pro' || assistantMode === 'off') return empty;
+  if (terminalMode === 'pro' || assistantMode === 'off' || input.length > 2000) return empty;
 
   const { target, stepIndex, totalSteps } = resolveActiveTarget(activeLab, labCommandsRun);
   if (!target) {

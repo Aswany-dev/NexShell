@@ -8,6 +8,7 @@ import {
   Globe,
   GraduationCap,
   Layers,
+  Maximize2,
   RefreshCw,
   TerminalSquare,
   Volume2,
@@ -18,6 +19,7 @@ import type {
   AssistantMode,
   DistroId,
   DistroProfile,
+  ImmersiveShortcut,
   ProgressSummary,
   TerminalMode,
   UiLanguage,
@@ -44,6 +46,7 @@ interface Props {
   assistantMode: AssistantMode;
   soundEnabled: boolean;
   language: UiLanguage;
+  immersiveShortcut?: ImmersiveShortcut;
   onGoHome: () => void;
   onSwitchDistro: (distro: DistroId) => void;
   onTerminalModeChange: (mode: TerminalMode) => void;
@@ -53,6 +56,7 @@ interface Props {
   onOpenDistros: () => void;
   onOpenProgress: () => void;
   onCopyCwd: (path: string) => void;
+  onEnterImmersive: () => void;
   updateState: UpdateCheckResponse | null;
   onOpenUpdate: () => void;
   checkingUpdate: boolean;
@@ -73,6 +77,7 @@ export const TitleBar: React.FC<Props> = ({
   assistantMode,
   soundEnabled,
   language,
+  immersiveShortcut = 'F11',
   onGoHome,
   onSwitchDistro,
   onTerminalModeChange,
@@ -82,6 +87,7 @@ export const TitleBar: React.FC<Props> = ({
   onOpenDistros,
   onOpenProgress,
   onCopyCwd,
+  onEnterImmersive,
   updateState,
   onOpenUpdate,
   checkingUpdate,
@@ -266,6 +272,19 @@ export const TitleBar: React.FC<Props> = ({
           >
             <Globe size={13} strokeWidth={1.65} />
             <span>{language === 'en' ? 'عربي' : 'EN'}</span>
+          </Button>
+        </Tooltip>
+
+        <Tooltip content={t('imm.enterMode')} shortcut={immersiveShortcut}>
+          <Button
+            variant="subtle"
+            size="xs"
+            onClick={onEnterImmersive}
+            aria-label={t('imm.enterMode')}
+            className="tb-immersive-btn"
+          >
+            <Maximize2 size={12} strokeWidth={1.85} />
+            <span>{t('imm.enterShort')}</span>
           </Button>
         </Tooltip>
 

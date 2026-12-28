@@ -428,6 +428,29 @@ async fn main() {
                 .apply_available_update()
                 .await
                 .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+            "set_immersive_fullscreen" => {
+                let enabled = args
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                Ok(json!({
+                    "is_fullscreen": enabled,
+                    "immersive_active": enabled,
+                    "fallback_borderless": false,
+                    "supported": true,
+                    "message": null
+                }))
+            }
+            "get_window_fullscreen_state" => {
+                let enabled = app.settings.immersive_mode;
+                Ok(json!({
+                    "is_fullscreen": enabled,
+                    "immersive_active": enabled,
+                    "fallback_borderless": false,
+                    "supported": true,
+                    "message": null
+                }))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

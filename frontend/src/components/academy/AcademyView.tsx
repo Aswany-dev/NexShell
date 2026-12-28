@@ -45,6 +45,8 @@ import { RetentionDashboard } from './RetentionDashboard';
 
 export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'review';
 
+const EMPTY_HISTORY: HistoryEntry[] = [];
+
 interface Props {
   levels: LevelIndex[];
   tracks: LearningTrackIndex[];
@@ -224,7 +226,7 @@ export const AcademyView: React.FC<Props> = ({
         errorMode={errorMode}
         cursorStyle={cursorStyle}
         ghostOpacity={ghostOpacity}
-        entries={histories[focusedTab.id] || []}
+        entries={histories[focusedTab.id] ?? EMPTY_HISTORY}
         activeLab={activeLab}
         labCommandsRun={labCommandsRun}
         verification={verification}

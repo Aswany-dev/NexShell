@@ -9,6 +9,7 @@ import {
   Code2,
   Flame,
   GraduationCap,
+  Maximize2,
   Moon,
   Sparkles,
   Sun,
@@ -64,6 +65,7 @@ interface HomeProps {
   onOpenChallenges: () => void;
   onOpenPlayground: () => void;
   onOpenDocs: () => void;
+  onEnterImmersive?: () => void;
 }
 
 type Props = OnboardingProps | HomeProps;
@@ -114,6 +116,7 @@ export const WelcomeView: React.FC<Props> = (props) => {
       onOpenChallenges,
       onOpenPlayground,
       onOpenDocs,
+      onEnterImmersive,
     } = props;
 
     const lvlPct = Math.round((progress.xp_in_level / Math.max(1, progress.xp_for_next_level)) * 100);
@@ -256,6 +259,15 @@ export const WelcomeView: React.FC<Props> = (props) => {
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>98 commands &amp; guides offline</div>
               </div>
             </button>
+            {onEnterImmersive && (
+              <button type="button" className="home-quick-tile" onClick={onEnterImmersive}>
+                <div className="welcome-feat-icon"><Maximize2 size={15} /></div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{t('set.immersiveTitle')}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Fullscreen console shell (F11)</div>
+                </div>
+              </button>
+            )}
           </div>
 
           {recentAchievements.length > 0 && (

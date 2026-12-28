@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- **Immersive Fullscreen OS Mode** (`src-tauri/src/window_mode.rs`, `frontend/src/components/immersive/`, `frontend/src/utils/fullscreen.ts`): Dedicated fullscreen workstation shell inspired by console environments while preserving NexShell's Obsidian/Daylight design system and zero-blur CSS performance.
+  - Native Tauri v2 fullscreen management (`set_immersive_fullscreen`, `get_window_fullscreen_state`) with saved window geometry restoration (maximized state, decorations, size, position), graceful borderless maximized fallback when native fullscreen is unavailable, and OS-initiated fullscreen change synchronization (`nexshell://fullscreen-changed`).
+  - Dedicated 54 px OS system navigation bar (`ImmersiveTopBar`), isolated live clock (`ImmersiveClock`), 2D keyboard-navigable app launcher (`ImmersiveLauncher`) with quick 5-distro switcher, opaque zero-blur slide-in System Control Menu (`ImmersiveSystemMenu`, `Alt+Space`), and console status/shortcut bar (`ImmersiveFooterBar`).
+  - Accessible entry points from TitleBar (`Immersive`), returning-user Home dashboard, and Settings (`Motion & Access`), configurable toggle shortcut (`F11` default, `Ctrl+Shift+F`, or `Alt+Enter`), optional restart persistence (`immersive_remember_on_restart`), safe non-hijacking `Escape` exit, full English & Arabic RTL localization, and zero-remount session/VFS/Academy state preservation.
+- **Instant Lossless Client-Side Shell Tokenizer** (`frontend/src/utils/shellTokenizer.ts`): Single-pass O(n) tokenizer providing immediate 0 ms syntax highlighting and cursor-splitting for `block`/`underline` carets without waiting on backend IPC roundtrips.
+- **Backward-Compatible Immersive Settings & Tests** (`src-tauri/src/state.rs`, `src-tauri/src/window_mode.rs`): Added `#[serde(default)]` `immersive_mode`, `immersive_remember_on_restart`, and `immersive_shortcut` fields with normalization plus unit tests verifying legacy `settings.json` loading, geometry tracking, OS-exit sync, and zero-loss restart persistence.
+- **Verification Screenshots** (`docs/screenshots/`): Added real UI captures covering normal terminal mode and Immersive Mode across Launcher, Terminal, System Menu, Academy, and 1280×720 viewports.
+
+### Improved
+- **Terminal Rendering & Input Isolation** (`TerminalPane.tsx`, `TerminalWorkspace.tsx`, `AcademyView.tsx`, `AssistantBar.tsx`, `App.tsx`): Split live command input (`TerminalInputArea`) from memoized scrollback history (`TerminalOutputList` and `TerminalEntryRow` without per-render object spreads), stabilized callbacks and `EMPTY_HISTORY`/`EMPTY_COMPLETIONS` references, memoized `AssistantBar`, kept `ResizeObserver` mounted once, replaced `motion.div` view transitions with lightweight pure-CSS `.stage-fade-in`, and added fast paths to `renderAnsi()` and `levenshtein()`.
+- **Large Paste Responsiveness** (`guidedLearning.ts`, `shellTokenizer.ts`, `TerminalPane.tsx`): Bounded client-side highlighting/guidance and background `analyze_input` IPC calls at 2,000 characters so large pastes complete in ~14 ms without blocking keystrokes.
+
+### Fixed
+- **Terminal Typing Stutter, Delayed Characters & Mirror Desync** (`TerminalPane.tsx`, `app.css`): Eliminated the root cause where `.term-input-mirror` displayed stale tokens from debounced async `analyze_input` IPC calls behind a transparent `<input>`. Every keystroke now renders synchronously from lossless instant tokens while background IPC is sequence-guarded and applied only when matching the exact current line.
+- **Horizontal Scroll, Caret Drift & Selection Glitches** (`TerminalPane.tsx`, `app.css`): Synchronized `mirror.scrollLeft` with `<input>` on long commands, matched font metrics (`font-weight: 400`, `font-kerning: none`, `tab-size: 4`), replaced `setTimeout` cursor resets with synchronous `useLayoutEffect` positioning, preserved syntax highlighting under `block`/`underline` carets without horizontal jitter, stopped pane clicks from clearing output selections, allowed native `Ctrl+C` copy when text is selected, and stopped `Escape` propagation when closing terminal popups so Immersive Mode is never dismissed accidentally.
+- **Top-Bar Overlap at 1280×720 in Immersive Mode** (`ImmersiveTopBar.tsx`, `app.css`): Switched `.imm-topbar` to a non-overlapping flex layout and hid the redundant Return-to-Terminal pill on the Launcher view and at compact widths (`<= 1439px`).
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

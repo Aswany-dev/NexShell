@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -97,6 +97,8 @@ interface Props {
   notify: (msg: string) => void;
 }
 
+const EMPTY_HISTORY: HistoryEntry[] = [];
+
 function compactCwd(cwd: string, user: string): string {
   const home = `/home/${user}`;
   if (cwd === home) return '~';
@@ -181,6 +183,28 @@ export const TerminalWorkspace: React.FC<Props> = ({
 
   const isSplit = Boolean(secondaryTab);
   const homeDir = `/home/${focusedTab?.user || distro.default_user}`;
+
+  const activeTabRealId = activeTab?.id;
+  const secondaryTabRealId = secondaryTab?.id;
+
+  const handleFocusPrimary = useCallback(() => onFocusPane('primary'), [onFocusPane]);
+  const handleFocusSecondary = useCallback(() => onFocusPane('secondary'), [onFocusPane]);
+
+  const handleExecutePrimary = useCallback(
+    (cmd: string) => (activeTabRealId ? onExecute(activeTabRealId, cmd) : Promise.resolve()),
+    [onExecute, activeTabRealId],
+  );
+  const handleExecuteSecondary = useCallback(
+    (cmd: string) => (secondaryTabRealId ? onExecute(secondaryTabRealId, cmd) : Promise.resolve()),
+    [onExecute, secondaryTabRealId],
+  );
+
+  const handleClearPrimary = useCallback(() => {
+    if (activeTabRealId) onClearTab(activeTabRealId);
+  }, [onClearTab, activeTabRealId]);
+  const handleClearSecondary = useCallback(() => {
+    if (secondaryTabRealId) onClearTab(secondaryTabRealId);
+  }, [onClearTab, secondaryTabRealId]);
 
   const commitRename = (id: string) => {
     onRenameTab(id, renameDraft);
@@ -469,12 +493,12 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 ghostOpacity={ghostOpacity}
                 activeLab={focusedPane === 'primary' || !isSplit ? activeLab : null}
                 labCommandsRun={labCommandsRun}
-                entries={histories[activeTab.id] || []}
+                entries={histories[activeTab.id] ?? EMPTY_HISTORY}
                 isFocused={focusedPane === 'primary' || !isSplit}
                 isSplit={isSplit}
-                onFocus={() => onFocusPane('primary')}
-                onExecute={(cmd) => onExecute(activeTab.id, cmd)}
-                onClearLocal={() => onClearTab(activeTab.id)}
+                onFocus={handleFocusPrimary}
+                onExecute={handleExecutePrimary}
+                onClearLocal={handleClearPrimary}
                 onOpenLesson={onOpenLesson}
                 onToggleErrorMode={onToggleErrorMode}
                 prefillCommand={focusedPane === 'primary' || !isSplit ? prefillCommand : null}
@@ -526,12 +550,12 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 ghostOpacity={ghostOpacity}
                 activeLab={focusedPane === 'secondary' ? activeLab : null}
                 labCommandsRun={labCommandsRun}
-                entries={histories[secondaryTab.id] || []}
+                entries={histories[secondaryTab.id] ?? EMPTY_HISTORY}
                 isFocused={focusedPane === 'secondary'}
                 isSplit={true}
-                onFocus={() => onFocusPane('secondary')}
-                onExecute={(cmd) => onExecute(secondaryTab.id, cmd)}
-                onClearLocal={() => onClearTab(secondaryTab.id)}
+                onFocus={handleFocusSecondary}
+                onExecute={handleExecuteSecondary}
+                onClearLocal={handleClearSecondary}
                 onOpenLesson={onOpenLesson}
                 onToggleErrorMode={onToggleErrorMode}
                 prefillCommand={focusedPane === 'secondary' ? prefillCommand : null}

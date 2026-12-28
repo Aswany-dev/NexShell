@@ -14,7 +14,7 @@ interface Props {
   onUseExample: (cmd: string) => void;
 }
 
-export const AssistantBar: React.FC<Props> = ({
+const AssistantBarInner: React.FC<Props> = ({
   terminalMode,
   mode,
   hint,
@@ -174,3 +174,6 @@ export const AssistantBar: React.FC<Props> = ({
     </div>
   );
 };
+
+export const AssistantBar = React.memo(AssistantBarInner);
+AssistantBar.displayName = 'AssistantBar';

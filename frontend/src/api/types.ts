@@ -7,6 +7,15 @@ export type UiLanguage = 'en' | 'ar';
 export type AccentColor = 'emerald' | 'sky' | 'amber' | 'coral' | 'teal' | 'slate';
 export type CursorStyle = 'bar' | 'block' | 'underline';
 export type ExperienceLevel = 'beginner' | 'some_experience' | 'developer';
+export type ImmersiveShortcut = 'F11' | 'Ctrl+Shift+F' | 'Alt+Enter';
+
+export interface WindowFullscreenReport {
+  is_fullscreen: boolean;
+  immersive_active: boolean;
+  fallback_borderless: boolean;
+  supported: boolean;
+  message: string | null;
+}
 
 export interface WorkspaceLayout {
   active_tab_id: string;
@@ -69,6 +78,9 @@ export interface AppSettings {
   experience_level: ExperienceLevel;
   show_welcome_on_start: boolean;
   retention_reviews_enabled?: boolean;
+  immersive_mode?: boolean;
+  immersive_remember_on_restart?: boolean;
+  immersive_shortcut?: ImmersiveShortcut;
 }
 
 export interface TabSnapshot {
