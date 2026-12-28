@@ -241,6 +241,29 @@ async fn main() {
                 app.start_scenario(tid, sid)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "list_troubleshooting_scenarios" => app
+                .list_troubleshooting_scenarios()
+                .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+            "start_troubleshooting_scenario" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let sid = args.get("scenarioId").and_then(Value::as_str).unwrap_or("");
+                app.start_troubleshooting_scenario(tid, sid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "reset_troubleshooting_scenario" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.reset_troubleshooting_scenario(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "exit_troubleshooting_scenario" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let restore = args
+                    .get("restoreSnapshot")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.exit_troubleshooting_scenario(tid, restore)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             "record_lab_hint" => app
                 .record_lab_hint()
                 .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),

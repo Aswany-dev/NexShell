@@ -28,10 +28,15 @@ pub enum SkillLevel {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CommandStats {
+    #[serde(default)]
     pub executions: u32,
+    #[serde(default)]
     pub successes: u32,
+    #[serde(default)]
     pub errors: u32,
+    #[serde(default)]
     pub flags_used: BTreeSet<String>,
+    #[serde(default)]
     pub last_used: Option<String>,
     #[serde(default)]
     pub hints_used: u32,
@@ -284,22 +289,55 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
     ]
 }
 
+fn default_schema_version() -> u32 {
+    2
+}
+
+fn default_daily_xp_goal() -> u32 {
+    150
+}
+
+fn default_distros_visited() -> BTreeSet<String> {
+    let mut s = BTreeSet::new();
+    s.insert("ubuntu".into());
+    s
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserProgress {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    #[serde(default)]
     pub xp: u32,
+    #[serde(default = "default_daily_xp_goal")]
     pub daily_xp_goal: u32,
+    #[serde(default)]
     pub daily_log: BTreeMap<String, u32>,
+    #[serde(default)]
     pub current_streak: u32,
+    #[serde(default)]
     pub longest_streak: u32,
+    #[serde(default)]
     pub last_active_date: Option<String>,
+    #[serde(default)]
     pub total_commands: u32,
+    #[serde(default)]
     pub total_successes: u32,
+    #[serde(default = "default_distros_visited")]
     pub distros_visited: BTreeSet<String>,
+    #[serde(default)]
     pub completed_exercises: BTreeSet<String>,
+    #[serde(default)]
     pub completed_challenges: BTreeSet<String>,
+    #[serde(default)]
+    pub completed_troubleshooting: BTreeSet<String>,
+    #[serde(default)]
     pub passed_assessments: BTreeSet<String>,
+    #[serde(default)]
     pub completed_lessons: BTreeSet<String>,
+    #[serde(default)]
     pub command_mastery: BTreeMap<String, CommandStats>,
+    #[serde(default)]
     pub achievements: Vec<UnlockedAchievement>,
     #[serde(default)]
     pub challenge_history: Vec<ChallengeAttempt>,
@@ -316,20 +354,20 @@ pub struct UserProgress {
 
 impl Default for UserProgress {
     fn default() -> Self {
-        let mut distros_visited = BTreeSet::new();
-        distros_visited.insert("ubuntu".into());
         Self {
+            schema_version: default_schema_version(),
             xp: 0,
-            daily_xp_goal: 150,
+            daily_xp_goal: default_daily_xp_goal(),
             daily_log: BTreeMap::new(),
             current_streak: 0,
             longest_streak: 0,
             last_active_date: None,
             total_commands: 0,
             total_successes: 0,
-            distros_visited,
+            distros_visited: default_distros_visited(),
             completed_exercises: BTreeSet::new(),
             completed_challenges: BTreeSet::new(),
+            completed_troubleshooting: BTreeSet::new(),
             passed_assessments: BTreeSet::new(),
             completed_lessons: BTreeSet::new(),
             command_mastery: BTreeMap::new(),
@@ -356,6 +394,8 @@ pub struct ProgressSummary {
     pub completed_lessons_count: usize,
     pub completed_exercises_count: usize,
     pub completed_challenges_count: usize,
+    #[serde(default)]
+    pub troubleshooting_completed: usize,
     pub achievements_count: usize,
     pub total_achievements: usize,
     #[serde(default)]
@@ -518,6 +558,7 @@ impl UserProgress {
             completed_lessons_count: self.completed_lessons.len(),
             completed_exercises_count: self.completed_exercises.len(),
             completed_challenges_count: self.completed_challenges.len(),
+            troubleshooting_completed: self.completed_troubleshooting.len(),
             achievements_count: self.achievements.len(),
             total_achievements: achievement_catalog().len(),
             retention_due_count: self.retention.due_count(Utc::now(), None),
@@ -674,6 +715,43 @@ impl UserProgress {
             ach.extend(self.evaluate_achievements(false));
         }
         (is_new, ach)
+    }
+
+    /// Records completion of a troubleshooting scenario with difficulty-scaled XP and zero-hint bonus.
+    /// Returns `(is_first_completion, total_xp_awarded, newly_unlocked_achievements)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_troubleshooting_complete(
+        &mut self,
+        id: &str,
+        title: &str,
+        difficulty: &str,
+        duration_secs: u64,
+        hints_used: u32,
+        base_xp: u32,
+        commands_covered: &[String],
+    ) -> (bool, u32, Vec<UnlockedAchievement>) {
+        if !self.completed_troubleshooting.insert(id.to_string()) {
+            return (false, 0, Vec::new());
+        }
+        let no_hint_bonus = if hints_used == 0 { 25 } else { 0 };
+        let total_xp = base_xp.saturating_add(no_hint_bonus);
+        self.completed_challenges.insert(id.to_string());
+        for cmd in commands_covered {
+            let entry = self.command_mastery.entry(cmd.clone()).or_default();
+            entry.challenges_passed += 1;
+        }
+        self.challenge_history.push(ChallengeAttempt {
+            id: id.to_string(),
+            title: title.to_string(),
+            difficulty: difficulty.to_string(),
+            completed_at: Utc::now().to_rfc3339(),
+            duration_secs,
+            hints_used,
+            xp_earned: total_xp,
+        });
+        let mut ach = self.award_xp(total_xp, None);
+        ach.extend(self.evaluate_achievements(false));
+        (true, total_xp, ach)
     }
 
     pub fn mark_assessment_passed(

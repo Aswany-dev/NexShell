@@ -303,6 +303,23 @@ export const EN_DICT = {
   'toast.snapshotRestored': 'Restored snapshot: {name}',
   'toast.autoSnapshot': 'Auto-snapshot created before `{cmd}`',
   'toast.langChanged': 'Interface language switched to English.',
+
+  // Troubleshooting (Phase 1)
+  'ts.tab': 'Fix This System',
+  'ts.subtitle': 'Diagnose real simulated faults using Linux commands. Solutions stay hidden until verified.',
+  'ts.investigate': 'Investigate',
+  'ts.solved': 'Solved',
+  'ts.allCategories': 'All Categories',
+  'ts.symptoms': 'Incident Symptoms',
+  'ts.noSpoilerNote': 'Ghost-text solutions are disabled while troubleshooting. Inspect the system and reveal optional hints if stuck.',
+  'ts.rootCause': 'Root Cause',
+  'ts.whyWorks': 'Why This Fix Works',
+  'ts.prevention': 'How to Prevent It',
+  'ts.resetFault': 'Reset Fault',
+  'ts.restoreExit': 'Restore & Exit',
+  'ts.badge': 'Fix This System',
+  'ts.completeTitle': 'System Repaired!',
+  'ts.completedHint': 'Review the root cause analysis below, or restore your pre-lab snapshot.',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

@@ -428,6 +428,7 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         "bash",
         "sh",
         "env",
+        "which",
     ] {
         let _ = vfs.write_file_as(
             &format!("/usr/bin/{}", cmd),

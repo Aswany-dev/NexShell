@@ -896,7 +896,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "touch",
             "l1-files",
             "Quick task: create an empty file at `/tmp/review/ready.txt`.",
-            vec![VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None }],
+            vec![VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None }],
             vec![
                 CheckRule::ExitCode { value: "0".into() },
                 CheckRule::FileExists { value: "/tmp/review/ready.txt".into() },
@@ -930,7 +930,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "echo",
             "l1-files",
             "Quick task: write the word `online` into `/tmp/review/status.txt` using `echo` and redirection.",
-            vec![VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None }],
+            vec![VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None }],
             vec![
                 CheckRule::ExitCode { value: "0".into() },
                 CheckRule::FileContains {
@@ -1026,7 +1026,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "l1-reading",
             "Quick task: count the number of lines in `/tmp/review/items.txt` using `wc -l`.",
             vec![
-                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None },
+                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None },
                 VfsSetupAction::WriteFile {
                     path: "/tmp/review/items.txt".into(),
                     content: "alpha\nbeta\ngamma\n".into(),
@@ -1090,7 +1090,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "l2-manip",
             "Quick task: rename `/tmp/review/old.txt` to `/tmp/review/new.txt`.",
             vec![
-                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None },
+                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None },
                 VfsSetupAction::WriteFile {
                     path: "/tmp/review/old.txt".into(),
                     content: "hello\n".into(),
@@ -1193,7 +1193,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "l2-perms",
             "Quick task: make `/tmp/review/run.sh` executable with permissions `755`.",
             vec![
-                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None },
+                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None },
                 VfsSetupAction::WriteFile {
                     path: "/tmp/review/run.sh".into(),
                     content: "#!/bin/bash\necho ok\n".into(),
@@ -1436,7 +1436,7 @@ pub fn question_bank() -> Vec<RetentionQuestion> {
             "l4-pipes",
             "Quick task: print only lines containing `ERROR` from `/tmp/review/app.log` using `grep`.",
             vec![
-                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None },
+                VfsSetupAction::Mkdir { path: "/tmp/review".into(), mode: None, owner: None, group: None },
                 VfsSetupAction::WriteFile {
                     path: "/tmp/review/app.log".into(),
                     content: "INFO startup ok\nERROR disk full\nINFO health check\n".into(),

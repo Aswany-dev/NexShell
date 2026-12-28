@@ -197,6 +197,10 @@ pub struct ServiceUnit {
     pub main_pid: Option<u32>,
     pub listen_port: Option<(u16, String)>,
     pub memory_mb: f32,
+    #[serde(default)]
+    pub failed: bool,
+    #[serde(default)]
+    pub failed_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -234,6 +238,8 @@ impl ServiceManager {
                     main_pid: pid,
                     listen_port: port.map(|(p, proto)| (p, proto.to_string())),
                     memory_mb: mem,
+                    failed: false,
+                    failed_reason: None,
                 },
             );
         };

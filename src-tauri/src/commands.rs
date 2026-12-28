@@ -236,6 +236,45 @@ pub async fn start_scenario(
 }
 
 #[tauri::command]
+pub async fn list_troubleshooting_scenarios(
+    state: State<'_, SharedState>,
+) -> Result<Vec<nexshell_academy::TroubleshootingScenarioCard>, String> {
+    state.lock().await.list_troubleshooting_scenarios()
+}
+
+#[tauri::command]
+pub async fn start_troubleshooting_scenario(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    scenario_id: String,
+) -> Result<ActiveLab, String> {
+    state
+        .lock()
+        .await
+        .start_troubleshooting_scenario(&tab_id, &scenario_id)
+}
+
+#[tauri::command]
+pub async fn reset_troubleshooting_scenario(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<ActiveLab, String> {
+    state.lock().await.reset_troubleshooting_scenario(&tab_id)
+}
+
+#[tauri::command]
+pub async fn exit_troubleshooting_scenario(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    restore_snapshot: bool,
+) -> Result<Option<BootstrapState>, String> {
+    state
+        .lock()
+        .await
+        .exit_troubleshooting_scenario(&tab_id, restore_snapshot)
+}
+
+#[tauri::command]
 pub async fn record_lab_hint(state: State<'_, SharedState>) -> Result<u32, String> {
     state.lock().await.record_lab_hint()
 }

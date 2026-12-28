@@ -29,6 +29,10 @@ pub use retention::{
 pub use schema::{
     validate_custom_challenge, AssessmentQuestion, Challenge, ChallengeScenario, CheckRule,
     CommonMistake, CustomChallengeExport, Exercise, LearningTrackIndex, Lesson, LessonExample,
-    LessonSummary, LevelIndex, LevelPack, VfsSetupAction, CUSTOM_CHALLENGE_FORMAT_VERSION,
+    LessonSummary, LevelIndex, LevelPack, TroubleshootingScenario, TroubleshootingScenarioCard,
+    VfsSetupAction, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
-pub use verifier::{apply_setup, strip_ansi, verify_checks, CheckResult, VerificationReport};
+pub use verifier::{
+    apply_setup, strip_ansi, verify_checks, verify_checks_with_history, CheckResult,
+    VerificationReport,
+};

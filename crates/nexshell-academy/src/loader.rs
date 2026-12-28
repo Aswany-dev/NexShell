@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::schema::{
     ChallengeScenario, LearningTrackIndex, Lesson, LessonSummary, LevelIndex, LevelPack,
+    TroubleshootingScenario,
 };
 
 const LEVEL_FILES: &[(u8, &str, &str)] = &[
@@ -46,6 +47,8 @@ const EXPANSION_FILE: (u8, &str, &str) = (
 );
 
 const SCENARIOS_FALLBACK: &str = include_str!("../../../content/challenges/scenarios.json");
+const TROUBLESHOOTING_FALLBACK: &str =
+    include_str!("../../../content/challenges/troubleshooting.json");
 
 struct TrackSpec {
     id: &'static str,
@@ -178,6 +181,7 @@ pub struct LessonCatalog {
     resources_dir: Option<PathBuf>,
     cache: BTreeMap<u8, LevelPack>,
     scenarios_cache: Option<Vec<ChallengeScenario>>,
+    troubleshooting_cache: Option<Vec<TroubleshootingScenario>>,
 }
 
 impl LessonCatalog {
@@ -186,6 +190,7 @@ impl LessonCatalog {
             resources_dir,
             cache: BTreeMap::new(),
             scenarios_cache: None,
+            troubleshooting_cache: None,
         }
     }
 
@@ -328,5 +333,31 @@ impl LessonCatalog {
             .into_iter()
             .find(|s| s.id == id)
             .ok_or_else(|| format!("Challenge scenario '{}' not found", id))
+    }
+
+    /// Loads all curated "Fix This System" troubleshooting scenarios.
+    pub fn troubleshooting_scenarios(&mut self) -> Result<Vec<TroubleshootingScenario>, String> {
+        if self.troubleshooting_cache.is_none() {
+            let raw = self.read_json_asset(
+                "challenges",
+                "troubleshooting.json",
+                TROUBLESHOOTING_FALLBACK,
+            );
+            let parsed: Vec<TroubleshootingScenario> = serde_json::from_str(&raw)
+                .map_err(|e| format!("Failed parsing troubleshooting.json: {}", e))?;
+            self.troubleshooting_cache = Some(parsed);
+        }
+        Ok(self.troubleshooting_cache.as_ref().unwrap().clone())
+    }
+
+    /// Returns a specific troubleshooting scenario by ID.
+    pub fn get_troubleshooting_scenario(
+        &mut self,
+        id: &str,
+    ) -> Result<TroubleshootingScenario, String> {
+        self.troubleshooting_scenarios()?
+            .into_iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| format!("Troubleshooting scenario '{}' not found", id))
     }
 }

@@ -167,11 +167,25 @@ pub fn cmd_which(session: &ShellSession, args: &[String]) -> CommandOutput {
     if args.is_empty() {
         return CommandOutput::err("", 1);
     }
+    let path_val = session.env.get("PATH").map(String::as_str).unwrap_or("");
+    let path_dirs: Vec<&str> = path_val
+        .split(':')
+        .map(|d| d.trim().trim_end_matches('/'))
+        .filter(|d| !d.is_empty())
+        .collect();
     let mut out = String::new();
     let mut code = 0;
     for a in args {
-        if is_known_command(a) || session.vfs.exists("/", &format!("/usr/bin/{}", a)) {
-            out.push_str(&format!("/usr/bin/{}\n", a));
+        let mut found: Option<String> = None;
+        for dir in &path_dirs {
+            let candidate = format!("{}/{}", dir, a);
+            if session.vfs.exists("/", &candidate) || (*dir == "/usr/bin" && is_known_command(a)) {
+                found = Some(candidate);
+                break;
+            }
+        }
+        if let Some(p) = found {
+            out.push_str(&format!("{}\n", p));
         } else {
             code = 1;
         }

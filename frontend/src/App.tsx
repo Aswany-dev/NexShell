@@ -774,6 +774,33 @@ export default function App() {
       }
       if (res.verification) setVerification(res.verification);
 
+      if (res.troubleshooting_debrief) {
+        const d = res.troubleshooting_debrief;
+        setActiveLab((prev) =>
+          prev && prev.is_troubleshooting
+            ? {
+                ...prev,
+                root_cause: d.root_cause,
+                why_solution_works: d.why_solution_works,
+                prevention_tip: d.prevention_tip,
+                solution_commands: d.solution_commands,
+              }
+            : prev,
+        );
+        if (currentLab?.item_id) {
+          setBoot((b) =>
+            b
+              ? {
+                  ...b,
+                  troubleshooting_scenarios: (b.troubleshooting_scenarios || []).map((sc) =>
+                    sc.id === currentLab.item_id ? { ...sc, solved: true } : sc,
+                  ),
+                }
+              : b,
+          );
+        }
+      }
+
       handleProgressDelta(prevProgress, res.progress, res.xp_gained);
 
       if (res.unlocked_achievements.length > 0) {
@@ -785,10 +812,11 @@ export default function App() {
 
       if (res.lab_completed_now) {
         setLabCompletedNow(true);
+        const isTs = Boolean(currentLab?.is_troubleshooting);
         const isChallenge = Boolean(currentLab?.is_challenge || currentLab?.is_scenario);
         pushNotification(
           'success',
-          isChallenge ? 'Challenge Complete' : 'Exercise Complete',
+          isTs ? 'System Repaired!' : isChallenge ? 'Challenge Complete' : 'Exercise Complete',
           currentLab?.title,
           res.xp_gained > 0 ? `+${res.xp_gained} XP` : undefined,
         );
@@ -1030,6 +1058,36 @@ export default function App() {
     setView('terminal');
   };
 
+  const handleStartTroubleshooting = async (scenarioId: string) => {
+    const lab = await api.startTroubleshootingScenario(focusedTabId, scenarioId);
+    setActiveLab(lab);
+    setLabCommandsRun([]);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
+    setView('terminal');
+  };
+
+  const handleRestoreExitLab = async () => {
+    const isTs = Boolean(activeLab?.is_troubleshooting);
+    if (isTs) {
+      const restored = await api.exitTroubleshootingScenario(focusedTabId, true);
+      if (restored) {
+        setBoot(restored);
+        setTabs(restored.tabs);
+        setSnapshots(restored.snapshots);
+        setVfsRevision(restored.vfs_revision);
+      }
+      notify('Pre-lab environment restored.');
+    } else {
+      void api.clearActiveLab();
+    }
+    setActiveLab(null);
+    setLabCommandsRun([]);
+    setVerification(null);
+    setLabCompletedNow(false);
+  };
+
   const handleLabHintRevealed = async () => {
     try {
       await api.recordLabHint();
@@ -1041,7 +1099,14 @@ export default function App() {
 
   const handleResetLab = async () => {
     if (!activeLab) return;
-    if (activeLab.is_scenario) {
+    if (activeLab.is_troubleshooting) {
+      const lab = await api.resetTroubleshootingScenario(focusedTabId);
+      setActiveLab(lab);
+      setLabCommandsRun([]);
+      setVerification(null);
+      setLabCompletedNow(false);
+      setVfsRevision((r) => r + 1);
+    } else if (activeLab.is_scenario) {
       await handleStartScenario(activeLab.item_id);
     } else if (activeLab.is_challenge) {
       await handleStartChallenge(activeLab.lesson_id, view === 'academy');
@@ -1344,10 +1409,17 @@ export default function App() {
                         onQuickSnapshot={() => void handleQuickSnapshot()}
                         onResetVfs={() => void handleResetVfs()}
                         onResetLab={() => void handleResetLab()}
+                        onRestoreExitLab={() => void handleRestoreExitLab()}
                         onCloseLab={() => {
+                          if (activeLab?.is_troubleshooting) {
+                            void api.exitTroubleshootingScenario(focusedTabId, false);
+                          } else {
+                            void api.clearActiveLab();
+                          }
                           setActiveLab(null);
                           setLabCommandsRun([]);
-                          void api.clearActiveLab();
+                          setVerification(null);
+                          setLabCompletedNow(false);
                         }}
                         onOpenLesson={(lid) => {
                           setSelectedLessonId(lid);
@@ -1371,6 +1443,7 @@ export default function App() {
                         tracks={boot.tracks}
                         scenarios={boot.scenarios}
                         customScenarios={customScenarios}
+                        troubleshootingScenarios={boot.troubleshooting_scenarios ?? []}
                         initialLessonId={selectedLessonId}
                         initialMode={academyMode}
                         progress={boot.progress}
@@ -1398,6 +1471,7 @@ export default function App() {
                           handleStartChallenge(lid, stayInStudio)
                         }
                         onStartScenario={(sid) => void handleStartScenario(sid)}
+                        onStartTroubleshooting={(sid) => void handleStartTroubleshooting(sid)}
                         onExecute={handleExecute}
                         onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
                         onToggleErrorMode={handleToggleErrorMode}

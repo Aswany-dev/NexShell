@@ -305,6 +305,23 @@ export const AR_DICT: Record<I18nKey, string> = {
   'toast.snapshotRestored': 'تمت استعادة اللقطة: {name}',
   'toast.autoSnapshot': 'تم إنشاء لقطة أمان تلقائية قبل `{cmd}`',
   'toast.langChanged': 'تم تحويل لغة الواجهة إلى العربية.',
+
+  // Troubleshooting (Phase 1)
+  'ts.tab': 'أصلح هذا النظام',
+  'ts.subtitle': 'شخّص أعطال لينكس المحاكاة باستخدام الأوامر الحقيقية. تبقى الحلول مخفية حتى التحقق.',
+  'ts.investigate': 'ابدأ التشخيص',
+  'ts.solved': 'تم الحل',
+  'ts.allCategories': 'كل الفئات',
+  'ts.symptoms': 'أعراض العطل',
+  'ts.noSpoilerNote': 'تم تعطيل اقتراحات الحل التلقائي أثناء التشخيص. افحص النظام واستخدم التلميحات الاختيارية عند الحاجة.',
+  'ts.rootCause': 'السبب الجذري',
+  'ts.whyWorks': 'لماذا نجح الحل',
+  'ts.prevention': 'كيفية الوقاية',
+  'ts.resetFault': 'إعادة ضبط العطل',
+  'ts.restoreExit': 'استعادة وخروج',
+  'ts.badge': 'أصلح هذا النظام',
+  'ts.completeTitle': 'تم إصلاح النظام!',
+  'ts.completedHint': 'راجع تحليل السبب الجذري أدناه أو استعد لقطة ما قبل المختبر.',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

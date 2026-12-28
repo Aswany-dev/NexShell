@@ -107,6 +107,7 @@ export interface ProgressSummary {
   completed_lessons_count: number;
   completed_exercises_count: number;
   completed_challenges_count: number;
+  troubleshooting_completed?: number;
   achievements_count: number;
   total_achievements: number;
   retention_due_count?: number;
@@ -350,12 +351,35 @@ export interface Lesson {
   assessment: AssessmentQuestion[];
 }
 
+export interface TroubleshootingScenarioCard {
+  id: string;
+  number: number;
+  title: string;
+  category: string;
+  difficulty: string;
+  estimated_min: number;
+  xp: number;
+  symptoms: string;
+  commands_covered: string[];
+  hint_count: number;
+  solved: boolean;
+}
+
+export interface TroubleshootingDebrief {
+  root_cause: string;
+  why_solution_works: string;
+  prevention_tip: string;
+  solution_commands: string[];
+}
+
 export interface ActiveLab {
   lesson_id: string;
   lesson_title: string;
   item_id: string;
   is_challenge: boolean;
   is_scenario: boolean;
+  is_troubleshooting?: boolean;
+  category?: string;
   difficulty: string;
   scenario_context: string | null;
   title: string;
@@ -366,6 +390,10 @@ export interface ActiveLab {
   commands_covered: string[];
   solution_explanation: string;
   solution_commands: string[];
+  root_cause?: string;
+  why_solution_works?: string;
+  prevention_tip?: string;
+  pre_lab_snapshot_id?: string | null;
   hints_revealed: number;
 }
 
@@ -383,6 +411,7 @@ export interface BootstrapState {
   tracks: LearningTrackIndex[];
   scenarios: ChallengeScenario[];
   custom_scenarios: ChallengeScenario[];
+  troubleshooting_scenarios?: TroubleshootingScenarioCard[];
   snapshots: SnapshotMeta[];
   plugins: InstalledPlugin[];
   plugin_api_version: string;
@@ -448,6 +477,7 @@ export interface ExecuteResponse {
   xp_gained: number;
   vfs_revision: number;
   auto_snapshot?: SnapshotMeta | null;
+  troubleshooting_debrief?: TroubleshootingDebrief | null;
 }
 
 export interface HighlightedToken {

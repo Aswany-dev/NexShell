@@ -96,6 +96,14 @@ export const api = {
     call<ActiveLab>('start_lesson_challenge', { tabId, lessonId }),
   startScenario: (tabId: string, scenarioId: string) =>
     call<ActiveLab>('start_scenario', { tabId, scenarioId }),
+  listTroubleshootingScenarios: () =>
+    call<import('./types').TroubleshootingScenarioCard[]>('list_troubleshooting_scenarios'),
+  startTroubleshootingScenario: (tabId: string, scenarioId: string) =>
+    call<ActiveLab>('start_troubleshooting_scenario', { tabId, scenarioId }),
+  resetTroubleshootingScenario: (tabId: string) =>
+    call<ActiveLab>('reset_troubleshooting_scenario', { tabId }),
+  exitTroubleshootingScenario: (tabId: string, restoreSnapshot: boolean) =>
+    call<BootstrapState | null>('exit_troubleshooting_scenario', { tabId, restoreSnapshot }),
   recordLabHint: () => call<number>('record_lab_hint'),
   clearActiveLab: () => call<void>('clear_active_lab'),
   submitAssessment: (lessonId: string, answers: number[]) =>

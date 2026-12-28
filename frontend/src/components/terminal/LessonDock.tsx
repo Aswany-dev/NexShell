@@ -22,6 +22,7 @@ interface Props {
   assistantMode: AssistantMode;
   onAssistantModeChange: (mode: AssistantMode) => void;
   onResetLab: () => void;
+  onRestoreExitLab?: () => void;
   onClose: () => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenChallenges: () => void;
@@ -35,6 +36,7 @@ export const LessonDock: React.FC<Props> = ({
   assistantMode,
   onAssistantModeChange,
   onResetLab,
+  onRestoreExitLab,
   onClose,
   onOpenLesson,
   onOpenChallenges,
@@ -56,20 +58,24 @@ export const LessonDock: React.FC<Props> = ({
     onHintRevealed();
   };
 
+  const isTs = Boolean(lab.is_troubleshooting);
   const isPassed = completedNow || Boolean(verification?.passed);
-  const badgeLabel = lab.is_scenario
-    ? 'Challenge'
-    : lab.is_challenge
-      ? 'Lesson Challenge'
-      : 'Exercise';
+  const badgeLabel = isTs
+    ? t('ts.badge')
+    : lab.is_scenario
+      ? 'Challenge'
+      : lab.is_challenge
+        ? 'Lesson Challenge'
+        : 'Exercise';
 
   return (
     <aside className="lesson-dock" aria-label="Interactive lab companion">
       <div className="dock-header">
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Badge tone="accent">{badgeLabel} · +{lab.xp} XP</Badge>
+            <Badge tone={isTs ? 'warning' : 'accent'}>{badgeLabel} · +{lab.xp} XP</Badge>
             {lab.difficulty && <Badge>{translateDifficulty(lab.difficulty)}</Badge>}
+            {isTs && lab.category && <Badge>{lab.category}</Badge>}
           </div>
           <div style={{ fontWeight: 650, marginTop: 6, fontSize: 13.5 }}>{lab.title}</div>
         </div>
@@ -79,26 +85,28 @@ export const LessonDock: React.FC<Props> = ({
       </div>
 
       <div className="dock-body">
-        <div>
-          <div className="dock-section-title">{t('tb.assistanceLabel')}</div>
-          <SegmentedControl<AssistantMode>
-            size="xs"
-            layoutGroupId="dock-assist-mode"
-            ariaLabel={t('tb.assistanceLabel')}
-            value={assistantMode}
-            onChange={onAssistantModeChange}
-            options={[
-              { value: 'guided', label: t('tb.guided') },
-              { value: 'subtle', label: t('tb.subtle') },
-              { value: 'off', label: t('tb.off') },
-            ]}
-          />
-        </div>
+        {!isTs && (
+          <div>
+            <div className="dock-section-title">{t('tb.assistanceLabel')}</div>
+            <SegmentedControl<AssistantMode>
+              size="xs"
+              layoutGroupId="dock-assist-mode"
+              ariaLabel={t('tb.assistanceLabel')}
+              value={assistantMode}
+              onChange={onAssistantModeChange}
+              options={[
+                { value: 'guided', label: t('tb.guided') },
+                { value: 'subtle', label: t('tb.subtle') },
+                { value: 'off', label: t('tb.off') },
+              ]}
+            />
+          </div>
+        )}
 
         {lab.scenario_context && (
           <div className="scenario-callout">
             <div className="dock-section-title" style={{ color: 'var(--amber)', display: 'flex', alignItems: 'center', gap: 5 }}>
-              <ShieldAlert size={12} /> {t('dock.scenario')}
+              <ShieldAlert size={12} /> {isTs ? t('ts.symptoms') : t('dock.scenario')}
             </div>
             <p style={{ lineHeight: 1.5, color: 'var(--text-secondary)', fontSize: 12 }}>
               <RichText text={lab.scenario_context} />
@@ -113,7 +121,15 @@ export const LessonDock: React.FC<Props> = ({
           </p>
         </div>
 
-        {assistantMode === 'guided' && lab.solution_commands.length > 0 && !isPassed && (
+        {isTs && !isPassed && (
+          <div className="hint-box">
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              {t('ts.noSpoilerNote')}
+            </div>
+          </div>
+        )}
+
+        {!isTs && assistantMode === 'guided' && lab.solution_commands.length > 0 && !isPassed && (
           <div className="hint-box">
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, color: 'var(--accent)', marginBottom: 4 }}>
               <Lightbulb size={12} /> Live ghost guidance is active
@@ -141,9 +157,13 @@ export const LessonDock: React.FC<Props> = ({
             <div className="check-item pass" style={{ fontWeight: 600, marginBottom: 8 }}>
               <Trophy size={15} style={{ flexShrink: 0, marginTop: 1 }} />
               <div>
-                <div>{t('dock.completed', { xp: lab.xp })}</div>
+                <div>{isTs ? t('ts.completeTitle') : t('dock.completed', { xp: lab.xp })}</div>
                 <div style={{ fontWeight: 400, opacity: 0.85, marginTop: 2, fontSize: 11.5 }}>
-                  {lab.is_scenario ? t('dock.completedScenarioHint') : t('dock.completedLessonHint')}
+                  {isTs
+                    ? t('ts.completedHint')
+                    : lab.is_scenario
+                      ? t('dock.completedScenarioHint')
+                      : t('dock.completedLessonHint')}
                 </div>
               </div>
             </div>
@@ -172,7 +192,47 @@ export const LessonDock: React.FC<Props> = ({
           </div>
         </div>
 
-        {isPassed &&
+        {isPassed && isTs && (lab.root_cause || lab.why_solution_works) && (
+          <div className="solution-box ts-debrief-box">
+            {lab.root_cause && (
+              <div style={{ marginBottom: 8 }}>
+                <div className="dock-section-title" style={{ color: 'var(--amber)' }}>
+                  {t('ts.rootCause')}
+                </div>
+                <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                  <RichText text={lab.root_cause} />
+                </p>
+              </div>
+            )}
+            {lab.why_solution_works && (
+              <div style={{ marginBottom: 8 }}>
+                <div className="dock-section-title" style={{ color: 'var(--accent)' }}>
+                  {t('ts.whyWorks')}
+                </div>
+                <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                  <RichText text={lab.why_solution_works} />
+                </p>
+              </div>
+            )}
+            {lab.prevention_tip && (
+              <div style={{ marginBottom: lab.solution_commands.length > 0 ? 8 : 0 }}>
+                <div className="dock-section-title" style={{ color: 'var(--cyan)' }}>
+                  {t('ts.prevention')}
+                </div>
+                <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                  <RichText text={lab.prevention_tip} />
+                </p>
+              </div>
+            )}
+            {lab.solution_commands.length > 0 && (
+              <div className="code-block" style={{ fontSize: 11 }} dir="ltr">
+                {lab.solution_commands.map((c) => `$ ${c}`).join('\n')}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isPassed && !isTs &&
           (lab.solution_explanation || lab.solution_commands.length > 0) && (
             <div className="solution-box">
               <div className="dock-section-title" style={{ color: 'var(--accent)' }}>
@@ -191,7 +251,7 @@ export const LessonDock: React.FC<Props> = ({
             </div>
           )}
 
-        {assistantMode !== 'guided' && lab.hints.length > 0 && (
+        {(isTs || assistantMode !== 'guided') && lab.hints.length > 0 && (
           <div>
             <div className="dock-section-title">
               {t('dock.hints', { revealed: revealedTips, total: lab.hints.length })}
@@ -211,11 +271,15 @@ export const LessonDock: React.FC<Props> = ({
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 10 }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 10, flexWrap: 'wrap' }}>
           <Button variant="secondary" size="xs" onClick={onResetLab}>
-            <RotateCcw size={12} /> {t('dock.resetLab')}
+            <RotateCcw size={12} /> {isTs ? t('ts.resetFault') : t('dock.resetLab')}
           </Button>
-          {lab.is_scenario ? (
+          {isTs && onRestoreExitLab ? (
+            <Button variant="ghost" size="xs" onClick={onRestoreExitLab} style={{ marginInlineStart: 'auto' }}>
+              {t('ts.restoreExit')}
+            </Button>
+          ) : lab.is_scenario ? (
             <Button variant="ghost" size="xs" onClick={onOpenChallenges} style={{ marginInlineStart: 'auto' }}>
               {t('dock.allChallenges')}
             </Button>

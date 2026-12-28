@@ -12,6 +12,7 @@ import {
   Route,
   Trash2,
   Trophy,
+  Wrench,
 } from 'lucide-react';
 import { api } from '../../api/bridge';
 import type {
@@ -28,6 +29,7 @@ import type {
   ProgressSummary,
   TabSnapshot,
   TerminalMode,
+  TroubleshootingScenarioCard,
   UnlockedAchievement,
   VerificationReport,
 } from '../../api/types';
@@ -43,7 +45,7 @@ import { InteractiveLessonWorkspace } from './InteractiveLessonWorkspace';
 import { LearningPathView } from './LearningPathView';
 import { RetentionDashboard } from './RetentionDashboard';
 
-export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'review';
+export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'troubleshoot' | 'review';
 
 const EMPTY_HISTORY: HistoryEntry[] = [];
 
@@ -52,6 +54,7 @@ interface Props {
   tracks: LearningTrackIndex[];
   scenarios: ChallengeScenario[];
   customScenarios: ChallengeScenario[];
+  troubleshootingScenarios?: TroubleshootingScenarioCard[];
   initialLessonId: string | null;
   initialMode?: AcademyMode;
   progress: ProgressSummary;
@@ -75,6 +78,7 @@ interface Props {
   onStartExercise: (lessonId: string, idx: number, stayInStudio?: boolean) => Promise<void>;
   onStartChallenge: (lessonId: string, stayInStudio?: boolean) => Promise<void>;
   onStartScenario: (scenarioId: string) => void;
+  onStartTroubleshooting?: (scenarioId: string) => void;
   onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
   onClearTab: (tabId: string) => void;
   onToggleErrorMode: () => void;
@@ -102,6 +106,7 @@ export const AcademyView: React.FC<Props> = ({
   tracks,
   scenarios,
   customScenarios,
+  troubleshootingScenarios = [],
   initialLessonId,
   initialMode = 'path',
   progress,
@@ -125,6 +130,7 @@ export const AcademyView: React.FC<Props> = ({
   onStartExercise,
   onStartChallenge,
   onStartScenario,
+  onStartTroubleshooting,
   onExecute,
   onClearTab,
   onToggleErrorMode,
@@ -143,6 +149,8 @@ export const AcademyView: React.FC<Props> = ({
   const [activeLessonId, setActiveLessonId] = useState<string | null>(initialLessonId);
   const [lessonState, setLessonState] = useState<{ id: string; data: Lesson } | null>(null);
   const [diffFilter, setDiffFilter] = useState<string>('All');
+  const [tsDiffFilter, setTsDiffFilter] = useState<string>('All');
+  const [tsCatFilter, setTsCatFilter] = useState<string>('all');
   const [creatorState, setCreatorState] = useState<{
     open: boolean;
     mode: 'create' | 'edit' | 'import';
@@ -315,6 +323,9 @@ export const AcademyView: React.FC<Props> = ({
             </TabsTrigger>
             <TabsTrigger value="challenges">
               <Trophy size={13} /> {t('acad.challenges')} ({scenarios.length + customScenarios.length})
+            </TabsTrigger>
+            <TabsTrigger value="troubleshoot">
+              <Wrench size={13} /> {t('ts.tab')} ({troubleshootingScenarios.length})
             </TabsTrigger>
             <TabsTrigger value="review">
               <Brain size={13} /> {t('retention.tab')}
@@ -506,6 +517,81 @@ export const AcademyView: React.FC<Props> = ({
                   </article>
                 );
               })}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="troubleshoot">
+            <div style={{ marginBottom: 14 }}>
+              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                {t('ts.subtitle')}
+              </p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                {['All', 'Beginner', 'Intermediate', 'Advanced'].map((d) => (
+                  <Button
+                    key={d}
+                    size="xs"
+                    variant={tsDiffFilter === d ? 'primary' : 'secondary'}
+                    onClick={() => setTsDiffFilter(d)}
+                  >
+                    {d === 'All' ? d : translateDifficulty(d)}
+                  </Button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {['all', ...Array.from(new Set(troubleshootingScenarios.map((s) => s.category))).sort()].map((cat) => (
+                  <Button
+                    key={cat}
+                    size="xs"
+                    variant={tsCatFilter === cat ? 'secondary' : 'ghost'}
+                    onClick={() => setTsCatFilter(cat)}
+                  >
+                    {cat === 'all' ? t('ts.allCategories') : cat}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="challenge-grid">
+              {troubleshootingScenarios
+                .filter((sc) =>
+                  (tsDiffFilter === 'All' || sc.difficulty.toLowerCase() === tsDiffFilter.toLowerCase()) &&
+                  (tsCatFilter === 'all' || sc.category === tsCatFilter),
+                )
+                .map((sc) => (
+                  <article key={sc.id} className={`panel-card challenge-card ${sc.solved ? 'completed' : ''}`}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <Badge tone={difficultyTone(sc.difficulty)}>{translateDifficulty(sc.difficulty)}</Badge>
+                        <Badge>{sc.category}</Badge>
+                        <Badge tone="accent">+{sc.xp} XP</Badge>
+                      </div>
+                      {sc.solved && (
+                        <Badge tone="accent">
+                          <CheckCircle2 size={11} /> {t('ts.solved')}
+                        </Badge>
+                      )}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 650, fontSize: 14 }}>
+                        #{sc.number} · {sc.title}
+                      </div>
+                      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginTop: 6 }}>
+                        <RichText text={sc.symptoms} />
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        ~{sc.estimated_min} min · {sc.hint_count} hints
+                      </span>
+                      <Button
+                        variant="primary"
+                        size="xs"
+                        onClick={() => onStartTroubleshooting?.(sc.id)}
+                      >
+                        <Wrench size={12} /> {sc.solved ? t('acad.replay') : t('ts.investigate')}
+                      </Button>
+                    </div>
+                  </article>
+                ))}
             </div>
           </TabsContent>
 

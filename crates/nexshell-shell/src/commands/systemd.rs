@@ -23,9 +23,12 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
                 return CommandOutput::err(format!("Unit {} could not be found.\n", unit_name), 4);
             };
             let state_badge = if u.active {
-                "\x1b[1;32mactive (running)\x1b[0m"
+                "\x1b[1;32mactive (running)\x1b[0m".to_string()
+            } else if u.failed {
+                let reason = u.failed_reason.as_deref().unwrap_or("exit-code");
+                format!("\x1b[1;31mfailed (Result: {})\x1b[0m", reason)
             } else {
-                "\x1b[1;31minactive (dead)\x1b[0m"
+                "\x1b[1;31minactive (dead)\x1b[0m".to_string()
             };
             let enabled = if u.enabled { "enabled" } else { "disabled" };
             let pid_line = u
@@ -57,16 +60,12 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
             )
         }
         "is-active" => {
-            let active = session
-                .services
-                .units
-                .get(&unit_name)
-                .is_some_and(|u| u.active);
-            if active {
-                CommandOutput::ok("active\n")
-            } else {
-                CommandOutput::mixed("inactive\n", "", 3)
-            }
+            let state = match session.services.units.get(&unit_name) {
+                Some(u) if u.active => ("active\n", 0),
+                Some(u) if u.failed => ("failed\n", 3),
+                _ => ("inactive\n", 3),
+            };
+            CommandOutput::mixed(state.0, "", state.1)
         }
         "start" | "restart" => {
             let Some(u) = session.services.units.get_mut(&unit_name) else {
@@ -76,6 +75,8 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
                 );
             };
             u.active = true;
+            u.failed = false;
+            u.failed_reason = None;
             if u.main_pid.is_none() {
                 u.main_pid = Some(1400);
             }
@@ -108,6 +109,8 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
                 );
             };
             u.active = false;
+            u.failed = false;
+            u.failed_reason = None;
             u.main_pid = None;
             u.memory_mb = 0.0;
             session.services.log(
@@ -145,6 +148,8 @@ fn cmd_list_units(session: &ShellSession) -> CommandOutput {
     for u in session.services.units.values() {
         let (act, sub) = if u.active {
             ("active", "running")
+        } else if u.failed {
+            ("failed", "failed")
         } else {
             ("inactive", "dead")
         };

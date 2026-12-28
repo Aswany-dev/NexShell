@@ -293,8 +293,11 @@ export function resolveActiveTarget(
   activeLab: ActiveLab | null,
   labCommandsRun: string[],
 ): { target: string | null; stepIndex: number; totalSteps: number } {
-  const list = activeLab?.solution_commands || [];
-  if (!activeLab || list.length === 0) {
+  if (!activeLab || activeLab.is_troubleshooting) {
+    return { target: null, stepIndex: 0, totalSteps: 0 };
+  }
+  const list = activeLab.solution_commands || [];
+  if (list.length === 0) {
     return { target: null, stepIndex: 0, totalSteps: 0 };
   }
   const doneSet = new Set(labCommandsRun.map(normalizeCmd));

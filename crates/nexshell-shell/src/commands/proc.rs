@@ -165,30 +165,66 @@ pub fn cmd_free(args: &[String]) -> CommandOutput {
 pub fn cmd_df(session: &ShellSession, args: &[String]) -> CommandOutput {
     let human = args.iter().any(|a| a.contains('h'));
     let show_type = args.iter().any(|a| a.contains('T'));
-    let vfs_used = session.vfs.disk_usage("/", "/").unwrap_or(2_400_000) / 1024 + 4_200_000;
-    let total_kb = 50_331_648u64;
-    let avail_kb = total_kb.saturating_sub(vfs_used);
-    let pct = ((vfs_used as f64 / total_kb as f64) * 100.0).round() as u32;
+    let (size_bytes, used_bytes, avail_bytes, pct, total_kb, vfs_used_kb, avail_kb) =
+        if let Some(cap_bytes) = session.vfs.max_bytes() {
+            let used = session.vfs.disk_usage("/", "/").unwrap_or(0);
+            let avail = cap_bytes.saturating_sub(used);
+            let p = if cap_bytes == 0 {
+                100
+            } else {
+                ((used as f64 / cap_bytes as f64) * 100.0).ceil().min(100.0) as u32
+            };
+            (
+                cap_bytes,
+                used,
+                avail,
+                p,
+                cap_bytes.div_ceil(1024),
+                used.div_ceil(1024),
+                avail / 1024,
+            )
+        } else {
+            let vfs_used = session.vfs.disk_usage("/", "/").unwrap_or(2_400_000) / 1024 + 4_200_000;
+            let total = 50_331_648u64;
+            let avail = total.saturating_sub(vfs_used);
+            let p = ((vfs_used as f64 / total as f64) * 100.0).round() as u32;
+            (
+                48 * 1024 * 1024 * 1024,
+                vfs_used * 1024,
+                avail * 1024,
+                p,
+                total,
+                vfs_used,
+                avail,
+            )
+        };
 
     if human {
+        let size_lbl = if session.vfs.max_bytes().is_some() {
+            human_size(size_bytes)
+        } else {
+            "48G".to_string()
+        };
         if show_type {
             CommandOutput::ok(format!(
                 "Filesystem     Type      Size  Used Avail Use% Mounted on\n\
-                 /dev/sda1      ext4       48G   {:>3}   {:>3}  {:>2}% /\n\
+                 /dev/sda1      ext4      {:>4}   {:>3}   {:>3}  {:>2}% /\n\
                  tmpfs          tmpfs     3.9G  1.2M  3.9G   1% /tmp\n\
                  devtmpfs       devtmpfs  3.9G     0  3.9G   0% /dev\n",
-                human_size(vfs_used * 1024),
-                human_size(avail_kb * 1024),
+                size_lbl,
+                human_size(used_bytes),
+                human_size(avail_bytes),
                 pct
             ))
         } else {
             CommandOutput::ok(format!(
                 "Filesystem      Size  Used Avail Use% Mounted on\n\
-                 /dev/sda1        48G   {:>3}   {:>3}  {:>2}% /\n\
+                 /dev/sda1       {:>4}   {:>3}   {:>3}  {:>2}% /\n\
                  tmpfs           3.9G  1.2M  3.9G   1% /tmp\n\
                  devtmpfs        3.9G     0  3.9G   0% /dev\n",
-                human_size(vfs_used * 1024),
-                human_size(avail_kb * 1024),
+                size_lbl,
+                human_size(used_bytes),
+                human_size(avail_bytes),
                 pct
             ))
         }
@@ -197,7 +233,7 @@ pub fn cmd_df(session: &ShellSession, args: &[String]) -> CommandOutput {
             "Filesystem     1K-blocks    Used Available Use% Mounted on\n\
              /dev/sda1       {} {}  {}  {:>2}% /\n\
              tmpfs            4096000    1228   4094772   1% /tmp\n",
-            total_kb, vfs_used, avail_kb, pct
+            total_kb, vfs_used_kb, avail_kb, pct
         ))
     }
 }

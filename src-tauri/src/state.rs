@@ -6,13 +6,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::Utc;
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
-    find_command, find_question, validate_custom_challenge, verify_checks, AchievementDef,
-    ActiveReviewPrompt, AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario,
-    CommandDoc, CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis,
-    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
-    ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
-    TerminalMode, UnlockedAchievement, UserProgress, VerificationReport,
-    CUSTOM_CHALLENGE_FORMAT_VERSION,
+    find_command, find_question, validate_custom_challenge, verify_checks,
+    verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AnalysisContext, AssistantMode,
+    ChallengeAttempt, ChallengeScenario, CommandDoc, CustomChallengeExport, ErrorDiagnosis,
+    ErrorMode, InputAnalysis, LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog,
+    LevelIndex, MasteryTier, ProgressSummary, RetentionDashboard, ReviewOutcome,
+    ReviewQuestionType, SkillLevel, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
+    UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
@@ -236,6 +236,16 @@ pub struct TabSnapshot {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TroubleshootingDebrief {
+    pub root_cause: String,
+    pub why_solution_works: String,
+    #[serde(default)]
+    pub prevention_tip: String,
+    #[serde(default)]
+    pub solution_commands: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActiveLab {
     pub lesson_id: String,
     pub lesson_title: String,
@@ -243,6 +253,10 @@ pub struct ActiveLab {
     pub is_challenge: bool,
     #[serde(default)]
     pub is_scenario: bool,
+    #[serde(default)]
+    pub is_troubleshooting: bool,
+    #[serde(default)]
+    pub category: String,
     #[serde(default)]
     pub difficulty: String,
     #[serde(default)]
@@ -258,6 +272,14 @@ pub struct ActiveLab {
     pub solution_explanation: String,
     #[serde(default)]
     pub solution_commands: Vec<String>,
+    #[serde(default)]
+    pub root_cause: String,
+    #[serde(default)]
+    pub why_solution_works: String,
+    #[serde(default)]
+    pub prevention_tip: String,
+    #[serde(default)]
+    pub pre_lab_snapshot_id: Option<String>,
     #[serde(default)]
     pub hints_revealed: u32,
 }
@@ -306,6 +328,8 @@ pub struct BootstrapState {
     pub tracks: Vec<LearningTrackIndex>,
     pub scenarios: Vec<ChallengeScenario>,
     pub custom_scenarios: Vec<ChallengeScenario>,
+    #[serde(default)]
+    pub troubleshooting_scenarios: Vec<TroubleshootingScenarioCard>,
     pub snapshots: Vec<SnapshotMeta>,
     pub plugins: Vec<InstalledPlugin>,
     pub plugin_api_version: String,
@@ -325,6 +349,8 @@ pub struct ExecuteResponse {
     pub vfs_revision: u64,
     #[serde(default)]
     pub auto_snapshot: Option<SnapshotMeta>,
+    #[serde(default)]
+    pub troubleshooting_debrief: Option<TroubleshootingDebrief>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -499,6 +525,8 @@ pub struct AppState {
     pub active_lab_checks: Vec<nexshell_academy::CheckRule>,
     pub active_lab_started_at: Option<i64>,
     pub active_lab_hints_used: u32,
+    pub active_lab_commands: Vec<String>,
+    pub active_lab_hidden_debrief: Option<TroubleshootingDebrief>,
     pub custom_challenges: Vec<ChallengeScenario>,
     pub plugins: Vec<InstalledPlugin>,
     pub last_fetched_update: Option<(UpdatePlan, FetchedManifest)>,
@@ -575,6 +603,8 @@ impl AppState {
             active_lab_checks: Vec::new(),
             active_lab_started_at: None,
             active_lab_hints_used: 0,
+            active_lab_commands: Vec::new(),
+            active_lab_hidden_debrief: None,
             custom_challenges,
             plugins,
             last_fetched_update: None,
@@ -841,6 +871,7 @@ impl AppState {
         let levels = self.catalog.index()?;
         let tracks = self.catalog.tracks()?;
         let scenarios = self.catalog.scenarios()?;
+        let troubleshooting_scenarios = self.list_troubleshooting_scenarios()?;
         let tabs: Vec<TabSnapshot> = self
             .tab_order
             .iter()
@@ -860,6 +891,7 @@ impl AppState {
             tracks,
             scenarios,
             custom_scenarios: self.custom_challenges.clone(),
+            troubleshooting_scenarios,
             snapshots: self.list_snapshots(),
             plugins: self.plugins.clone(),
             plugin_api_version: PLUGIN_API_VERSION.to_string(),
@@ -949,6 +981,7 @@ impl AppState {
 
         let active_lab = self.active_lab.clone();
         let active_checks = self.active_lab_checks.clone();
+        let prior_lab_cmds = self.active_lab_commands.clone();
 
         let auto_snapshot = if let Some(reason) = is_dangerous_command(command) {
             self.create_snapshot(
@@ -978,7 +1011,10 @@ impl AppState {
                 let mut verification = None;
                 let mut passed = false;
                 if active_lab.is_some() {
-                    let rep = verify_checks(session, &exec, &active_checks);
+                    let mut all_lab_cmds = prior_lab_cmds.clone();
+                    all_lab_cmds.extend(exec.parsed_commands.clone());
+                    let rep =
+                        verify_checks_with_history(session, &exec, &all_lab_cmds, &active_checks);
                     passed = rep.passed;
                     verification = Some(rep);
                 }
@@ -986,15 +1022,45 @@ impl AppState {
                 (exec, diagnosis, verification, passed)
             })?;
 
+        if active_lab.is_some() {
+            for cmd_name in &exec.parsed_commands {
+                if !self.active_lab_commands.contains(cmd_name) {
+                    self.active_lab_commands.push(cmd_name.clone());
+                }
+            }
+        }
+
         let mut unlocked_extra = Vec::new();
         let mut lab_done_now = false;
+        let mut troubleshooting_debrief = None;
         if lab_passed_flag {
             if let Some(lab) = self.active_lab.clone() {
-                if lab.is_challenge {
-                    let duration_secs = self
-                        .active_lab_started_at
-                        .map(|t| now_unix_secs().saturating_sub(t).max(0) as u64)
-                        .unwrap_or(0);
+                let duration_secs = self
+                    .active_lab_started_at
+                    .map(|t| now_unix_secs().saturating_sub(t).max(0) as u64)
+                    .unwrap_or(0);
+                if lab.is_troubleshooting {
+                    let (is_new, _earned, ach) = self.progress.record_troubleshooting_complete(
+                        &lab.item_id,
+                        &lab.title,
+                        &lab.difficulty,
+                        duration_secs,
+                        self.active_lab_hints_used,
+                        lab.xp,
+                        &lab.commands_covered,
+                    );
+                    lab_done_now = is_new;
+                    unlocked_extra = ach;
+                    if let Some(debrief) = self.active_lab_hidden_debrief.clone() {
+                        if let Some(active) = self.active_lab.as_mut() {
+                            active.root_cause = debrief.root_cause.clone();
+                            active.why_solution_works = debrief.why_solution_works.clone();
+                            active.prevention_tip = debrief.prevention_tip.clone();
+                            active.solution_commands = debrief.solution_commands.clone();
+                        }
+                        troubleshooting_debrief = Some(debrief);
+                    }
+                } else if lab.is_challenge {
                     let (is_new, ach) = self.progress.record_challenge_attempt(
                         &lab.item_id,
                         &lab.title,
@@ -1015,7 +1081,7 @@ impl AppState {
                     lab_done_now = is_new;
                     unlocked_extra = ach;
                 }
-                if lab_done_now && !lab.is_scenario {
+                if lab_done_now && !lab.is_scenario && !lab.is_troubleshooting {
                     self.progress
                         .record_lesson_concepts(&lab.lesson_id, &lab.commands_covered);
                 }
@@ -1045,6 +1111,7 @@ impl AppState {
             xp_gained,
             vfs_revision: self.vfs_revision,
             auto_snapshot,
+            troubleshooting_debrief,
         })
     }
 
@@ -1112,8 +1179,7 @@ impl AppState {
 
         self.restore_or_init_tabs(distro);
         self.sync_plugin_commands();
-        self.active_lab = None;
-        self.active_lab_checks.clear();
+        self.clear_active_lab();
         self.persist_meta();
         self.get_bootstrap_state()
     }
@@ -1177,6 +1243,8 @@ impl AppState {
                         item_id: ex.id.clone(),
                         is_challenge: false,
                         is_scenario: false,
+                        is_troubleshooting: false,
+                        category: String::new(),
                         difficulty,
                         scenario_context: None,
                         title: ex.title.clone(),
@@ -1187,6 +1255,10 @@ impl AppState {
                         commands_covered: lesson.commands_covered.clone(),
                         solution_explanation: ex.solution_explanation.clone(),
                         solution_commands: ex.solution_commands.clone(),
+                        root_cause: String::new(),
+                        why_solution_works: String::new(),
+                        prevention_tip: String::new(),
+                        pre_lab_snapshot_id: None,
                         hints_revealed: 0,
                     },
                     ex.setup_vfs.clone(),
@@ -1200,6 +1272,8 @@ impl AppState {
                     item_id: lesson.challenge.id.clone(),
                     is_challenge: true,
                     is_scenario: false,
+                    is_troubleshooting: false,
+                    category: String::new(),
                     difficulty,
                     scenario_context: None,
                     title: lesson.challenge.title.clone(),
@@ -1210,6 +1284,10 @@ impl AppState {
                     commands_covered: lesson.commands_covered.clone(),
                     solution_explanation: lesson.challenge.solution_explanation.clone(),
                     solution_commands: lesson.challenge.solution_commands.clone(),
+                    root_cause: String::new(),
+                    why_solution_works: String::new(),
+                    prevention_tip: String::new(),
+                    pre_lab_snapshot_id: None,
                     hints_revealed: 0,
                 },
                 lesson.challenge.setup_vfs.clone(),
@@ -1217,6 +1295,7 @@ impl AppState {
             ),
         };
 
+        self.shared_vfs.set_max_bytes(None);
         self.with_live_session(tab_id, |session| {
             apply_setup(session, &setup);
         })?;
@@ -1228,6 +1307,8 @@ impl AppState {
         self.active_lab_checks = checks;
         self.active_lab_started_at = Some(now_unix_secs());
         self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = None;
         Ok(lab)
     }
 
@@ -1247,6 +1328,8 @@ impl AppState {
             item_id: sc.id.clone(),
             is_challenge: true,
             is_scenario: true,
+            is_troubleshooting: false,
+            category: sc.track_id.clone(),
             difficulty: sc.difficulty.clone(),
             scenario_context: Some(sc.scenario.clone()),
             title: sc.title.clone(),
@@ -1257,11 +1340,16 @@ impl AppState {
             commands_covered: sc.commands_covered.clone(),
             solution_explanation: sc.solution_explanation.clone(),
             solution_commands: sc.solution_commands.clone(),
+            root_cause: String::new(),
+            why_solution_works: String::new(),
+            prevention_tip: String::new(),
+            pre_lab_snapshot_id: None,
             hints_revealed: 0,
         };
         let setup = sc.setup_vfs.clone();
         let checks = sc.checks.clone();
 
+        self.shared_vfs.set_max_bytes(None);
         self.with_live_session(tab_id, |session| {
             apply_setup(session, &setup);
         })?;
@@ -1273,7 +1361,144 @@ impl AppState {
         self.active_lab_checks = checks;
         self.active_lab_started_at = Some(now_unix_secs());
         self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = None;
         Ok(lab)
+    }
+
+    pub fn list_troubleshooting_scenarios(
+        &mut self,
+    ) -> Result<Vec<TroubleshootingScenarioCard>, String> {
+        let scenarios = self.catalog.troubleshooting_scenarios()?;
+        Ok(scenarios
+            .into_iter()
+            .map(|sc| TroubleshootingScenarioCard {
+                solved: self.progress.completed_troubleshooting.contains(&sc.id),
+                id: sc.id,
+                number: sc.number,
+                title: sc.title,
+                category: sc.category,
+                difficulty: sc.difficulty,
+                estimated_min: sc.estimated_min,
+                xp: sc.xp,
+                symptoms: sc.symptoms,
+                commands_covered: sc.commands_covered,
+                hint_count: sc.hints.len(),
+            })
+            .collect())
+    }
+
+    fn start_troubleshooting_with_snapshot(
+        &mut self,
+        tab_id: &str,
+        scenario_id: &str,
+        existing_snapshot_id: Option<String>,
+    ) -> Result<ActiveLab, String> {
+        let sc = self.catalog.get_troubleshooting_scenario(scenario_id)?;
+        let snapshot_id = match existing_snapshot_id {
+            Some(id) => Some(id),
+            None => self
+                .create_snapshot(
+                    tab_id,
+                    &format!("Pre-lab: {}", sc.title),
+                    "Automatic safety snapshot captured before starting a troubleshooting lab.",
+                    true,
+                    Some(format!("troubleshooting:{}", sc.id)),
+                )
+                .ok()
+                .map(|m| m.id),
+        };
+
+        let lab = ActiveLab {
+            lesson_id: "troubleshooting".into(),
+            lesson_title: format!("Fix This System #{}", sc.number),
+            item_id: sc.id.clone(),
+            is_challenge: true,
+            is_scenario: true,
+            is_troubleshooting: true,
+            category: sc.category.clone(),
+            difficulty: sc.difficulty.clone(),
+            scenario_context: Some(sc.symptoms.clone()),
+            title: sc.title.clone(),
+            prompt: sc.prompt.clone(),
+            expected_output: sc.expected_output.clone(),
+            hints: sc.hints.clone(),
+            xp: sc.xp,
+            commands_covered: sc.commands_covered.clone(),
+            // Never leak solutions or root cause before verification passes!
+            solution_explanation: String::new(),
+            solution_commands: Vec::new(),
+            root_cause: String::new(),
+            why_solution_works: String::new(),
+            prevention_tip: String::new(),
+            pre_lab_snapshot_id: snapshot_id,
+            hints_revealed: 0,
+        };
+        let hidden = TroubleshootingDebrief {
+            root_cause: sc.root_cause.clone(),
+            why_solution_works: sc.why_solution_works.clone(),
+            prevention_tip: sc.prevention_tip.clone(),
+            solution_commands: sc.solution_commands.clone(),
+        };
+        let setup = sc.setup_vfs.clone();
+        let checks = sc.checks.clone();
+
+        self.shared_vfs.set_max_bytes(None);
+        self.with_live_session(tab_id, |session| {
+            apply_setup(session, &setup);
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+
+        self.active_lab = Some(lab.clone());
+        self.active_lab_checks = checks;
+        self.active_lab_started_at = Some(now_unix_secs());
+        self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = Some(hidden);
+        Ok(lab)
+    }
+
+    pub fn start_troubleshooting_scenario(
+        &mut self,
+        tab_id: &str,
+        scenario_id: &str,
+    ) -> Result<ActiveLab, String> {
+        self.start_troubleshooting_with_snapshot(tab_id, scenario_id, None)
+    }
+
+    pub fn reset_troubleshooting_scenario(&mut self, tab_id: &str) -> Result<ActiveLab, String> {
+        let (scenario_id, snap_id) = match self.active_lab.as_ref() {
+            Some(lab) if lab.is_troubleshooting => {
+                (lab.item_id.clone(), lab.pre_lab_snapshot_id.clone())
+            }
+            _ => return Err("No active troubleshooting scenario to reset.".into()),
+        };
+        if let Some(ref sid) = snap_id {
+            let _ = self.restore_snapshot(tab_id, sid);
+        }
+        self.start_troubleshooting_with_snapshot(tab_id, &scenario_id, snap_id)
+    }
+
+    pub fn exit_troubleshooting_scenario(
+        &mut self,
+        tab_id: &str,
+        restore_snapshot: bool,
+    ) -> Result<Option<BootstrapState>, String> {
+        let snap_id = self
+            .active_lab
+            .as_ref()
+            .and_then(|l| l.pre_lab_snapshot_id.clone());
+        self.shared_vfs.set_max_bytes(None);
+        self.clear_active_lab();
+        if restore_snapshot {
+            if let Some(sid) = snap_id {
+                return self.restore_snapshot(tab_id, &sid).map(Some);
+            }
+        }
+        self.persist_shared_env();
+        Ok(None)
     }
 
     pub fn record_lab_hint(&mut self) -> Result<u32, String> {
@@ -1295,6 +1520,8 @@ impl AppState {
         self.active_lab_checks.clear();
         self.active_lab_started_at = None;
         self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = None;
     }
 
     // --- Live Visual Filesystem Explorer API (directly backed by `self.shared_vfs`) ---

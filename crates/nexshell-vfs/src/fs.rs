@@ -22,6 +22,8 @@ pub struct Vfs {
     pub distro_label: String,
     pub hostname: String,
     pub created_at: i64,
+    #[serde(default)]
+    max_bytes: Option<u64>,
 }
 
 impl Vfs {
@@ -48,7 +50,85 @@ impl Vfs {
             distro_label: distro_label.to_string(),
             hostname: hostname.to_string(),
             created_at: now,
+            max_bytes: None,
         }
+    }
+
+    /// Sets an optional simulated disk capacity limit in bytes (`None` means unlimited).
+    pub fn set_max_bytes(&mut self, max_bytes: Option<u64>) {
+        self.max_bytes = max_bytes;
+    }
+
+    /// Returns the configured simulated disk capacity limit in bytes, if any.
+    pub fn max_bytes(&self) -> Option<u64> {
+        self.max_bytes
+    }
+
+    fn check_quota(&self, delta_bytes: u64, path: &str) -> VfsResult<()> {
+        if let Some(limit) = self.max_bytes {
+            if delta_bytes > 0 {
+                let used = self.disk_usage_id(self.root_id);
+                if used.saturating_add(delta_bytes) > limit {
+                    return Err(VfsError::NoSpace {
+                        path: path.to_string(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Looks up simulated UID and GID from `/etc/passwd` and `/etc/group` with standard fallbacks.
+    pub fn lookup_uid_gid(&self, user: &str, group: Option<&str>) -> (u32, u32) {
+        let fallback_uid = |name: &str| match name {
+            "root" => 0,
+            "www-data" => 33,
+            "nobody" | "nogroup" => 65534,
+            _ => 1000,
+        };
+        let root = UserContext::root();
+        let passwd_uid = self
+            .read_to_string("/", "/etc/passwd", &root)
+            .ok()
+            .and_then(|text| {
+                text.lines().find_map(|line| {
+                    let mut parts = line.split(':');
+                    let name = parts.next()?;
+                    let _pw = parts.next()?;
+                    let uid: u32 = parts.next()?.parse().ok()?;
+                    let gid: u32 = parts.next()?.parse().ok()?;
+                    if name == user {
+                        Some((uid, gid))
+                    } else {
+                        None
+                    }
+                })
+            });
+        let (uid, default_gid) = passwd_uid.unwrap_or_else(|| {
+            let id = fallback_uid(user);
+            (id, id)
+        });
+        let gid = if let Some(gname) = group {
+            self.read_to_string("/", "/etc/group", &root)
+                .ok()
+                .and_then(|text| {
+                    text.lines().find_map(|line| {
+                        let mut parts = line.split(':');
+                        let name = parts.next()?;
+                        let _pw = parts.next()?;
+                        let gid: u32 = parts.next()?.parse().ok()?;
+                        if name == gname {
+                            Some(gid)
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .unwrap_or_else(|| fallback_uid(gname))
+        } else {
+            default_gid
+        };
+        (uid, gid)
     }
 
     fn alloc_id(&mut self) -> NodeId {
@@ -449,7 +529,7 @@ impl Vfs {
                 NodeKind::ProcVirtual(_) | NodeKind::SysVirtual(_) => {
                     return Err(VfsError::ReadOnlyFilesystem { path: resolved });
                 }
-                NodeKind::File { .. } => {
+                NodeKind::File { data: existing } => {
                     if !can_write(
                         user,
                         node.meta.mode,
@@ -459,6 +539,8 @@ impl Vfs {
                     ) {
                         return Err(VfsError::PermissionDenied { path: resolved });
                     }
+                    let delta = (data.len() as u64).saturating_sub(existing.len() as u64);
+                    self.check_quota(delta, &resolved)?;
                 }
                 NodeKind::Symlink { .. } => {}
             }
@@ -473,6 +555,7 @@ impl Vfs {
 
         let (parent_id, _parent_path, name) = self.resolve_parent_checked(cwd, &abs, user)?;
         self.require_dir_write(parent_id, &abs, user)?;
+        self.check_quota(data.len() as u64, &abs)?;
         let now = Self::now();
         let primary_group = user
             .groups
@@ -541,6 +624,7 @@ impl Vfs {
                     ) {
                         return Err(VfsError::PermissionDenied { path: resolved });
                     }
+                    self.check_quota(data.len() as u64, &resolved)?;
                 }
                 NodeKind::Symlink { .. } => {}
             }
@@ -568,18 +652,23 @@ impl Vfs {
         gid: u32,
     ) -> VfsResult<NodeId> {
         let root = UserContext::root();
+        let saved_quota = self.max_bytes.take();
         let (parent_path, _) = split_parent_name(abs_path);
-        self.mkdir_all("/", &parent_path, Mode::new(0o755), &root)?;
-        self.write_file("/", abs_path, data, &root)?;
-        let (id, _) = self.resolve_abs(abs_path, true, 0)?;
-        if let Some(node) = self.nodes.get_mut(&id) {
-            node.meta.mode = mode;
-            node.meta.owner = owner.to_string();
-            node.meta.group = group.to_string();
-            node.meta.uid = uid;
-            node.meta.gid = gid;
-        }
-        Ok(id)
+        let res = (|| {
+            self.mkdir_all("/", &parent_path, Mode::new(0o755), &root)?;
+            self.write_file("/", abs_path, data, &root)?;
+            let (id, _) = self.resolve_abs(abs_path, true, 0)?;
+            if let Some(node) = self.nodes.get_mut(&id) {
+                node.meta.mode = mode;
+                node.meta.owner = owner.to_string();
+                node.meta.group = group.to_string();
+                node.meta.uid = uid;
+                node.meta.gid = gid;
+            }
+            Ok(id)
+        })();
+        self.max_bytes = saved_quota;
+        res
     }
 
     /// Reads raw bytes from a file or virtual device/proc/sys node.
@@ -837,10 +926,23 @@ impl Vfs {
             });
         }
 
-        let cloned_id = self.clone_subtree(src_id, user, &src_abs)?;
-        // Attach cloned node to destination parent (overwriting non-dir target if exists)
         let (parent_id, _parent, name) = self.resolve_parent_checked("/", &target_abs, user)?;
         self.require_dir_write(parent_id, &target_abs, user)?;
+        let add_bytes = if src_node.kind.is_dir() {
+            self.disk_usage_id(src_id)
+        } else {
+            src_node.kind.size_bytes() as u64
+        };
+        let old_bytes = match self.nodes.get(&parent_id).map(|n| &n.kind) {
+            Some(NodeKind::Directory { children }) => children
+                .get(&name)
+                .map(|oid| self.disk_usage_id(*oid))
+                .unwrap_or(0),
+            _ => 0,
+        };
+        self.check_quota(add_bytes.saturating_sub(old_bytes), &target_abs)?;
+        let cloned_id = self.clone_subtree(src_id, user, &src_abs)?;
+        // Attach cloned node to destination parent (overwriting non-dir target if exists)
         let old_id = match self.nodes.get_mut(&parent_id).map(|n| &mut n.kind) {
             Some(NodeKind::Directory { children }) => children.insert(name, cloned_id),
             _ => return Err(VfsError::NotADirectory { path: target_abs }),
@@ -1176,17 +1278,32 @@ impl Vfs {
         group: Option<&str>,
         recursive: bool,
     ) -> VfsResult<()> {
+        let resolved_uid_gid = owner.map(|o| self.lookup_uid_gid(o, group));
+        let resolved_gid_only = if owner.is_none() {
+            group.map(|g| self.lookup_uid_gid("root", Some(g)).1)
+        } else {
+            None
+        };
         let children_ids: Vec<(String, NodeId)> = {
             let node = self.nodes.get_mut(&id).ok_or_else(|| VfsError::NotFound {
                 path: path.to_string(),
             })?;
             if let Some(o) = owner {
                 node.meta.owner = o.to_string();
-                node.meta.uid = if o == "root" { 0 } else { 1000 };
+                if let Some((uid, gid)) = resolved_uid_gid {
+                    node.meta.uid = uid;
+                    if group.is_some() {
+                        node.meta.gid = gid;
+                    }
+                }
             }
             if let Some(g) = group {
                 node.meta.group = g.to_string();
-                node.meta.gid = if g == "root" { 0 } else { 1000 };
+                if let Some((_, gid)) = resolved_uid_gid {
+                    node.meta.gid = gid;
+                } else if let Some(gid) = resolved_gid_only {
+                    node.meta.gid = gid;
+                }
             }
             node.meta.modified_at = Self::now();
             match &node.kind {

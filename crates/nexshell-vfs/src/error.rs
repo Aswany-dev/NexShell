@@ -30,6 +30,9 @@ pub enum VfsError {
     #[error("{path}: Read-only file system")]
     ReadOnlyFilesystem { path: String },
 
+    #[error("{path}: No space left on device")]
+    NoSpace { path: String },
+
     #[error("invalid mode: '{spec}'")]
     InvalidMode { spec: String },
 

@@ -88,6 +88,7 @@ interface Props {
   onQuickSnapshot: () => void;
   onResetVfs: () => void;
   onResetLab: () => void;
+  onRestoreExitLab?: () => void;
   onCloseLab: () => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenChallenges: () => void;
@@ -146,6 +147,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onQuickSnapshot,
   onResetVfs,
   onResetLab,
+  onRestoreExitLab,
   onCloseLab,
   onOpenLesson,
   onOpenChallenges,
@@ -574,6 +576,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
           assistantMode={assistantMode}
           onAssistantModeChange={onAssistantModeChange}
           onResetLab={onResetLab}
+          onRestoreExitLab={onRestoreExitLab}
           onClose={onCloseLab}
           onOpenLesson={onOpenLesson}
           onOpenChallenges={onOpenChallenges}

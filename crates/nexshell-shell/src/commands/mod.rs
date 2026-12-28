@@ -80,6 +80,33 @@ pub fn resolve_arg_path(session: &ShellSession, raw: &str) -> String {
     normalize_path(&session.cwd, &expanded)
 }
 
+fn command_in_path(session: &ShellSession, name: &str) -> bool {
+    let Some(spec) = crate::registry::find_command_spec(name) else {
+        return true; // Unknown commands fall through to normal "command not found"
+    };
+    if spec.is_builtin {
+        return true;
+    }
+    let path_val = session.env.get("PATH").map(String::as_str).unwrap_or("");
+    if path_val.is_empty() {
+        return false;
+    }
+    const STD_BIN_DIRS: &[&str] = &["/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"];
+    for raw_dir in path_val.split(':') {
+        let dir = raw_dir.trim().trim_end_matches('/');
+        if dir.is_empty() {
+            continue;
+        }
+        if STD_BIN_DIRS.contains(&dir) {
+            return true;
+        }
+        if session.vfs.exists("/", &format!("{}/{}", dir, name)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Central dispatcher routing a command name to its simulated implementation or executable VFS script.
 pub fn dispatch_command(
     session: &mut ShellSession,
@@ -88,9 +115,27 @@ pub fn dispatch_command(
     stdin: &str,
     depth: usize,
 ) -> CommandOutput {
+    dispatch_command_inner(session, name, args, stdin, depth, true)
+}
+
+fn dispatch_command_inner(
+    session: &mut ShellSession,
+    name: &str,
+    args: &[String],
+    stdin: &str,
+    depth: usize,
+    check_path: bool,
+) -> CommandOutput {
     // Executable script path inside VFS (e.g. ./script.sh or /home/learner/scripts/hello.sh)
     if name.contains('/') {
-        return run_vfs_executable(session, name, args, depth);
+        return run_vfs_executable(session, name, args, stdin, depth);
+    }
+
+    if check_path && !command_in_path(session, name) {
+        return CommandOutput::err(
+            format!("bash: {}: command not found (check $PATH)\n", name),
+            127,
+        );
     }
 
     match name {
@@ -224,12 +269,27 @@ fn run_vfs_executable(
     session: &mut ShellSession,
     raw_path: &str,
     args: &[String],
+    stdin: &str,
     depth: usize,
 ) -> CommandOutput {
     if depth >= 8 {
         return CommandOutput::err("bash: script recursion limit exceeded\n", 1);
     }
     let path = resolve_arg_path(session, raw_path);
+    const STD_BIN_PREFIXES: &[&str] = &["/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/"];
+    for prefix in STD_BIN_PREFIXES {
+        if let Some(cmd_name) = path.strip_prefix(prefix) {
+            if !cmd_name.contains('/') && crate::registry::is_known_command(cmd_name) {
+                let uninstalled_pkg = session.packages.available.contains_key(cmd_name)
+                    && !session.packages.is_installed(cmd_name);
+                if session.vfs.exists("/", &path)
+                    || ((*prefix == "/usr/bin/" || *prefix == "/bin/") && !uninstalled_pkg)
+                {
+                    return dispatch_command_inner(session, cmd_name, args, stdin, depth, false);
+                }
+            }
+        }
+    }
     let stat = match session.vfs.stat("/", &path) {
         Ok(s) => s,
         Err(e) => return CommandOutput::err(format!("bash: {}\n", e), 127),

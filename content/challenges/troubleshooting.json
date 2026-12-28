@@ -1,0 +1,534 @@
+[
+  {
+    "id": "ts-locked-deploy-script",
+    "number": 1,
+    "title": "Unexecutable Backup Script",
+    "category": "permissions",
+    "difficulty": "Beginner",
+    "estimated_min": 4,
+    "xp": 100,
+    "symptoms": "Nightly backup job reported `Permission denied` when attempting to run `/opt/ops/backup.sh`. No backup confirmation file `/tmp/backup.ok` was created.",
+    "prompt": "Investigate `/opt/ops/backup.sh`, fix its permissions so it can execute directly, and run it so `/tmp/backup.ok` is created containing `BACKUP_OK`.",
+    "expected_output": "`/opt/ops/backup.sh` is executable and `/tmp/backup.ok` contains `BACKUP_OK`.",
+    "commands_covered": ["ls", "chmod", "bash"],
+    "hints": [
+      "Run `ls -l /opt/ops/backup.sh` to inspect the current permission bits.",
+      "Add execute permission using `sudo chmod +x /opt/ops/backup.sh` (or `sudo chmod 755 /opt/ops/backup.sh` / `750`).",
+      "Execute `/opt/ops/backup.sh` directly to verify it produces `/tmp/backup.ok`."
+    ],
+    "root_cause": "The backup script had mode `0644`, which grants read/write access to root and read access to everyone else, but omits the execute (`x`) bit required by Linux to launch a file directly.",
+    "why_solution_works": "Setting the execute bit with `chmod +x` (or `755`/`750`) tells the kernel/shell loader that the file is runnable. Executing `/opt/ops/backup.sh` then writes `BACKUP_OK` to `/tmp/backup.ok`.",
+    "prevention_tip": "Track script permissions in Git (`git update-index --chmod=+x`) or enforce explicit `install -m 0755` steps during deployment.",
+    "solution_commands": [
+      "ls -l /opt/ops/backup.sh",
+      "sudo chmod +x /opt/ops/backup.sh",
+      "/opt/ops/backup.sh"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/opt/ops", "mode": "755", "owner": "root", "group": "root" },
+      {
+        "kind": "write_file",
+        "path": "/opt/ops/backup.sh",
+        "content": "#!/bin/bash\necho BACKUP_OK > /tmp/backup.ok\necho Backup completed successfully.\n",
+        "mode": "644"
+      },
+      { "kind": "remove_path", "path": "/tmp/backup.ok" }
+    ],
+    "checks": [
+      {
+        "kind": "any_of",
+        "label": "`/opt/ops/backup.sh` has execute permission (`+x`, `755`, or `750`)",
+        "rules": [
+          { "kind": "file_executable", "path": "/opt/ops/backup.sh" },
+          { "kind": "file_mode_one_of", "path": "/opt/ops/backup.sh", "values": ["755", "750", "700"] }
+        ]
+      },
+      { "kind": "file_contains", "path": "/tmp/backup.ok", "value": "BACKUP_OK" }
+    ]
+  },
+  {
+    "id": "ts-broken-config-symlink",
+    "number": 2,
+    "title": "Broken Configuration Symlink",
+    "category": "symlinks",
+    "difficulty": "Beginner",
+    "estimated_min": 5,
+    "xp": 110,
+    "symptoms": "NexApp fails on startup with `/etc/nexapp/current.conf: No such file or directory`, even though configuration files exist under `/opt/nexapp/`.",
+    "prompt": "Inspect `/etc/nexapp/current.conf` and `/opt/nexapp/`, then repair the symlink so `/etc/nexapp/current.conf` points to the live configuration file `/opt/nexapp/v2.conf`.",
+    "expected_output": "`/etc/nexapp/current.conf` is a valid symbolic link resolving to `/opt/nexapp/v2.conf`.",
+    "commands_covered": ["ls", "readlink", "ln", "rm"],
+    "hints": [
+      "Run `ls -la /etc/nexapp` and `ls -la /opt/nexapp` to compare the symlink target with available files.",
+      "Notice `/etc/nexapp/current.conf` still points at the deleted `v1.conf`.",
+      "Fix it with `sudo ln -sfn /opt/nexapp/v2.conf /etc/nexapp/current.conf` (or remove the old link and run `ln -s`)."
+    ],
+    "root_cause": "During a config upgrade, `/opt/nexapp/v1.conf` was replaced by `/opt/nexapp/v2.conf`, leaving `/etc/nexapp/current.conf` as a dangling symbolic link pointing to a non-existent target.",
+    "why_solution_works": "Replacing the link target with `ln -sfn` (or `rm` followed by `ln -s`) atomically updates the symlink metadata to reference `/opt/nexapp/v2.conf`, restoring path resolution for NexApp.",
+    "prevention_tip": "Always update versioned symlinks atomically with `ln -sfn` before pruning superseded target files.",
+    "solution_commands": [
+      "ls -la /etc/nexapp /opt/nexapp",
+      "readlink /etc/nexapp/current.conf",
+      "sudo ln -sfn /opt/nexapp/v2.conf /etc/nexapp/current.conf"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/etc/nexapp", "mode": "755" },
+      { "kind": "mkdir", "path": "/opt/nexapp", "mode": "755" },
+      { "kind": "remove_path", "path": "/opt/nexapp/v1.conf" },
+      { "kind": "write_file", "path": "/opt/nexapp/v2.conf", "content": "version=2\nport=8080\n", "mode": "644" },
+      { "kind": "create_symlink", "target": "/opt/nexapp/v1.conf", "link_path": "/etc/nexapp/current.conf" }
+    ],
+    "checks": [
+      { "kind": "symlink_valid", "path": "/etc/nexapp/current.conf" },
+      { "kind": "symlink_target", "path": "/etc/nexapp/current.conf", "value": "/opt/nexapp/v2.conf" }
+    ]
+  },
+  {
+    "id": "ts-missing-app-config",
+    "number": 3,
+    "title": "Missing Application Config File",
+    "category": "config",
+    "difficulty": "Beginner",
+    "estimated_min": 5,
+    "xp": 120,
+    "symptoms": "NexApp refuses to start because `/etc/nexapp/app.conf` is missing after a host maintenance pass. Check `/opt/nexapp/` for documentation.",
+    "prompt": "Read the specification in `/opt/nexapp/README.txt` and recreate `/etc/nexapp/app.conf` with the required settings.",
+    "expected_output": "`/etc/nexapp/app.conf` exists and contains both `PORT=8080` and `MODE=production`.",
+    "commands_covered": ["cat", "ls", "echo", "tee"],
+    "hints": [
+      "Read `/opt/nexapp/README.txt` using `cat /opt/nexapp/README.txt`.",
+      "Create `/etc/nexapp/app.conf` with the two required `KEY=VALUE` lines.",
+      "You can use `printf 'PORT=8080\\nMODE=production\\n' | sudo tee /etc/nexapp/app.conf` or `echo` redirections."
+    ],
+    "root_cause": "The required configuration file `/etc/nexapp/app.conf` was accidentally deleted and no template fallback existed at runtime.",
+    "why_solution_works": "Recreating `/etc/nexapp/app.conf` with the documented `PORT=8080` and `MODE=production` directives restores the exact environment parameters NexApp expects at startup.",
+    "prevention_tip": "Manage `/etc/` configs with declarative tooling (Ansible, Terraform, or versioned templates) and verify presence in pre-start checks.",
+    "solution_commands": [
+      "cat /opt/nexapp/README.txt",
+      "printf 'PORT=8080\\nMODE=production\\n' > /etc/nexapp/app.conf"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/etc/nexapp", "mode": "755" },
+      { "kind": "mkdir", "path": "/opt/nexapp", "mode": "755" },
+      { "kind": "remove_path", "path": "/etc/nexapp/app.conf" },
+      {
+        "kind": "write_file",
+        "path": "/opt/nexapp/README.txt",
+        "content": "NexApp Configuration Requirements\nFile: /etc/nexapp/app.conf\nRequired lines:\nPORT=8080\nMODE=production\n",
+        "mode": "644"
+      }
+    ],
+    "checks": [
+      { "kind": "file_exists", "value": "/etc/nexapp/app.conf" },
+      { "kind": "file_contains", "path": "/etc/nexapp/app.conf", "value": "PORT=8080" },
+      { "kind": "file_contains", "path": "/etc/nexapp/app.conf", "value": "MODE=production" }
+    ]
+  },
+  {
+    "id": "ts-stopped-nginx",
+    "number": 4,
+    "title": "Failed Web Server Unit",
+    "category": "services",
+    "difficulty": "Beginner",
+    "estimated_min": 5,
+    "xp": 120,
+    "symptoms": "Monitoring reports HTTP port 80 is unreachable on localhost. Web traffic is timing out.",
+    "prompt": "Check systemd unit status and logs to confirm which service failed, then restore `nginx.service` to active running state.",
+    "expected_output": "`nginx.service` is `active (running)`.",
+    "commands_covered": ["systemctl", "journalctl", "ss"],
+    "hints": [
+      "Inspect unit states with `systemctl status nginx` or `systemctl list-units`.",
+      "Review failure logs via `journalctl -u nginx`.",
+      "Bring the service back online with `sudo systemctl start nginx` (or `restart`)."
+    ],
+    "root_cause": "`nginx.service` exited abnormally with `exit-code` after a simulated reload, leaving systemd holding the unit in a `failed` state with no listener bound to port 80.",
+    "why_solution_works": "Running `systemctl start nginx` (or `restart`) clears the failed state flag, launches the simulated daemon, rebinds port 80, and logs the recovery event to the journal.",
+    "prevention_tip": "Always validate configuration with `nginx -t` before reloading and configure `Restart=on-failure` in critical systemd units.",
+    "solution_commands": [
+      "systemctl status nginx",
+      "journalctl -u nginx",
+      "sudo systemctl start nginx"
+    ],
+    "setup_vfs": [
+      { "kind": "set_service_failed", "service": "nginx.service", "reason": "exit-code" },
+      {
+        "kind": "add_journal_log",
+        "unit": "nginx.service",
+        "priority": "err",
+        "message": "nginx.service: Failed with result 'exit-code' after config reload."
+      }
+    ],
+    "checks": [
+      { "kind": "service_active", "value": "nginx.service" }
+    ]
+  },
+  {
+    "id": "ts-corrupted-path",
+    "number": 5,
+    "title": "Broken PATH Environment",
+    "category": "environment",
+    "difficulty": "Intermediate",
+    "estimated_min": 6,
+    "xp": 160,
+    "symptoms": "Standard commands like `ls`, `cat`, and `grep` suddenly return `command not found (check $PATH)`. Shell builtins still work.",
+    "prompt": "Inspect `$PATH`, restore standard binary directories (including `/usr/bin`), and verify by running an external utility such as `ls`.",
+    "expected_output": "`$PATH` contains `/usr/bin` and an external command (like `ls`, `cat`, `grep`, or `whoami`) executes cleanly.",
+    "commands_covered": ["echo", "export", "which", "ls"],
+    "hints": [
+      "External tools are broken, so use the shell builtin `echo $PATH` to inspect the current value.",
+      "You can also invoke binaries directly by absolute path, e.g. `/usr/bin/ls`.",
+      "Repair `PATH` with `export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, then run `ls`."
+    ],
+    "root_cause": "`PATH` was overwritten with `/opt/broken/bin`, stripping `/usr/bin` and `/bin` from command lookup. Shell builtins (`echo`, `export`, `cd`, `pwd`) remained unaffected because they run inside the shell itself.",
+    "why_solution_works": "Re-exporting `PATH` to include `/usr/bin` (and `/usr/local/bin:/bin:/usr/sbin:/sbin`) restores the directory search list the shell uses to resolve bare command names.",
+    "prevention_tip": "When adding custom directories to `PATH` in `.bashrc`, always append or prepend `$PATH` (`export PATH=\"$HOME/.local/bin:$PATH\"`) instead of replacing it.",
+    "solution_commands": [
+      "echo $PATH",
+      "export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+      "ls"
+    ],
+    "setup_vfs": [
+      { "kind": "set_env", "key": "PATH", "value": "/opt/broken/bin" }
+    ],
+    "checks": [
+      { "kind": "path_contains", "value": "/usr/bin" },
+      {
+        "kind": "any_of",
+        "label": "Verified an external command (`ls`, `cat`, `grep`, or `whoami`) runs again",
+        "rules": [
+          { "kind": "command_ever_used", "value": "ls" },
+          { "kind": "command_ever_used", "value": "cat" },
+          { "kind": "command_ever_used", "value": "grep" },
+          { "kind": "command_ever_used", "value": "whoami" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ts-ownership-lockout",
+    "number": 6,
+    "title": "Service Ownership & Mode Lockout",
+    "category": "ownership",
+    "difficulty": "Intermediate",
+    "estimated_min": 7,
+    "xp": 170,
+    "symptoms": "A security scanner reported unsafe permissions on `/srv/webapp/secret.key`, while the `www-data` worker cannot read `/srv/webapp/app.conf`.",
+    "prompt": "Reassign both files under `/srv/webapp/` to `www-data:www-data`, restrict `secret.key` to mode `600`, and make `app.conf` readable with mode `640` or `644`.",
+    "expected_output": "`secret.key` is `www-data:www-data` (`600`); `app.conf` is `www-data:www-data` (`640` or `644`).",
+    "commands_covered": ["ls", "chown", "chmod", "stat"],
+    "hints": [
+      "Inspect current metadata with `ls -la /srv/webapp`.",
+      "Use `sudo chown www-data:www-data /srv/webapp/app.conf /srv/webapp/secret.key`.",
+      "Apply least-privilege modes: `sudo chmod 600 /srv/webapp/secret.key` and `sudo chmod 640 /srv/webapp/app.conf` (or `644`)."
+    ],
+    "root_cause": "Both files were created as `root:root`. `app.conf` had mode `600` (blocking the `www-data` daemon), while `secret.key` was exposed at `777` (world-readable, writable, and executable).",
+    "why_solution_works": "Giving ownership to the service account (`www-data:www-data`) and tightening modes (`600` for secrets, `640`/`644` for config) enforces least privilege so the daemon works without exposing credentials.",
+    "prevention_tip": "Avoid `chmod 777` completely and pair automated secret provisioning with explicit `owner`, `group`, and `mode` attributes.",
+    "solution_commands": [
+      "ls -la /srv/webapp",
+      "sudo chown www-data:www-data /srv/webapp/app.conf /srv/webapp/secret.key",
+      "sudo chmod 600 /srv/webapp/secret.key",
+      "sudo chmod 640 /srv/webapp/app.conf"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/srv/webapp", "mode": "755", "owner": "root", "group": "root" },
+      {
+        "kind": "write_file",
+        "path": "/srv/webapp/secret.key",
+        "content": "NEXAPP_SIGNING_MATERIAL_SIM\n",
+        "mode": "777",
+        "owner": "root",
+        "group": "root"
+      },
+      {
+        "kind": "write_file",
+        "path": "/srv/webapp/app.conf",
+        "content": "worker_user=www-data\nworkers=4\n",
+        "mode": "600",
+        "owner": "root",
+        "group": "root"
+      }
+    ],
+    "checks": [
+      { "kind": "file_owner", "path": "/srv/webapp/secret.key", "value": "www-data" },
+      { "kind": "file_group", "path": "/srv/webapp/secret.key", "value": "www-data" },
+      { "kind": "file_mode", "path": "/srv/webapp/secret.key", "value": "600" },
+      { "kind": "file_owner", "path": "/srv/webapp/app.conf", "value": "www-data" },
+      { "kind": "file_group", "path": "/srv/webapp/app.conf", "value": "www-data" },
+      {
+        "kind": "any_of",
+        "label": "Permissions on `/srv/webapp/app.conf` are `640` or `644`",
+        "rules": [
+          { "kind": "file_mode", "path": "/srv/webapp/app.conf", "value": "640" },
+          { "kind": "file_mode", "path": "/srv/webapp/app.conf", "value": "644" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ts-disk-full-enospc",
+    "number": 7,
+    "title": "Disk Full (No Space Left)",
+    "category": "storage",
+    "difficulty": "Intermediate",
+    "estimated_min": 7,
+    "xp": 180,
+    "symptoms": "Writes are failing with `No space left on device`. Production database data in `/var/lib/nexapp/prod.db` must NOT be deleted.",
+    "prompt": "Check disk usage with `df -h` and `du`, remove stale crash dumps under `/var/tmp/`, preserve `/var/lib/nexapp/prod.db`, and record `OK` in `/tmp/disk_fixed.txt`.",
+    "expected_output": "Both crash dumps removed, `prod.db` untouched, free space restored, and `/tmp/disk_fixed.txt` contains `OK`.",
+    "commands_covered": ["df", "du", "find", "rm", "echo"],
+    "hints": [
+      "Run `df -h` to confirm the root volume is at `100%`, then inspect `/var/tmp` with `du -sh /var/tmp/*`.",
+      "Delete only `/var/tmp/crash_dump_1.bin` and `/var/tmp/crash_dump_2.bin`.",
+      "Once space is freed, run `echo OK > /tmp/disk_fixed.txt`."
+    ],
+    "root_cause": "Two orphaned crash dump files in `/var/tmp/` consumed the remaining simulated disk quota (`ENOSPC`), preventing any new file allocations or log writes.",
+    "why_solution_works": "Locating and removing temporary dumps reclaims disk blocks without touching live stateful data in `/var/lib/nexapp/prod.db`, dropping filesystem utilization so writes succeed again.",
+    "prevention_tip": "Configure logrotate, tmpfiles cleanup timers, and disk utilization alerts at 80% warning / 90% critical.",
+    "solution_commands": [
+      "df -h",
+      "du -sh /var/tmp/*",
+      "sudo rm /var/tmp/crash_dump_1.bin /var/tmp/crash_dump_2.bin",
+      "echo OK > /tmp/disk_fixed.txt"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/var/lib/nexapp", "mode": "755" },
+      { "kind": "write_file", "path": "/var/lib/nexapp/prod.db", "content": "PROD_RECORDS_OK\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/disk_fixed.txt" },
+      {
+        "kind": "write_file",
+        "path": "/var/tmp/crash_dump_1.bin",
+        "content": "CRASH_DUMP_SEGMENT_01_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_02_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_03_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_04_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_05_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_06_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_07_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_08_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_09_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_10_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_11_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_12_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_13_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_14_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_15_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_16_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_17_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_18_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_19_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_20_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_21_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_22_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_23_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_24_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_25_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_26_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_27_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_28_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_29_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_30_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_31_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_32_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_33_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_34_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_35_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_36_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_37_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_38_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_39_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_40_0000000000000000000000000000000000000000000000000000000000\n",
+        "mode": "644"
+      },
+      {
+        "kind": "write_file",
+        "path": "/var/tmp/crash_dump_2.bin",
+        "content": "CRASH_DUMP_SEGMENT_01_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_02_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_03_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_04_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_05_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_06_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_07_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_08_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_09_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_10_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_11_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_12_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_13_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_14_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_15_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_16_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_17_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_18_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_19_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_20_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_21_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_22_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_23_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_24_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_25_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_26_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_27_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_28_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_29_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_30_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_31_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_32_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_33_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_34_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_35_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_36_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_37_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_38_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_39_0000000000000000000000000000000000000000000000000000000000\nCRASH_DUMP_SEGMENT_40_0000000000000000000000000000000000000000000000000000000000\n",
+        "mode": "644"
+      },
+      { "kind": "set_disk_capacity", "extra_headroom_bytes": 0 }
+    ],
+    "checks": [
+      { "kind": "file_not_exists", "value": "/var/tmp/crash_dump_1.bin" },
+      { "kind": "file_not_exists", "value": "/var/tmp/crash_dump_2.bin" },
+      { "kind": "file_exists", "value": "/var/lib/nexapp/prod.db" },
+      { "kind": "disk_free_above", "min_bytes": 4096 },
+      { "kind": "file_contains", "path": "/tmp/disk_fixed.txt", "value": "OK" }
+    ]
+  },
+  {
+    "id": "ts-misconfigured-env",
+    "number": 8,
+    "title": "Misconfigured App Environment",
+    "category": "environment",
+    "difficulty": "Intermediate",
+    "estimated_min": 6,
+    "xp": 160,
+    "symptoms": "Workers report connecting to the wrong database endpoint and running in a broken environment mode. Compare your active session variables against `/etc/nexapp/env.spec`.",
+    "prompt": "Inspect `env` and `/etc/nexapp/env.spec`, then export the correct `APP_ENV` and `DB_HOST` values in the current session.",
+    "expected_output": "`$APP_ENV=production` and `$DB_HOST=10.10.0.10`.",
+    "commands_covered": ["env", "cat", "export"],
+    "hints": [
+      "Run `cat /etc/nexapp/env.spec` to see the expected values.",
+      "Compare with `env` or `echo $APP_ENV $DB_HOST`.",
+      "Fix both with `export APP_ENV=production` and `export DB_HOST=10.10.0.10`."
+    ],
+    "root_cause": "Stale debug values (`APP_ENV=broken`, `DB_HOST=127.0.0.99`) were exported into the session, overriding the production contract documented in `/etc/nexapp/env.spec`.",
+    "why_solution_works": "Using `export` updates the live environment variables inherited by every command and script executed from the shell session.",
+    "prevention_tip": "Validate required runtime environment variables at startup and fail fast when unexpected values are supplied.",
+    "solution_commands": [
+      "cat /etc/nexapp/env.spec",
+      "export APP_ENV=production",
+      "export DB_HOST=10.10.0.10"
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/etc/nexapp", "mode": "755" },
+      { "kind": "write_file", "path": "/etc/nexapp/env.spec", "content": "APP_ENV=production\nDB_HOST=10.10.0.10\n", "mode": "644" },
+      { "kind": "set_env", "key": "APP_ENV", "value": "broken" },
+      { "kind": "set_env", "key": "DB_HOST", "value": "127.0.0.99" }
+    ],
+    "checks": [
+      { "kind": "env_equals", "key": "APP_ENV", "value": "production" },
+      { "kind": "env_equals", "key": "DB_HOST", "value": "10.10.0.10" }
+    ]
+  },
+  {
+    "id": "ts-multi-fault-web-outage",
+    "number": 9,
+    "title": "Multi-Fault Web Stack Outage",
+    "category": "services",
+    "difficulty": "Advanced",
+    "estimated_min": 10,
+    "xp": 240,
+    "symptoms": "Production web traffic is completely down. `nginx.service` failed to start after a botched deployment touched site links and web root files.",
+    "prompt": "Triage `nginx.service` logs, repair the broken site symlink under `/etc/nginx/sites-enabled/default`, restore readable permissions (`644`) on `/var/www/html/index.html`, and bring `nginx.service` back online.",
+    "expected_output": "`/etc/nginx/sites-enabled/default` resolves cleanly to `/etc/nginx/sites-available/default`, `/var/www/html/index.html` is mode `644`, and `nginx.service` is active.",
+    "commands_covered": ["systemctl", "journalctl", "ls", "ln", "chmod"],
+    "hints": [
+      "Run `journalctl -u nginx` and `ls -la /etc/nginx/sites-enabled /var/www/html`.",
+      "Repoint the symlink: `sudo ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default`.",
+      "Fix index permissions: `sudo chmod 644 /var/www/html/index.html` and start nginx with `sudo systemctl start nginx`."
+    ],
+    "root_cause": "Three compounding faults occurred during rollout: a dangling site-enabled symlink, overly restrictive `0600 root:root` permissions on `index.html`, and a failed `nginx.service` unit.",
+    "why_solution_works": "Repairing the configuration symlink, restoring `0644` readability for worker processes, and restarting systemd clears every blocker in dependency order.",
+    "prevention_tip": "Use atomic symlink swaps, CI permission linting, and post-deploy smoke checks (`curl -f http://localhost`).",
+    "solution_commands": [
+      "journalctl -u nginx",
+      "sudo ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default",
+      "sudo chmod 644 /var/www/html/index.html",
+      "sudo systemctl start nginx"
+    ],
+    "setup_vfs": [
+      { "kind": "remove_path", "path": "/etc/nginx/sites-enabled/default" },
+      {
+        "kind": "create_symlink",
+        "target": "/etc/nginx/sites-available/missing-site",
+        "link_path": "/etc/nginx/sites-enabled/default"
+      },
+      {
+        "kind": "write_file",
+        "path": "/var/www/html/index.html",
+        "content": "<h1>Service Recovered</h1>\n",
+        "mode": "600",
+        "owner": "root",
+        "group": "root"
+      },
+      { "kind": "set_service_failed", "service": "nginx.service", "reason": "exit-code" },
+      {
+        "kind": "add_journal_log",
+        "unit": "nginx.service",
+        "priority": "err",
+        "message": "open() \"/etc/nginx/sites-enabled/default\" failed (2: No such file or directory)"
+      },
+      {
+        "kind": "add_journal_log",
+        "unit": "nginx.service",
+        "priority": "err",
+        "message": "open() \"/var/www/html/index.html\" failed (13: Permission denied)"
+      }
+    ],
+    "checks": [
+      { "kind": "symlink_valid", "path": "/etc/nginx/sites-enabled/default" },
+      { "kind": "file_mode", "path": "/var/www/html/index.html", "value": "644" },
+      { "kind": "service_active", "value": "nginx.service" }
+    ]
+  },
+  {
+    "id": "ts-missing-package-tool",
+    "number": 10,
+    "title": "Missing Diagnostic Package",
+    "category": "packages",
+    "difficulty": "Advanced",
+    "estimated_min": 6,
+    "xp": 220,
+    "symptoms": "An operations audit script failed because the `tree` utility is not installed in this distro environment.",
+    "prompt": "Identify the active distribution's package manager (`apt`, `pacman`, or `dnf`), search/verify availability of `tree`, and install it cleanly.",
+    "expected_output": "Package `tree` is installed in the simulated package database.",
+    "commands_covered": ["cat", "apt", "pacman", "dnf"],
+    "hints": [
+      "Check `/etc/os-release` if you're unsure which package manager this distro uses.",
+      "Ubuntu/Kali/Debian: `sudo apt install -y tree` · Arch: `sudo pacman -S tree` · Fedora: `sudo dnf install -y tree`."
+    ],
+    "root_cause": "Minimal container and server images omit convenience utilities like `tree` to reduce attack surface and image size.",
+    "why_solution_works": "Using the distro's native package manager installs `tree` cleanly into the simulated package database and registers its binary under `/usr/bin/tree`.",
+    "prevention_tip": "Document runtime CLI dependencies in provisioning manifests so fresh hosts install required tools automatically.",
+    "solution_commands": [
+      "cat /etc/os-release",
+      "sudo apt install -y tree"
+    ],
+    "setup_vfs": [
+      { "kind": "remove_package", "package": "tree" }
+    ],
+    "checks": [
+      { "kind": "package_installed", "value": "tree" }
+    ]
+  },
+  {
+    "id": "ts-hosts-and-listener-mismatch",
+    "number": 11,
+    "title": "Local Hostname & Listener Failure",
+    "category": "network",
+    "difficulty": "Advanced",
+    "estimated_min": 8,
+    "xp": 240,
+    "symptoms": "Internal health checks to `api.internal` fail to resolve, and probes to `http://localhost` show no listening HTTP service.",
+    "prompt": "Inspect `/etc/hosts` and listening ports (`ss -tuln`). Add `127.0.0.1 api.internal` to `/etc/hosts`, start `nginx.service`, and save the output of `curl -I http://localhost` to `/tmp/api_health.txt`.",
+    "expected_output": "`/etc/hosts` maps `127.0.0.1` to `api.internal`, `nginx.service` is active, and `/tmp/api_health.txt` contains `200` or `OK`.",
+    "commands_covered": ["cat", "ss", "systemctl", "curl", "echo"],
+    "hints": [
+      "Check `/etc/hosts` and `ss -tuln` to see both the missing host entry and missing port 80 listener.",
+      "Append the host mapping: `echo '127.0.0.1 api.internal' | sudo tee -a /etc/hosts`.",
+      "Start the web listener (`sudo systemctl start nginx`) and probe: `curl -I http://localhost > /tmp/api_health.txt`."
+    ],
+    "root_cause": "The local `/etc/hosts` file lost the `api.internal` loopback mapping, and `nginx.service` was stopped so port 80 had no active listener.",
+    "why_solution_works": "Restoring the static loopback mapping in `/etc/hosts` fixes local name resolution, starting `nginx` binds TCP port 80, and `curl -I` confirms an HTTP 200 response.",
+    "prevention_tip": "Prefer managed internal DNS records over manual `/etc/hosts` edits and monitor both DNS resolution and HTTP readiness endpoints.",
+    "solution_commands": [
+      "ss -tuln",
+      "echo '127.0.0.1 api.internal' | sudo tee -a /etc/hosts",
+      "sudo systemctl start nginx",
+      "curl -I http://localhost > /tmp/api_health.txt"
+    ],
+    "setup_vfs": [
+      { "kind": "stop_service", "service": "nginx.service" },
+      { "kind": "remove_path", "path": "/tmp/api_health.txt" },
+      {
+        "kind": "write_file",
+        "path": "/etc/hosts",
+        "content": "127.0.0.1 localhost\n::1 localhost ip6-localhost\n",
+        "mode": "644",
+        "owner": "root",
+        "group": "root"
+      }
+    ],
+    "checks": [
+      { "kind": "file_regex", "path": "/etc/hosts", "value": "127\\.0\\.0\\.1\\s+.*api\\.internal" },
+      { "kind": "service_active", "value": "nginx.service" },
+      { "kind": "file_contains_any", "path": "/tmp/api_health.txt", "values": ["200", "OK"] }
+    ]
+  },
+  {
+    "id": "ts-runaway-process-and-lockfile",
+    "number": 12,
+    "title": "Runaway Worker & Stale Lockfile",
+    "category": "processes",
+    "difficulty": "Advanced",
+    "estimated_min": 8,
+    "xp": 250,
+    "symptoms": "Scheduled jobs stopped executing. `cron.service` logs mention a stale lockfile while a stuck sync worker remains active in the process table.",
+    "prompt": "Find and terminate the stuck `stuck_sync.py` worker process, remove the stale `/var/run/nexsync.lock` file, and restart `cron.service`.",
+    "expected_output": "`stuck_sync.py` is stopped, `/var/run/nexsync.lock` is removed, and `cron.service` is active.",
+    "commands_covered": ["ps", "grep", "kill", "pkill", "rm", "systemctl", "journalctl"],
+    "hints": [
+      "Run `ps aux | grep stuck_sync` and `journalctl -u cron` to inspect the incident.",
+      "Stop the worker via `pkill stuck_sync` or `kill <PID>`.",
+      "Remove `/var/run/nexsync.lock` and start `cron.service` with `sudo systemctl start cron`."
+    ],
+    "root_cause": "A hung background sync worker left `/var/run/nexsync.lock` behind, blocking `cron.service` from launching new scheduled sync runs.",
+    "why_solution_works": "Terminating the stuck process prevents concurrent corruption, removing the orphaned lockfile clears the guard condition, and restarting `cron` resumes scheduled tasks.",
+    "prevention_tip": "Use `flock` kernel file locks instead of plain PID files so locks release automatically if a process crashes.",
+    "solution_commands": [
+      "ps aux | grep stuck_sync",
+      "pkill stuck_sync",
+      "sudo rm /var/run/nexsync.lock",
+      "sudo systemctl start cron"
+    ],
+    "setup_vfs": [
+      { "kind": "spawn_process", "user": "learner", "command": "python3 /opt/worker/stuck_sync.py" },
+      { "kind": "write_file", "path": "/var/run/nexsync.lock", "content": "pid=stuck\n", "mode": "644" },
+      { "kind": "stop_service", "service": "cron.service" },
+      {
+        "kind": "add_journal_log",
+        "unit": "cron.service",
+        "priority": "err",
+        "message": "nexsync lockfile /var/run/nexsync.lock detected; scheduler halted."
+      }
+    ],
+    "checks": [
+      { "kind": "process_absent", "value": "stuck_sync.py" },
+      { "kind": "file_not_exists", "value": "/var/run/nexsync.lock" },
+      { "kind": "service_active", "value": "cron.service" }
+    ]
+  }
+]

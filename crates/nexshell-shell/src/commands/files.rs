@@ -286,6 +286,7 @@ pub fn cmd_ln(session: &mut ShellSession, args: &[String]) -> CommandOutput {
                 match c {
                     's' => symbolic = true,
                     'f' => force = true,
+                    'n' => {}
                     _ => return CommandOutput::err(format!("ln: invalid option -- '{}'\n", c), 1),
                 }
             }
