@@ -267,4 +267,6 @@ export const api = {
     }),
   gitLabMergePr: (tabId: string, repoPath: string, prId: number) =>
     call<import('./types').GitLabSnapshot>('git_lab_merge_pr', { tabId, repoPath, prId }),
+  getKernelExplorer: (tabId: string) =>
+    call<import('./types').KernelExplorerSnapshot>('get_kernel_explorer', { tabId }),
 };

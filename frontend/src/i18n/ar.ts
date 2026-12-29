@@ -696,6 +696,16 @@ export const AR_DICT: Record<I18nKey, string> = {
   'gitlab.prCreated': 'تم فتح طلب دمج محاكى.',
   'gitlab.prMerged': 'تم دمج طلب الدمج في الفرع الهدف.',
   'gitlab.cli': 'واجهة Git',
+
+  // Kernel & System Architecture Explorer (Phase 17)
+  'labs.tabKernel': 'مستكشف النواة',
+  'kernel.simBanner': 'مستكشف تعليمي لمعمارية Linux — يقرأ نظام الملفات والعمليات والخدمات المحاكاة في NexShell ولا يتفاعل مع نواة جهازك الحقيقي.',
+  'kernel.depth': 'مستوى التفاصيل',
+  'kernel.beginner': 'مبتدئ',
+  'kernel.deepDive': 'متقدم',
+  'kernel.stack': 'طبقات المعمارية',
+  'kernel.syscallFlow': 'مستكشف تدفق نداءات النظام (Syscalls)',
+  'kernel.liveState': 'حالة النواة المحاكاة الحية',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

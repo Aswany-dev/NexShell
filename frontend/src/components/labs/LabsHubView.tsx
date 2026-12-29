@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { Box, FlaskConical, GitBranch, KeyRound, Network } from 'lucide-react';
+import { Box, Cpu, FlaskConical, GitBranch, KeyRound, Network } from 'lucide-react';
 import type { DistroId } from '../../api/types';
 import { useI18n } from '../../i18n/context';
 import { DockerPlaygroundPanel } from './DockerPlaygroundPanel';
 import { GitLabPanel } from './GitLabPanel';
+import { KernelExplorerPanel } from './KernelExplorerPanel';
 import { NetworkLabPanel } from './NetworkLabPanel';
 import { SshLabPanel } from './SshLabPanel';
 
-export type LabTabId = 'network' | 'docker' | 'ssh' | 'git';
+export type LabTabId = 'network' | 'docker' | 'ssh' | 'git' | 'kernel';
 
 interface Props {
   tabId: string;
@@ -82,6 +83,16 @@ export const LabsHubView: React.FC<Props> = ({
             <GitBranch size={14} />
             <span>{t('labs.tabGit')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'kernel'}
+            className={`lab-tab ${activeTab === 'kernel' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('kernel')}
+          >
+            <Cpu size={14} />
+            <span>{t('labs.tabKernel')}</span>
+          </button>
         </div>
       </header>
 
@@ -124,6 +135,14 @@ export const LabsHubView: React.FC<Props> = ({
             onVfsMutated={onVfsMutated}
             onRunInTerminal={onRunInTerminal}
             notify={notify}
+          />
+        )}
+        {activeTab === 'kernel' && (
+          <KernelExplorerPanel
+            tabId={tabId}
+            distroId={distroId}
+            vfsRevision={vfsRevision}
+            onRunInTerminal={onRunInTerminal}
           />
         )}
       </div>

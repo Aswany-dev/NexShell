@@ -4592,6 +4592,128 @@ impl AppState {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KernelExplorerSnapshot {
+    pub hostname: String,
+    pub distro_name: String,
+    pub kernel_sim_version: String,
+    pub uptime_secs: u64,
+    pub process_count: usize,
+    pub running_processes: usize,
+    pub active_services: usize,
+    pub failed_services: usize,
+    pub vfs_node_count: usize,
+    pub vfs_file_count: usize,
+    pub vfs_dir_count: usize,
+    pub vfs_symlink_count: usize,
+    pub vfs_device_count: usize,
+    pub net_interface_count: usize,
+    pub net_route_count: usize,
+    pub mem_total_mb: f32,
+    pub mem_used_mb: f32,
+    pub proc_meminfo_excerpt: String,
+    pub eth0_operstate: String,
+    pub top_processes: Vec<(u32, u32, String, String, f32, f32)>,
+}
+
+impl AppState {
+    pub fn get_kernel_explorer(&self, tab_id: &str) -> Result<KernelExplorerSnapshot, String> {
+        let session = self
+            .tabs
+            .get(tab_id)
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+        let root = UserContext::root();
+        let (vfs_file_count, vfs_dir_count, vfs_symlink_count, vfs_device_count) =
+            self.shared_vfs.node_kind_counts();
+
+        let mut procs = self.shared_processes.processes.clone();
+        procs.sort_by(|a, b| {
+            b.cpu
+                .partial_cmp(&a.cpu)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.pid.cmp(&b.pid))
+        });
+        let running_processes = procs.iter().filter(|p| p.stat.starts_with('R')).count();
+        let mem_total_mb = 8000.0_f32;
+        let proc_rss_mb: f32 = procs.iter().map(|p| p.rss_kb as f32 / 1024.0).sum();
+        let mem_used_mb = (proc_rss_mb + 1280.0).min(mem_total_mb);
+
+        let top_processes = procs
+            .iter()
+            .take(8)
+            .map(|p| {
+                (
+                    p.pid,
+                    p.ppid,
+                    p.user.clone(),
+                    p.command.clone(),
+                    p.cpu,
+                    p.mem,
+                )
+            })
+            .collect();
+
+        let active_services = self
+            .shared_services
+            .units
+            .values()
+            .filter(|u| u.active)
+            .count();
+        let failed_services = self
+            .shared_services
+            .units
+            .values()
+            .filter(|u| u.failed)
+            .count();
+
+        let proc_meminfo_excerpt = self
+            .shared_vfs
+            .read_to_string("/", "/proc/meminfo", &root)
+            .map(|s| s.lines().take(5).collect::<Vec<_>>().join("\n"))
+            .unwrap_or_else(|_| {
+                format!(
+                    "MemTotal:       {} kB\nMemAvailable:   {} kB",
+                    (mem_total_mb * 1024.0) as u64,
+                    ((mem_total_mb - mem_used_mb).max(0.0) * 1024.0) as u64
+                )
+            });
+
+        let eth0_operstate = self
+            .shared_vfs
+            .read_to_string("/", "/sys/class/net/eth0/operstate", &root)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| {
+                self.shared_network
+                    .iface("eth0")
+                    .map(|i| i.state.to_ascii_lowercase())
+                    .unwrap_or_else(|| "unknown".into())
+            });
+
+        Ok(KernelExplorerSnapshot {
+            hostname: session.profile.hostname.clone(),
+            distro_name: session.profile.name.clone(),
+            kernel_sim_version: "6.8.0-nexshell-sim x86_64".into(),
+            uptime_secs: ((now_unix_secs() - self.shared_vfs.created_at).max(60) as u64) + 5220,
+            process_count: procs.len(),
+            running_processes,
+            active_services,
+            failed_services,
+            vfs_node_count: self.shared_vfs.node_count(),
+            vfs_file_count,
+            vfs_dir_count,
+            vfs_symlink_count,
+            vfs_device_count,
+            net_interface_count: self.shared_network.interfaces.len(),
+            net_route_count: self.shared_network.routes.len(),
+            mem_total_mb,
+            mem_used_mb,
+            proc_meminfo_excerpt,
+            eth0_operstate,
+            top_processes,
+        })
+    }
+}
+
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
     let raw = fs::read(path).ok()?;
     serde_json::from_slice(&raw).ok()

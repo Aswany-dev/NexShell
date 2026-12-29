@@ -150,6 +150,7 @@ fn main() {
             commands::git_lab_setup_scenario,
             commands::git_lab_create_pr,
             commands::git_lab_merge_pr,
+            commands::get_kernel_explorer,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

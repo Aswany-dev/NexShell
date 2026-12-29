@@ -694,6 +694,16 @@ export const EN_DICT = {
   'gitlab.prCreated': 'Simulated pull request opened.',
   'gitlab.prMerged': 'Pull request merged into target branch.',
   'gitlab.cli': 'Git CLI',
+
+  // Kernel & System Architecture Explorer (Phase 17)
+  'labs.tabKernel': 'Kernel Explorer',
+  'kernel.simBanner': "Educational Linux Internals Explorer — reads NexShell's simulated VFS, process table, and services; never interacts with your host OS kernel.",
+  'kernel.depth': 'Detail Level',
+  'kernel.beginner': 'Beginner',
+  'kernel.deepDive': 'Deep Dive',
+  'kernel.stack': 'Architecture Stack',
+  'kernel.syscallFlow': 'Interactive Syscall Flow Explorer',
+  'kernel.liveState': 'Live Simulated Kernel State',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

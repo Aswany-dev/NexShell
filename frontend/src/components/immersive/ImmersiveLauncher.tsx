@@ -182,7 +182,7 @@ export const ImmersiveLauncher: React.FC<Props> = ({
       shortcut: 'Lab',
       icon: FlaskConical,
       tone: 'accent',
-      meta: '4 Labs',
+      meta: '5 Labs',
       action: () => onOpenView('labs'),
     },
     {

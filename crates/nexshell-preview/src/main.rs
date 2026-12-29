@@ -749,6 +749,11 @@ async fn main() {
                 app.git_lab_merge_pr(tid, repo, pr_id)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_kernel_explorer" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_kernel_explorer(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

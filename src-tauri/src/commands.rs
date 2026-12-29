@@ -922,3 +922,11 @@ pub async fn git_lab_merge_pr(
         .await
         .git_lab_merge_pr(&tab_id, &repo_path, pr_id)
 }
+
+#[tauri::command]
+pub async fn get_kernel_explorer(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::KernelExplorerSnapshot, String> {
+    state.lock().await.get_kernel_explorer(&tab_id)
+}

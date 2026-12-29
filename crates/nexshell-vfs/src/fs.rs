@@ -1653,4 +1653,18 @@ impl Vfs {
     pub fn node_count(&self) -> usize {
         self.nodes.len()
     }
+
+    /// Returns `(files, directories, symlinks, devices_and_virtual)` counts in the VFS.
+    pub fn node_kind_counts(&self) -> (usize, usize, usize, usize) {
+        let (mut files, mut dirs, mut symlinks, mut special) = (0usize, 0usize, 0usize, 0usize);
+        for node in self.nodes.values() {
+            match node.kind {
+                NodeKind::File { .. } => files += 1,
+                NodeKind::Directory { .. } => dirs += 1,
+                NodeKind::Symlink { .. } => symlinks += 1,
+                _ => special += 1,
+            }
+        }
+        (files, dirs, symlinks, special)
+    }
 }

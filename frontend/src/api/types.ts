@@ -1360,3 +1360,27 @@ export interface GitLabSnapshot {
   last_stderr: string;
   last_exit_code: number;
 }
+
+// Kernel & System Architecture Explorer (Phase 17)
+export interface KernelExplorerSnapshot {
+  hostname: string;
+  distro_name: string;
+  kernel_sim_version: string;
+  uptime_secs: number;
+  process_count: number;
+  running_processes: number;
+  active_services: number;
+  failed_services: number;
+  vfs_node_count: number;
+  vfs_file_count: number;
+  vfs_dir_count: number;
+  vfs_symlink_count: number;
+  vfs_device_count: number;
+  net_interface_count: number;
+  net_route_count: number;
+  mem_total_mb: number;
+  mem_used_mb: number;
+  proc_meminfo_excerpt: string;
+  eth0_operstate: string;
+  top_processes: Array<[number, number, string, string, number, number]>;
+}
