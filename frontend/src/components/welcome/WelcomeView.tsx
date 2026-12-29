@@ -35,6 +35,7 @@ import { BrandMark } from '../ui/BrandMark';
 import { Button } from '../ui/Button';
 import { ProgressBar } from '../ui/ProgressBar';
 import { Switch } from '../ui/Switch';
+import { DailyMissionsPanel } from '../academy/DailyMissionsPanel';
 
 interface OnboardingProps {
   mode: 'onboarding';
@@ -65,6 +66,7 @@ interface HomeProps {
   onOpenChallenges: () => void;
   onOpenPlayground: () => void;
   onOpenDocs: () => void;
+  onStartDailyMission?: (missionId: string) => void;
   onEnterImmersive?: () => void;
 }
 
@@ -116,6 +118,7 @@ export const WelcomeView: React.FC<Props> = (props) => {
       onOpenChallenges,
       onOpenPlayground,
       onOpenDocs,
+      onStartDailyMission,
       onEnterImmersive,
     } = props;
 
@@ -236,6 +239,14 @@ export const WelcomeView: React.FC<Props> = (props) => {
               </div>
             </div>
           </div>
+
+          {onStartDailyMission && (
+            <DailyMissionsPanel
+              compact
+              onStartMission={onStartDailyMission}
+              refreshKey={progress.xp}
+            />
+          )}
 
           <div className="home-quick-row">
             <button type="button" className="home-quick-tile" onClick={onOpenChallenges}>

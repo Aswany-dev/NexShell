@@ -574,6 +574,19 @@ export const EN_DICT = {
   'boot.launching': 'Entering Immersive Desktop',
   'boot.disclaimer': 'Educational simulation only — not a real host Linux kernel boot.',
   'boot.skip': 'Skip (Esc)',
+
+  // Daily Linux Missions (Phase 10)
+  'mission.tab': 'Daily Missions',
+  'mission.badge': 'Daily Mission',
+  'mission.title': 'Daily Linux Missions',
+  'mission.subtitle': 'Three validated hands-on scenarios rotated daily across Beginner, Intermediate, and Advanced tiers.',
+  'mission.loading': 'Loading today’s missions...',
+  'mission.today': 'today',
+  'mission.streak': 'streak',
+  'mission.primer': 'Concept Primer',
+  'mission.start': 'Start Mission',
+  'mission.replay': 'Replay',
+  'mission.speedTarget': 'Speed target ≤ {secs}s',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

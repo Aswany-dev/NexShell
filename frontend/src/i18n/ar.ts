@@ -576,6 +576,19 @@ export const AR_DICT: Record<I18nKey, string> = {
   'boot.launching': 'الدخول إلى سطح المكتب الغامر',
   'boot.disclaimer': 'محاكاة تعليمية فقط — ليس إقلاع نواة لينكس حقيقية على جهازك.',
   'boot.skip': 'تخطي (Esc)',
+
+  // Daily Linux Missions (Phase 10)
+  'mission.tab': 'المهام اليومية',
+  'mission.badge': 'مهمة يومية',
+  'mission.title': 'مهام لينكس اليومية',
+  'mission.subtitle': 'ثلاث مهام عملية معتمدة تتجدد يومياً عبر المستويات المبتدئ والمتوسط والمتقدم.',
+  'mission.loading': 'جاري تحميل مهام اليوم...',
+  'mission.today': 'اليوم',
+  'mission.streak': 'سلسلة',
+  'mission.primer': 'ملخص سريع',
+  'mission.start': 'ابدأ المهمة',
+  'mission.replay': 'إعادة',
+  'mission.speedTarget': 'هدف السرعة ≤ {secs}ث',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

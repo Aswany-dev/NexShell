@@ -59,14 +59,17 @@ export const LessonDock: React.FC<Props> = ({
   };
 
   const isTs = Boolean(lab.is_troubleshooting);
+  const isDaily = Boolean(lab.is_daily_mission);
   const isPassed = completedNow || Boolean(verification?.passed);
-  const badgeLabel = isTs
-    ? t('ts.badge')
-    : lab.is_scenario
-      ? 'Challenge'
-      : lab.is_challenge
-        ? 'Lesson Challenge'
-        : 'Exercise';
+  const badgeLabel = isDaily
+    ? t('mission.badge')
+    : isTs
+      ? t('ts.badge')
+      : lab.is_scenario
+        ? 'Challenge'
+        : lab.is_challenge
+          ? 'Lesson Challenge'
+          : 'Exercise';
 
   return (
     <aside className="lesson-dock" aria-label="Interactive lab companion">
@@ -75,7 +78,10 @@ export const LessonDock: React.FC<Props> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Badge tone={isTs ? 'warning' : 'accent'}>{badgeLabel} · +{lab.xp} XP</Badge>
             {lab.difficulty && <Badge>{translateDifficulty(lab.difficulty)}</Badge>}
-            {isTs && lab.category && <Badge>{lab.category}</Badge>}
+            {isDaily && lab.target_secs && (
+              <Badge tone="info">{t('mission.speedTarget', { secs: String(lab.target_secs) })}</Badge>
+            )}
+            {(isTs || isDaily) && lab.category && <Badge>{lab.category}</Badge>}
           </div>
           <div style={{ fontWeight: 650, marginTop: 6, fontSize: 13.5 }}>{lab.title}</div>
         </div>
@@ -111,6 +117,16 @@ export const LessonDock: React.FC<Props> = ({
             <p style={{ lineHeight: 1.5, color: 'var(--text-secondary)', fontSize: 12 }}>
               <RichText text={lab.scenario_context} />
             </p>
+          </div>
+        )}
+
+        {isDaily && lab.concept_brief && (
+          <div className="dm-brief">
+            <Lightbulb size={12} />
+            <span>
+              <strong>{t('mission.primer')}:</strong>{' '}
+              <RichText text={lab.concept_brief} />
+            </span>
           </div>
         )}
 

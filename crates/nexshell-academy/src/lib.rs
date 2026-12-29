@@ -2,6 +2,7 @@ pub mod adaptive;
 pub mod assistant;
 pub mod command_db;
 pub mod loader;
+pub mod missions;
 pub mod progress;
 pub mod retention;
 pub mod schema;
@@ -21,6 +22,10 @@ pub use command_db::{
     all_commands, all_commands_ref, find_command, find_command_ref, CommandDoc, FlagDoc,
 };
 pub use loader::LessonCatalog;
+pub use missions::{
+    daily_mission_catalog, daily_missions_for_date, find_daily_mission, DailyMissionCard,
+    DailyMissionCompletion, DailyMissionDef, DailyMissionState, DailyMissionsSnapshot,
+};
 pub use progress::{
     achievement_catalog, AchievementDef, ChallengeAttempt, CommandStats, LearningRecommendation,
     MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress,

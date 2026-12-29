@@ -392,6 +392,9 @@ export interface ActiveLab {
   is_challenge: boolean;
   is_scenario: boolean;
   is_troubleshooting?: boolean;
+  is_daily_mission?: boolean;
+  target_secs?: number | null;
+  concept_brief?: string;
   category?: string;
   difficulty: string;
   scenario_context: string | null;
@@ -927,6 +930,33 @@ export interface SoftwareCatalogSnapshot {
   packages: SoftwarePackageEntry[];
   vfs_revision: number;
   last_message: string | null;
+}
+
+export interface DailyMissionCard {
+  id: string;
+  title: string;
+  difficulty: string;
+  category: string;
+  scenario_context: string;
+  prompt: string;
+  concept_brief: string;
+  commands_covered: string[];
+  hint_count: number;
+  target_secs: number;
+  xp: number;
+  bonus_xp: number;
+  completed_today: boolean;
+  beat_speed_target: boolean;
+  needs_intro_brief: boolean;
+}
+
+export interface DailyMissionsSnapshot {
+  date: string;
+  missions: DailyMissionCard[];
+  completed_today_count: number;
+  mission_streak: number;
+  longest_mission_streak: number;
+  total_completed: number;
 }
 
 export type ReviewQuestionType =

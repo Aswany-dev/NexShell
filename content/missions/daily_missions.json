@@ -1,0 +1,527 @@
+[
+  {
+    "id": "dm-01",
+    "title": "Find the Hidden Config",
+    "difficulty": "beginner",
+    "category": "filesystem",
+    "scenario_context": "A teammate tucked `secret.conf` deep inside `~/dm_find/` before logging off.",
+    "prompt": "Locate `secret.conf` under `~/dm_find/` using `find`, then copy it to `/tmp/dm01_found.conf`.",
+    "concept_brief": "`find <dir> -name <pattern>` recursively searches directories for matching files. `cp <src> <dst>` copies a file without removing the original.",
+    "hints": [
+      "Run `find ~/dm_find -name secret.conf` to discover the exact path.",
+      "Copy the discovered file with `cp ~/dm_find/a/b/secret.conf /tmp/dm01_found.conf`."
+    ],
+    "commands_covered": ["find", "cp"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_find/a/b", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_find/noise.txt", "content": "ignore me\n", "mode": "644" },
+      { "kind": "write_file", "path": "~/dm_find/a/b/secret.conf", "content": "TOKEN=alpha\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm01_found.conf" }
+    ],
+    "checks": [
+      { "kind": "command_ever_used", "value": "find" },
+      { "kind": "file_contains", "path": "/tmp/dm01_found.conf", "value": "TOKEN=alpha" }
+    ],
+    "solution_commands": [
+      "find ~/dm_find -name secret.conf",
+      "cp ~/dm_find/a/b/secret.conf /tmp/dm01_found.conf"
+    ]
+  },
+  {
+    "id": "dm-02",
+    "title": "Make Deploy Script Runnable",
+    "difficulty": "beginner",
+    "category": "permissions",
+    "scenario_context": "Running `~/dm_bin/hello.sh` fails with permission denied because the execute bit is missing.",
+    "prompt": "Grant execute permission to `~/dm_bin/hello.sh` and run it so `/tmp/dm02.out` contains `HELLO_MISSION`.",
+    "concept_brief": "Linux requires the execute (`x`) permission bit to run a file directly. `chmod +x <file>` enables execution for user, group, and others.",
+    "hints": [
+      "Check permissions with `ls -l ~/dm_bin/hello.sh`.",
+      "Run `chmod +x ~/dm_bin/hello.sh` and then `~/dm_bin/hello.sh`."
+    ],
+    "commands_covered": ["ls", "chmod"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_bin", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_bin/hello.sh", "content": "#!/bin/bash\necho HELLO_MISSION > /tmp/dm02.out\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm02.out" }
+    ],
+    "checks": [
+      { "kind": "file_executable", "path": "~/dm_bin/hello.sh" },
+      { "kind": "file_contains", "path": "/tmp/dm02.out", "value": "HELLO_MISSION" }
+    ],
+    "solution_commands": [
+      "chmod +x ~/dm_bin/hello.sh",
+      "~/dm_bin/hello.sh"
+    ]
+  },
+  {
+    "id": "dm-03",
+    "title": "Filter Error Lines",
+    "difficulty": "beginner",
+    "category": "text",
+    "scenario_context": "An application log in `~/dm_logs/app.log` mixes routine INFO messages with critical ERROR lines.",
+    "prompt": "Save only the `ERROR` lines from `~/dm_logs/app.log` into `/tmp/dm03_errors.log`.",
+    "concept_brief": "`grep <pattern> <file>` prints lines matching a pattern. Using `>` redirects stdout into a new file.",
+    "hints": [
+      "Try `grep ERROR ~/dm_logs/app.log` to preview the matching lines.",
+      "Redirect them with `grep ERROR ~/dm_logs/app.log > /tmp/dm03_errors.log`."
+    ],
+    "commands_covered": ["grep"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_logs", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_logs/app.log", "content": "INFO server boot\nERROR disk check failed\nINFO listening 8080\nERROR timeout on db\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm03_errors.log" }
+    ],
+    "checks": [
+      { "kind": "file_contains", "path": "/tmp/dm03_errors.log", "value": "ERROR" },
+      { "kind": "file_not_contains", "path": "/tmp/dm03_errors.log", "value": "INFO" }
+    ],
+    "solution_commands": [
+      "grep ERROR ~/dm_logs/app.log > /tmp/dm03_errors.log"
+    ]
+  },
+  {
+    "id": "dm-04",
+    "title": "Create a Quick Backup",
+    "difficulty": "beginner",
+    "category": "archives",
+    "scenario_context": "Before editing project notes in `~/dm_docs`, capture a compressed backup archive.",
+    "prompt": "Create a gzip-compressed tar archive at `/tmp/dm04_backup.tar.gz` containing `~/dm_docs`.",
+    "concept_brief": "`tar -czf <archive.tar.gz> <path>` creates (`-c`) a gzip-compressed (`-z`) archive file (`-f`).",
+    "hints": [
+      "Use the `-c`, `-z`, and `-f` flags together with `tar`.",
+      "Run `tar -czf /tmp/dm04_backup.tar.gz ~/dm_docs`."
+    ],
+    "commands_covered": ["tar"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_docs", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_docs/notes.txt", "content": "Sprint notes\n", "mode": "644" },
+      { "kind": "write_file", "path": "~/dm_docs/plan.md", "content": "# Plan\nShip safely.\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm04_backup.tar.gz" }
+    ],
+    "checks": [
+      { "kind": "command_ever_used", "value": "tar" },
+      { "kind": "file_exists", "value": "/tmp/dm04_backup.tar.gz" }
+    ],
+    "solution_commands": [
+      "tar -czf /tmp/dm04_backup.tar.gz ~/dm_docs"
+    ]
+  },
+  {
+    "id": "dm-05",
+    "title": "Deduplicate Host List",
+    "difficulty": "beginner",
+    "category": "pipelines",
+    "scenario_context": "An inventory export in `~/dm_net/hosts.txt` lists duplicate hostnames out of order.",
+    "prompt": "Sort and deduplicate `~/dm_net/hosts.txt`, saving the clean list to `/tmp/dm05_hosts.txt`.",
+    "concept_brief": "Pipes (`|`) pass one command's stdout to the next command's stdin. `uniq` removes adjacent duplicates, so run `sort` first.",
+    "hints": [
+      "Pipe `sort` into `uniq` so duplicate entries sit next to each other.",
+      "Run `sort ~/dm_net/hosts.txt | uniq > /tmp/dm05_hosts.txt`."
+    ],
+    "commands_covered": ["sort", "uniq"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_net", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_net/hosts.txt", "content": "web\ndb\nweb\napi\ndb\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm05_hosts.txt" }
+    ],
+    "checks": [
+      { "kind": "command_ever_used", "value": "uniq" },
+      { "kind": "file_contains", "path": "/tmp/dm05_hosts.txt", "value": "api" },
+      { "kind": "file_contains", "path": "/tmp/dm05_hosts.txt", "value": "db" },
+      { "kind": "file_contains", "path": "/tmp/dm05_hosts.txt", "value": "web" }
+    ],
+    "solution_commands": [
+      "sort ~/dm_net/hosts.txt | uniq > /tmp/dm05_hosts.txt"
+    ]
+  },
+  {
+    "id": "dm-06",
+    "title": "Repair a Dangling Symlink",
+    "difficulty": "beginner",
+    "category": "filesystem",
+    "scenario_context": "`~/dm_link/current.cfg` still points at a deleted `old.cfg` instead of `real.cfg`.",
+    "prompt": "Repoint the symlink `~/dm_link/current.cfg` to `~/dm_link/real.cfg`.",
+    "concept_brief": "`ln -sfn <target> <link>` creates or atomically replaces a symbolic link so it references `<target>`.",
+    "hints": [
+      "Inspect the directory with `ls -la ~/dm_link`.",
+      "Fix it with `ln -sfn ~/dm_link/real.cfg ~/dm_link/current.cfg`."
+    ],
+    "commands_covered": ["ls", "ln"],
+    "target_secs": 60,
+    "xp": 40,
+    "bonus_xp": 15,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_link", "mode": "755" },
+      { "kind": "remove_path", "path": "~/dm_link/old.cfg" },
+      { "kind": "write_file", "path": "~/dm_link/real.cfg", "content": "MODE=prod\n", "mode": "644" },
+      { "kind": "create_symlink", "target": "~/dm_link/old.cfg", "link_path": "~/dm_link/current.cfg" }
+    ],
+    "checks": [
+      { "kind": "symlink_valid", "path": "~/dm_link/current.cfg" },
+      { "kind": "file_contains", "path": "~/dm_link/current.cfg", "value": "MODE=prod" }
+    ],
+    "solution_commands": [
+      "ls -la ~/dm_link",
+      "ln -sfn ~/dm_link/real.cfg ~/dm_link/current.cfg"
+    ]
+  },
+  {
+    "id": "dm-07",
+    "title": "Lock Down Private Key",
+    "difficulty": "intermediate",
+    "category": "permissions",
+    "scenario_context": "SSH refuses to use `~/dm_ssh/id_lab` because its permissions (`0644`) are too open.",
+    "prompt": "Restrict `~/dm_ssh/id_lab` so only the owner can read and write it (`0600`).",
+    "concept_brief": "Octal mode `600` sets owner read+write (`4+2`) and zero permissions for group and others — required by SSH for private keys.",
+    "hints": [
+      "Run `ls -l ~/dm_ssh/id_lab` to see current permissions.",
+      "Fix with `chmod 600 ~/dm_ssh/id_lab`."
+    ],
+    "commands_covered": ["chmod", "ls"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_ssh", "mode": "700" },
+      { "kind": "write_file", "path": "~/dm_ssh/id_lab", "content": "SIMULATED-KEY-MATERIAL\n", "mode": "644" }
+    ],
+    "checks": [
+      { "kind": "file_mode", "path": "~/dm_ssh/id_lab", "value": "600" }
+    ],
+    "solution_commands": [
+      "ls -l ~/dm_ssh/id_lab",
+      "chmod 600 ~/dm_ssh/id_lab"
+    ]
+  },
+  {
+    "id": "dm-08",
+    "title": "Export App Environment",
+    "difficulty": "intermediate",
+    "category": "environment",
+    "scenario_context": "Your deployment helper reads `NEX_APP_MODE` from the environment, but it is currently unset.",
+    "prompt": "Export the environment variable `NEX_APP_MODE` with value `staging`.",
+    "concept_brief": "`export KEY=VALUE` defines a variable and marks it as inherited by child processes launched from the shell.",
+    "hints": [
+      "Check current variables with `env | grep NEX_APP_MODE`.",
+      "Run `export NEX_APP_MODE=staging`."
+    ],
+    "commands_covered": ["export", "env"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "unset_env", "key": "NEX_APP_MODE" }
+    ],
+    "checks": [
+      { "kind": "env_equals", "key": "NEX_APP_MODE", "value": "staging" }
+    ],
+    "solution_commands": [
+      "export NEX_APP_MODE=staging"
+    ]
+  },
+  {
+    "id": "dm-09",
+    "title": "Stop Runaway Worker",
+    "difficulty": "intermediate",
+    "category": "processes",
+    "scenario_context": "A stuck process named `dm09_worker` is lingering in the simulated process table.",
+    "prompt": "Inspect running processes with `ps`, then terminate `dm09_worker`.",
+    "concept_brief": "`ps aux` lists active processes and their PIDs. `kill <pid>` sends SIGTERM to a specific PID, and `pkill <pattern>` matches by name.",
+    "hints": [
+      "Find the worker with `ps aux | grep dm09_worker`.",
+      "Stop it with `pkill dm09_worker` or `kill <pid>`."
+    ],
+    "commands_covered": ["ps", "pkill"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "spawn_process", "user": "learner", "command": "python3 /tmp/dm09_worker.py" }
+    ],
+    "checks": [
+      { "kind": "process_absent", "value": "dm09_worker" }
+    ],
+    "solution_commands": [
+      "ps aux | grep dm09_worker",
+      "pkill dm09_worker"
+    ]
+  },
+  {
+    "id": "dm-10",
+    "title": "Write a Readiness Script",
+    "difficulty": "intermediate",
+    "category": "scripting",
+    "scenario_context": "Automation expects an executable readiness script at `/tmp/dm10_greet.sh`.",
+    "prompt": "Create `/tmp/dm10_greet.sh` so it writes `READY` to `/tmp/dm10.txt`, make it executable, and run it.",
+    "concept_brief": "Shell scripts start with a shebang (`#!/bin/bash`), need execute permissions (`chmod +x`), and can write files via redirection (`>`).",
+    "hints": [
+      "Write the script with `echo '#!/bin/bash' > /tmp/dm10_greet.sh && echo 'echo READY > /tmp/dm10.txt' >> /tmp/dm10_greet.sh`.",
+      "Run `chmod +x /tmp/dm10_greet.sh && /tmp/dm10_greet.sh`."
+    ],
+    "commands_covered": ["echo", "chmod", "bash"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "remove_path", "path": "/tmp/dm10_greet.sh" },
+      { "kind": "remove_path", "path": "/tmp/dm10.txt" }
+    ],
+    "checks": [
+      { "kind": "file_executable", "path": "/tmp/dm10_greet.sh" },
+      { "kind": "file_contains", "path": "/tmp/dm10.txt", "value": "READY" }
+    ],
+    "solution_commands": [
+      "printf '#!/bin/bash\\necho READY > /tmp/dm10.txt\\n' > /tmp/dm10_greet.sh",
+      "chmod +x /tmp/dm10_greet.sh",
+      "/tmp/dm10_greet.sh"
+    ]
+  },
+  {
+    "id": "dm-11",
+    "title": "Extract Failed Auth Entries",
+    "difficulty": "intermediate",
+    "category": "security",
+    "scenario_context": "Security review needs only failed SSH login attempts pulled from `~/dm_sec/auth.log`.",
+    "prompt": "Filter `~/dm_sec/auth.log` for `Failed` entries and write them to `/tmp/dm11_failed.txt`.",
+    "concept_brief": "Filtering auth logs with `grep` isolates suspicious events while stripping routine successful logins.",
+    "hints": [
+      "Inspect the file first with `cat ~/dm_sec/auth.log`.",
+      "Run `grep Failed ~/dm_sec/auth.log > /tmp/dm11_failed.txt`."
+    ],
+    "commands_covered": ["cat", "grep"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_sec", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_sec/auth.log", "content": "Accepted publickey for dev\nFailed password for admin\nFailed password for root\nAccepted publickey for ops\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm11_failed.txt" }
+    ],
+    "checks": [
+      { "kind": "file_contains", "path": "/tmp/dm11_failed.txt", "value": "admin" },
+      { "kind": "file_not_contains", "path": "/tmp/dm11_failed.txt", "value": "Accepted" }
+    ],
+    "solution_commands": [
+      "grep Failed ~/dm_sec/auth.log > /tmp/dm11_failed.txt"
+    ]
+  },
+  {
+    "id": "dm-12",
+    "title": "Install JSON Processor",
+    "difficulty": "intermediate",
+    "category": "packages",
+    "scenario_context": "Your pipeline parses JSON responses but `jq` is not currently installed.",
+    "prompt": "Install the `jq` package using the system package manager (`sudo apt install -y jq`).",
+    "concept_brief": "`apt install <pkg>` resolves dependencies, registers the package in the database, and installs its simulated binary under `/usr/bin`.",
+    "hints": [
+      "Check status with `dpkg -s jq`.",
+      "Install it with `sudo apt install -y jq`."
+    ],
+    "commands_covered": ["apt", "dpkg"],
+    "target_secs": 90,
+    "xp": 65,
+    "bonus_xp": 25,
+    "setup_vfs": [
+      { "kind": "remove_package", "package": "jq" }
+    ],
+    "checks": [
+      { "kind": "package_installed", "value": "jq" }
+    ],
+    "solution_commands": [
+      "sudo apt install -y jq"
+    ]
+  },
+  {
+    "id": "dm-13",
+    "title": "Recover Failed Nginx Service",
+    "difficulty": "advanced",
+    "category": "services",
+    "scenario_context": "Monitoring reports `nginx.service` crashed after a reload attempt.",
+    "prompt": "Check `nginx` status/logs and bring `nginx.service` back to the `active` state.",
+    "concept_brief": "`systemctl status <unit>` inspects service health, `journalctl -u <unit>` reads unit logs, and `sudo systemctl restart <unit>` recovers failed services.",
+    "hints": [
+      "Inspect the failure with `systemctl status nginx` and `journalctl -u nginx`.",
+      "Recover it with `sudo systemctl restart nginx`."
+    ],
+    "commands_covered": ["systemctl", "journalctl"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "set_service_failed", "service": "nginx.service", "reason": "Upstream reload error" },
+      { "kind": "add_journal_log", "unit": "nginx.service", "priority": "err", "message": "nginx.service failed after upstream reload timeout" }
+    ],
+    "checks": [
+      { "kind": "service_active", "value": "nginx.service" }
+    ],
+    "solution_commands": [
+      "systemctl status nginx",
+      "sudo systemctl restart nginx"
+    ]
+  },
+  {
+    "id": "dm-14",
+    "title": "Reclaim Virtual Disk Space",
+    "difficulty": "advanced",
+    "category": "storage",
+    "scenario_context": "The simulated volume is nearly full because `/tmp/dm14_dump.log` consumed almost all free quota.",
+    "prompt": "Remove the oversized temporary dump `/tmp/dm14_dump.log` so free space rises above 2048 bytes.",
+    "concept_brief": "`df -h` shows volume capacity and free space. `du -sh` measures file or folder size so you can safely delete stale temporary dumps.",
+    "hints": [
+      "Check free space with `df` and confirm `/tmp/dm14_dump.log` size with `ls -l /tmp`.",
+      "Remove it using `rm /tmp/dm14_dump.log`."
+    ],
+    "commands_covered": ["df", "rm"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "write_file", "path": "/tmp/dm14_dump.log", "content": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", "mode": "644" },
+      { "kind": "set_disk_capacity", "extra_headroom_bytes": 256 }
+    ],
+    "checks": [
+      { "kind": "file_not_exists", "value": "/tmp/dm14_dump.log" },
+      { "kind": "disk_free_above", "min_bytes": 2048 }
+    ],
+    "solution_commands": [
+      "df",
+      "rm /tmp/dm14_dump.log"
+    ]
+  },
+  {
+    "id": "dm-15",
+    "title": "Resolve Internal DNS Record",
+    "difficulty": "advanced",
+    "category": "networking",
+    "scenario_context": "A teammate needs the simulated IPv4 address for `web-prod.local` recorded for firewall allowlisting.",
+    "prompt": "Query `web-prod.local` using `dig` and save its IP address to `/tmp/dm15_dns.txt`.",
+    "concept_brief": "`dig <hostname>` sends a DNS lookup query and displays the resolved IP record in the ANSWER SECTION.",
+    "hints": [
+      "Run `dig web-prod.local` to see its IPv4 address.",
+      "Write the result with `echo 10.10.0.5 > /tmp/dm15_dns.txt`."
+    ],
+    "commands_covered": ["dig", "echo"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "remove_path", "path": "/tmp/dm15_dns.txt" }
+    ],
+    "checks": [
+      { "kind": "command_ever_used", "value": "dig" },
+      { "kind": "file_contains", "path": "/tmp/dm15_dns.txt", "value": "10.10.0.5" }
+    ],
+    "solution_commands": [
+      "dig web-prod.local",
+      "echo 10.10.0.5 > /tmp/dm15_dns.txt"
+    ]
+  },
+  {
+    "id": "dm-16",
+    "title": "Audit Listening Sockets",
+    "difficulty": "advanced",
+    "category": "networking",
+    "scenario_context": "Compliance requested a snapshot of currently listening TCP/UDP sockets.",
+    "prompt": "Run `ss -tuln` and redirect the listening socket report to `/tmp/dm16_ports.txt`.",
+    "concept_brief": "`ss -tuln` lists TCP (`-t`), UDP (`-u`), listening (`-l`) sockets with numeric (`-n`) ports instead of service-name lookups.",
+    "hints": [
+      "Run `ss -tuln` to preview the active listeners.",
+      "Save it with `ss -tuln > /tmp/dm16_ports.txt`."
+    ],
+    "commands_covered": ["ss"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "remove_path", "path": "/tmp/dm16_ports.txt" }
+    ],
+    "checks": [
+      { "kind": "command_ever_used", "value": "ss" },
+      { "kind": "file_contains", "path": "/tmp/dm16_ports.txt", "value": "LISTEN" }
+    ],
+    "solution_commands": [
+      "ss -tuln > /tmp/dm16_ports.txt"
+    ]
+  },
+  {
+    "id": "dm-17",
+    "title": "Package Release & Clean Temp",
+    "difficulty": "advanced",
+    "category": "archives",
+    "scenario_context": "Release staging folder `~/dm_rel` still contains a temporary scratch file `temp.tmp`.",
+    "prompt": "Remove `~/dm_rel/temp.tmp` and archive `~/dm_rel` into `/tmp/dm17_release.tar.gz`.",
+    "concept_brief": "Always clean stray temporary files before creating release tarballs so build artifacts stay minimal and reproducible.",
+    "hints": [
+      "Delete the scratch file with `rm ~/dm_rel/temp.tmp`.",
+      "Create the archive with `tar -czf /tmp/dm17_release.tar.gz ~/dm_rel`."
+    ],
+    "commands_covered": ["rm", "tar"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "~/dm_rel", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_rel/app.conf", "content": "ver=3\n", "mode": "644" },
+      { "kind": "write_file", "path": "~/dm_rel/run.sh", "content": "#!/bin/bash\necho ok\n", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_rel/temp.tmp", "content": "scratch\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm17_release.tar.gz" }
+    ],
+    "checks": [
+      { "kind": "file_not_exists", "value": "~/dm_rel/temp.tmp" },
+      { "kind": "file_exists", "value": "/tmp/dm17_release.tar.gz" }
+    ],
+    "solution_commands": [
+      "rm ~/dm_rel/temp.tmp",
+      "tar -czf /tmp/dm17_release.tar.gz ~/dm_rel"
+    ]
+  },
+  {
+    "id": "dm-18",
+    "title": "Harden Script & Deploy Tier",
+    "difficulty": "advanced",
+    "category": "sysadmin",
+    "scenario_context": "`~/dm_ops/check.sh` reads `$DEPLOY_TIER` and writes `/tmp/dm18_status.txt`, but the variable is unset and the script lacks execute permission.",
+    "prompt": "Export `DEPLOY_TIER=production`, make `~/dm_ops/check.sh` executable, and run it.",
+    "concept_brief": "Combining `export` (environment state), `chmod` (file execution mode), and script invocation mirrors real service wrapper verification.",
+    "hints": [
+      "Run `export DEPLOY_TIER=production`.",
+      "Run `chmod +x ~/dm_ops/check.sh && ~/dm_ops/check.sh`."
+    ],
+    "commands_covered": ["export", "chmod", "bash"],
+    "target_secs": 120,
+    "xp": 95,
+    "bonus_xp": 35,
+    "setup_vfs": [
+      { "kind": "unset_env", "key": "DEPLOY_TIER" },
+      { "kind": "mkdir", "path": "~/dm_ops", "mode": "755" },
+      { "kind": "write_file", "path": "~/dm_ops/check.sh", "content": "#!/bin/bash\necho \"ENV=$DEPLOY_TIER\" > /tmp/dm18_status.txt\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/dm18_status.txt" }
+    ],
+    "checks": [
+      { "kind": "env_equals", "key": "DEPLOY_TIER", "value": "production" },
+      { "kind": "file_executable", "path": "~/dm_ops/check.sh" },
+      { "kind": "file_contains", "path": "/tmp/dm18_status.txt", "value": "ENV=production" }
+    ],
+    "solution_commands": [
+      "export DEPLOY_TIER=production",
+      "chmod +x ~/dm_ops/check.sh",
+      "~/dm_ops/check.sh"
+    ]
+  }
+]

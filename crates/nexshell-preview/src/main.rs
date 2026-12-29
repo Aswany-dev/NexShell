@@ -624,6 +624,15 @@ async fn main() {
                 app.software_update(tid, pkg)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_daily_missions" => {
+                serde_json::to_value(app.get_daily_missions()).map_err(|e| e.to_string())
+            }
+            "start_daily_mission" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let mid = args.get("missionId").and_then(Value::as_str).unwrap_or("");
+                app.start_daily_mission(tid, mid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

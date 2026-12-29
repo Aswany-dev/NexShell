@@ -131,6 +131,8 @@ fn main() {
             commands::software_install,
             commands::software_remove,
             commands::software_update,
+            commands::get_daily_missions,
+            commands::start_daily_mission,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

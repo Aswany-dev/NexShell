@@ -213,4 +213,8 @@ export const api = {
     }),
   softwareUpdate: (tabId: string, pkg: string | null = null) =>
     call<import('./types').SoftwareCatalogSnapshot>('software_update', { tabId, package: pkg }),
+  getDailyMissions: () =>
+    call<import('./types').DailyMissionsSnapshot>('get_daily_missions'),
+  startDailyMission: (tabId: string, missionId: string) =>
+    call<ActiveLab>('start_daily_mission', { tabId, missionId }),
 };

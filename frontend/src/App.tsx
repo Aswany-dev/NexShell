@@ -1215,6 +1215,16 @@ export default function App() {
     setView('terminal');
   };
 
+  const handleStartDailyMission = async (missionId: string) => {
+    const lab = await api.startDailyMission(focusedTabId, missionId);
+    setActiveLab(lab);
+    setLabCommandsRun([]);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
+    setView('terminal');
+  };
+
   const handleRestoreExitLab = async () => {
     const isTs = Boolean(activeLab?.is_troubleshooting);
     if (isTs) {
@@ -1508,6 +1518,7 @@ export default function App() {
                           }}
                           onOpenPlayground={() => setView('playground')}
                           onOpenDocs={() => setView('commands')}
+                          onStartDailyMission={(mid) => void handleStartDailyMission(mid)}
                           onEnterImmersive={() => void handleEnterImmersive()}
                         />
                       ))}
@@ -1638,6 +1649,7 @@ export default function App() {
                         }
                         onStartScenario={(sid) => void handleStartScenario(sid)}
                         onStartTroubleshooting={(sid) => void handleStartTroubleshooting(sid)}
+                        onStartDailyMission={(mid) => void handleStartDailyMission(mid)}
                         onExecute={handleExecute}
                         onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}
                         onToggleErrorMode={handleToggleErrorMode}

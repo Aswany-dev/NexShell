@@ -741,3 +741,19 @@ pub async fn software_update(
         .await
         .software_update(&tab_id, package.as_deref())
 }
+
+#[tauri::command]
+pub async fn get_daily_missions(
+    state: State<'_, SharedState>,
+) -> Result<nexshell_academy::DailyMissionsSnapshot, String> {
+    Ok(state.lock().await.get_daily_missions())
+}
+
+#[tauri::command]
+pub async fn start_daily_mission(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    mission_id: String,
+) -> Result<crate::state::ActiveLab, String> {
+    state.lock().await.start_daily_mission(&tab_id, &mission_id)
+}

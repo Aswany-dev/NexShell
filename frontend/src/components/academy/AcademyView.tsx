@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Brain,
+  CalendarCheck,
   CheckCircle2,
   Compass,
   Download,
@@ -42,12 +43,20 @@ import { RichText } from '../ui/RichText';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { HistoryEntry } from '../terminal/TerminalPane';
 import { ChallengeCreatorModal } from './ChallengeCreatorModal';
+import { DailyMissionsPanel } from './DailyMissionsPanel';
 import { InteractiveLessonWorkspace } from './InteractiveLessonWorkspace';
 import { LearningPathView } from './LearningPathView';
 import { RetentionDashboard } from './RetentionDashboard';
 import { SkillTreeView } from './SkillTreeView';
 
-export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'troubleshoot' | 'skills' | 'review';
+export type AcademyMode =
+  | 'path'
+  | 'tracks'
+  | 'challenges'
+  | 'troubleshoot'
+  | 'missions'
+  | 'skills'
+  | 'review';
 
 const EMPTY_HISTORY: HistoryEntry[] = [];
 
@@ -81,6 +90,7 @@ interface Props {
   onStartChallenge: (lessonId: string, stayInStudio?: boolean) => Promise<void>;
   onStartScenario: (scenarioId: string) => void;
   onStartTroubleshooting?: (scenarioId: string) => void;
+  onStartDailyMission?: (missionId: string) => void;
   onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
   onClearTab: (tabId: string) => void;
   onToggleErrorMode: () => void;
@@ -133,6 +143,7 @@ export const AcademyView: React.FC<Props> = ({
   onStartChallenge,
   onStartScenario,
   onStartTroubleshooting,
+  onStartDailyMission,
   onExecute,
   onClearTab,
   onToggleErrorMode,
@@ -328,6 +339,9 @@ export const AcademyView: React.FC<Props> = ({
             </TabsTrigger>
             <TabsTrigger value="troubleshoot">
               <Wrench size={13} /> {t('ts.tab')} ({troubleshootingScenarios.length})
+            </TabsTrigger>
+            <TabsTrigger value="missions">
+              <CalendarCheck size={13} /> {t('mission.tab')}
             </TabsTrigger>
             <TabsTrigger value="skills">
               <GitBranch size={13} /> {t('skill.tab')}
@@ -598,6 +612,13 @@ export const AcademyView: React.FC<Props> = ({
                   </article>
                 ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="missions">
+            <DailyMissionsPanel
+              onStartMission={(mid) => onStartDailyMission?.(mid)}
+              refreshKey={progress.xp}
+            />
           </TabsContent>
 
           <TabsContent value="skills">

@@ -6,10 +6,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::Utc;
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, build_adaptive_profile,
-    classify_mistake, diagnose_error, evaluate_skill_tree, find_command, find_question,
-    validate_custom_challenge, verify_checks, verify_checks_with_history, AchievementDef,
-    ActiveReviewPrompt, AdaptiveProfile, AnalysisContext, AssistantMode, ChallengeAttempt,
-    ChallengeScenario, CommandDoc, CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis,
+    classify_mistake, daily_missions_for_date, diagnose_error, evaluate_skill_tree, find_command,
+    find_daily_mission, find_question, validate_custom_challenge, verify_checks,
+    verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AdaptiveProfile,
+    AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc,
+    CustomChallengeExport, DailyMissionsSnapshot, ErrorDiagnosis, ErrorMode, InputAnalysis,
     LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
     ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
     SkillTreeSnapshot, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
@@ -294,6 +295,12 @@ pub struct ActiveLab {
     pub is_scenario: bool,
     #[serde(default)]
     pub is_troubleshooting: bool,
+    #[serde(default)]
+    pub is_daily_mission: bool,
+    #[serde(default)]
+    pub target_secs: Option<u64>,
+    #[serde(default)]
+    pub concept_brief: String,
     #[serde(default)]
     pub category: String,
     #[serde(default)]
@@ -1420,7 +1427,16 @@ impl AppState {
                     .map(|t| now_unix_secs().saturating_sub(t).max(0) as u64)
                     .unwrap_or(0);
                 self.progress.record_learning_time(duration_secs.max(15));
-                if lab.is_troubleshooting {
+                if lab.is_daily_mission {
+                    if let Some(mission) = find_daily_mission(&lab.item_id) {
+                        let today = Utc::now().format("%Y-%m-%d").to_string();
+                        let (is_new, _earned, _beat_speed, ach) = self
+                            .progress
+                            .record_daily_mission_complete(&today, mission, duration_secs);
+                        lab_done_now = is_new;
+                        unlocked_extra = ach;
+                    }
+                } else if lab.is_troubleshooting {
                     let (is_new, _earned, ach) = self.progress.record_troubleshooting_complete(
                         &lab.item_id,
                         &lab.title,
@@ -1641,6 +1657,9 @@ impl AppState {
                         is_challenge: false,
                         is_scenario: false,
                         is_troubleshooting: false,
+                        is_daily_mission: false,
+                        target_secs: None,
+                        concept_brief: String::new(),
                         category: String::new(),
                         difficulty,
                         scenario_context: None,
@@ -1670,6 +1689,9 @@ impl AppState {
                     is_challenge: true,
                     is_scenario: false,
                     is_troubleshooting: false,
+                    is_daily_mission: false,
+                    target_secs: None,
+                    concept_brief: String::new(),
                     category: String::new(),
                     difficulty,
                     scenario_context: None,
@@ -1726,6 +1748,9 @@ impl AppState {
             is_challenge: true,
             is_scenario: true,
             is_troubleshooting: false,
+            is_daily_mission: false,
+            target_secs: None,
+            concept_brief: String::new(),
             category: sc.track_id.clone(),
             difficulty: sc.difficulty.clone(),
             scenario_context: Some(sc.scenario.clone()),
@@ -1745,6 +1770,65 @@ impl AppState {
         };
         let setup = sc.setup_vfs.clone();
         let checks = sc.checks.clone();
+
+        self.shared_vfs.set_max_bytes(None);
+        self.with_live_session(tab_id, |session| {
+            apply_setup(session, &setup);
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+
+        self.active_lab = Some(lab.clone());
+        self.active_lab_checks = checks;
+        self.active_lab_started_at = Some(now_unix_secs());
+        self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = None;
+        Ok(lab)
+    }
+
+    pub fn get_daily_missions(&self) -> DailyMissionsSnapshot {
+        let today = Utc::now().format("%Y-%m-%d").to_string();
+        daily_missions_for_date(&today, &self.progress)
+    }
+
+    pub fn start_daily_mission(
+        &mut self,
+        tab_id: &str,
+        mission_id: &str,
+    ) -> Result<ActiveLab, String> {
+        let mission = find_daily_mission(mission_id)
+            .ok_or_else(|| format!("Daily mission '{}' not found", mission_id))?;
+        let lab = ActiveLab {
+            lesson_id: "daily-missions".into(),
+            lesson_title: "Daily Mission".into(),
+            item_id: mission.id.clone(),
+            is_challenge: true,
+            is_scenario: true,
+            is_troubleshooting: false,
+            is_daily_mission: true,
+            target_secs: Some(mission.target_secs),
+            concept_brief: mission.concept_brief.clone(),
+            category: mission.category.clone(),
+            difficulty: mission.difficulty.clone(),
+            scenario_context: Some(mission.scenario_context.clone()),
+            title: mission.title.clone(),
+            prompt: mission.prompt.clone(),
+            expected_output: String::new(),
+            hints: mission.hints.clone(),
+            xp: mission.xp,
+            commands_covered: mission.commands_covered.clone(),
+            solution_explanation: String::new(),
+            solution_commands: mission.solution_commands.clone(),
+            root_cause: String::new(),
+            why_solution_works: String::new(),
+            prevention_tip: String::new(),
+            pre_lab_snapshot_id: None,
+            hints_revealed: 0,
+        };
+        let setup = mission.setup_vfs.clone();
+        let checks = mission.checks.clone();
 
         self.shared_vfs.set_max_bytes(None);
         self.with_live_session(tab_id, |session| {
@@ -1813,6 +1897,9 @@ impl AppState {
             is_challenge: true,
             is_scenario: true,
             is_troubleshooting: true,
+            is_daily_mission: false,
+            target_secs: None,
+            concept_brief: String::new(),
             category: sc.category.clone(),
             difficulty: sc.difficulty.clone(),
             scenario_context: Some(sc.symptoms.clone()),

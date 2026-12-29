@@ -358,6 +358,8 @@ pub struct UserProgress {
     pub learning_seconds: u64,
     #[serde(default = "default_adaptive_score")]
     pub adaptive_difficulty_score: f32,
+    #[serde(default)]
+    pub daily_missions: crate::missions::DailyMissionState,
 }
 
 fn default_adaptive_score() -> f32 {
@@ -392,6 +394,7 @@ impl Default for UserProgress {
             recent_mistakes: Vec::new(),
             learning_seconds: 0,
             adaptive_difficulty_score: default_adaptive_score(),
+            daily_missions: crate::missions::DailyMissionState::default(),
         }
     }
 }
@@ -821,6 +824,78 @@ impl UserProgress {
         let mut ach = self.award_xp(total_xp, None);
         ach.extend(self.evaluate_achievements(false));
         (true, total_xp, ach)
+    }
+
+    /// Records completion of a Daily Linux Mission on `date_str` (YYYY-MM-DD).
+    /// Returns `(is_first_today, xp_earned, beat_speed_target, unlocked_achievements)`.
+    pub fn record_daily_mission_complete(
+        &mut self,
+        date_str: &str,
+        mission: &crate::missions::DailyMissionDef,
+        duration_secs: u64,
+    ) -> (bool, u32, bool, Vec<UnlockedAchievement>) {
+        let already_today = self
+            .daily_missions
+            .completions_by_date
+            .get(date_str)
+            .is_some_and(|list| list.iter().any(|c| c.mission_id == mission.id));
+        if already_today {
+            return (false, 0, false, Vec::new());
+        }
+
+        let beat_speed_target = duration_secs <= mission.target_secs;
+        let bonus = if beat_speed_target {
+            mission.bonus_xp
+        } else {
+            0
+        };
+        let total_xp = mission.xp.saturating_add(bonus);
+
+        // Update mission streak on first mission completed on a given date
+        let first_today_any = self.daily_missions.last_completed_date.as_deref() != Some(date_str);
+        if first_today_any {
+            let parsed_today = NaiveDate::parse_from_str(date_str, "%Y-%m-%d").ok();
+            let parsed_prev = self
+                .daily_missions
+                .last_completed_date
+                .as_deref()
+                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
+            if let (Some(t), Some(p)) = (parsed_today, parsed_prev) {
+                if t.signed_duration_since(p).num_days() == 1 {
+                    self.daily_missions.mission_streak += 1;
+                } else if t > p {
+                    self.daily_missions.mission_streak = 1;
+                }
+            } else {
+                self.daily_missions.mission_streak = 1;
+            }
+            if self.daily_missions.mission_streak > self.daily_missions.longest_mission_streak {
+                self.daily_missions.longest_mission_streak = self.daily_missions.mission_streak;
+            }
+            self.daily_missions.last_completed_date = Some(date_str.to_string());
+        }
+
+        self.daily_missions
+            .completions_by_date
+            .entry(date_str.to_string())
+            .or_default()
+            .push(crate::missions::DailyMissionCompletion {
+                mission_id: mission.id.clone(),
+                date: date_str.to_string(),
+                duration_secs,
+                beat_speed_target,
+                xp_earned: total_xp,
+            });
+        self.daily_missions.total_completed += 1;
+
+        self.nudge_adaptive_score(if beat_speed_target { 0.05 } else { 0.03 });
+        for cmd in &mission.commands_covered {
+            let entry = self.command_mastery.entry(cmd.clone()).or_default();
+            entry.challenges_passed += 1;
+        }
+        let mut ach = self.award_xp(total_xp, None);
+        ach.extend(self.evaluate_achievements(false));
+        (true, total_xp, beat_speed_target, ach)
     }
 
     pub fn mark_assessment_passed(
