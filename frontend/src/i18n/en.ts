@@ -675,6 +675,25 @@ export const EN_DICT = {
   'sshlab.cli': 'SSH / SCP CLI',
   'sshlab.log': 'Connection Audit Log',
   'sshlab.noLog': 'No SSH activity yet.',
+
+  // Git Integration Lab (Phase 16)
+  'labs.tabGit': 'Git Lab',
+  'gitlab.simBanner': 'Simulated Git repositories inside NexShell VFS — zero host git calls or real remotes.',
+  'gitlab.scenarios': 'Scenarios',
+  'gitlab.scFeature': 'Feature Branch',
+  'gitlab.scConflict': 'Merge Conflict',
+  'gitlab.scRebase': 'Rebase History',
+  'gitlab.branches': 'Branches',
+  'gitlab.noRepo': 'No Git repository yet. Pick a scenario above or run git init.',
+  'gitlab.commits': 'Commit History',
+  'gitlab.noCommits': 'No commits yet.',
+  'gitlab.prs': 'Simulated Pull Requests',
+  'gitlab.noPrs': 'No pull requests yet.',
+  'gitlab.createPr': 'Create PR',
+  'gitlab.mergePr': 'Merge PR',
+  'gitlab.prCreated': 'Simulated pull request opened.',
+  'gitlab.prMerged': 'Pull request merged into target branch.',
+  'gitlab.cli': 'Git CLI',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

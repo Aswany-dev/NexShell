@@ -677,6 +677,25 @@ export const AR_DICT: Record<I18nKey, string> = {
   'sshlab.cli': 'واجهة SSH / SCP',
   'sshlab.log': 'سجل الاتصالات',
   'sshlab.noLog': 'لا يوجد نشاط SSH بعد.',
+
+  // Git Integration Lab (Phase 16)
+  'labs.tabGit': 'مختبر Git',
+  'gitlab.simBanner': 'مستودعات Git محاكاة داخل نظام ملفات NexShell — دون أي أوامر Git حقيقية على الجهاز.',
+  'gitlab.scenarios': 'السيناريوهات',
+  'gitlab.scFeature': 'فرع ميزة',
+  'gitlab.scConflict': 'تعارض دمج',
+  'gitlab.scRebase': 'إعادة بناء Rebase',
+  'gitlab.branches': 'الفروع',
+  'gitlab.noRepo': 'لا يوجد مستودع Git بعد. اختر سيناريو أعلاه أو شغّل git init.',
+  'gitlab.commits': 'سجل التعديلات',
+  'gitlab.noCommits': 'لا توجد commits بعد.',
+  'gitlab.prs': 'طلبات الدمج المحاكاة',
+  'gitlab.noPrs': 'لا توجد طلبات دمج بعد.',
+  'gitlab.createPr': 'إنشاء PR',
+  'gitlab.mergePr': 'دمج PR',
+  'gitlab.prCreated': 'تم فتح طلب دمج محاكى.',
+  'gitlab.prMerged': 'تم دمج طلب الدمج في الفرع الهدف.',
+  'gitlab.cli': 'واجهة Git',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

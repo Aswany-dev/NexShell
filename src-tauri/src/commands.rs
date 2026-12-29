@@ -862,3 +862,63 @@ pub async fn ssh_lab_preset(
 ) -> Result<crate::state::SshLabSnapshot, String> {
     state.lock().await.ssh_lab_preset(&tab_id, &preset)
 }
+
+#[tauri::command]
+pub async fn get_git_lab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::GitLabSnapshot, String> {
+    state.lock().await.get_git_lab(&tab_id)
+}
+
+#[tauri::command]
+pub async fn git_lab_run(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    command: String,
+) -> Result<crate::state::GitLabSnapshot, String> {
+    state.lock().await.git_lab_run(&tab_id, &command)
+}
+
+#[tauri::command]
+pub async fn git_lab_setup_scenario(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    scenario: String,
+) -> Result<crate::state::GitLabSnapshot, String> {
+    state
+        .lock()
+        .await
+        .git_lab_setup_scenario(&tab_id, &scenario)
+}
+
+#[tauri::command]
+pub async fn git_lab_create_pr(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    repo_path: String,
+    title: String,
+    source_branch: String,
+    target_branch: String,
+) -> Result<crate::state::GitLabSnapshot, String> {
+    state.lock().await.git_lab_create_pr(
+        &tab_id,
+        &repo_path,
+        &title,
+        &source_branch,
+        &target_branch,
+    )
+}
+
+#[tauri::command]
+pub async fn git_lab_merge_pr(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    repo_path: String,
+    pr_id: u32,
+) -> Result<crate::state::GitLabSnapshot, String> {
+    state
+        .lock()
+        .await
+        .git_lab_merge_pr(&tab_id, &repo_path, pr_id)
+}

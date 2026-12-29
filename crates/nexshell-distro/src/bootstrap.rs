@@ -431,6 +431,7 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         "ssh-keygen",
         "ssh-copy-id",
         "scp",
+        "git",
         "systemctl",
         "journalctl",
         "bash",

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Box, FlaskConical, KeyRound, Network } from 'lucide-react';
+import { Box, FlaskConical, GitBranch, KeyRound, Network } from 'lucide-react';
 import type { DistroId } from '../../api/types';
 import { useI18n } from '../../i18n/context';
 import { DockerPlaygroundPanel } from './DockerPlaygroundPanel';
+import { GitLabPanel } from './GitLabPanel';
 import { NetworkLabPanel } from './NetworkLabPanel';
 import { SshLabPanel } from './SshLabPanel';
 
-export type LabTabId = 'network' | 'docker' | 'ssh';
+export type LabTabId = 'network' | 'docker' | 'ssh' | 'git';
 
 interface Props {
   tabId: string;
@@ -71,6 +72,16 @@ export const LabsHubView: React.FC<Props> = ({
             <KeyRound size={14} />
             <span>{t('labs.tabSsh')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'git'}
+            className={`lab-tab ${activeTab === 'git' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('git')}
+          >
+            <GitBranch size={14} />
+            <span>{t('labs.tabGit')}</span>
+          </button>
         </div>
       </header>
 
@@ -97,6 +108,16 @@ export const LabsHubView: React.FC<Props> = ({
         )}
         {activeTab === 'ssh' && (
           <SshLabPanel
+            tabId={tabId}
+            distroId={distroId}
+            vfsRevision={vfsRevision}
+            onVfsMutated={onVfsMutated}
+            onRunInTerminal={onRunInTerminal}
+            notify={notify}
+          />
+        )}
+        {activeTab === 'git' && (
+          <GitLabPanel
             tabId={tabId}
             distroId={distroId}
             vfsRevision={vfsRevision}

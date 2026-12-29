@@ -145,6 +145,11 @@ fn main() {
             commands::get_ssh_lab,
             commands::ssh_lab_run,
             commands::ssh_lab_preset,
+            commands::get_git_lab,
+            commands::git_lab_run,
+            commands::git_lab_setup_scenario,
+            commands::git_lab_create_pr,
+            commands::git_lab_merge_pr,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

@@ -704,6 +704,51 @@ async fn main() {
                 app.ssh_lab_preset(tid, preset)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_git_lab" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_git_lab(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "git_lab_run" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let cmd_str = args.get("command").and_then(Value::as_str).unwrap_or("");
+                app.git_lab_run(tid, cmd_str)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "git_lab_setup_scenario" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let sc = args
+                    .get("scenario")
+                    .and_then(Value::as_str)
+                    .unwrap_or("feature_branch");
+                app.git_lab_setup_scenario(tid, sc)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "git_lab_create_pr" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let repo = args.get("repoPath").and_then(Value::as_str).unwrap_or("");
+                let title = args
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Update");
+                let src = args
+                    .get("sourceBranch")
+                    .and_then(Value::as_str)
+                    .unwrap_or("feature");
+                let tgt = args
+                    .get("targetBranch")
+                    .and_then(Value::as_str)
+                    .unwrap_or("main");
+                app.git_lab_create_pr(tid, repo, title, src, tgt)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "git_lab_merge_pr" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let repo = args.get("repoPath").and_then(Value::as_str).unwrap_or("");
+                let pr_id = args.get("prId").and_then(Value::as_u64).unwrap_or(1) as u32;
+                app.git_lab_merge_pr(tid, repo, pr_id)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

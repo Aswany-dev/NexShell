@@ -2017,6 +2017,22 @@ static COMMAND_SPECS: &[CommandSpec] = &[
         examples: &["scp app.conf admin@web-prod.local:/tmp/app.conf"],
         related: &["ssh", "cp"],
     },
+    CommandSpec {
+        name: "git",
+        aliases: &[],
+        category: CommandCategory::System,
+        level_group: "Professional",
+        status: CommandStatus::Simulated,
+        status_note: "Simulates Git repositories, branching, 3-way merges, conflicts, rebase, remotes & PRs directly against NexShell's VFS.",
+        is_builtin: false,
+        distros: ALL_DISTROS,
+        summary: "Simulated Git version control CLI operating on the VFS.",
+        syntax: "git <SUBCOMMAND> [ARGS...]",
+        args: &[arg("SUBCOMMAND", "init, config, status, add, reset, commit, log, diff, branch, checkout, switch, merge, rebase, remote, clone, fetch, push, pull")],
+        flags: &[flag("-m", "Commit message"), flag("--oneline", "Compact log output")],
+        examples: &["git init", "git switch -c feat", "git merge feat"],
+        related: &["diff", "cat", "ls"],
+    },
     // ── Distro Package Managers ─────────────────────────────────────────────
     CommandSpec {
         name: "apt",

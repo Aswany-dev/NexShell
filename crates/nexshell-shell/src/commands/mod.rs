@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod docker;
 pub mod files;
+pub mod git;
 pub mod nav;
 pub mod network;
 pub mod perms;
@@ -262,6 +263,7 @@ fn dispatch_command_inner(
         "nslookup" => network::cmd_nslookup(session, args),
         "nmap" => network::cmd_nmap(session, args),
         "docker" => docker::cmd_docker(session, args),
+        "git" => git::cmd_git(session, args),
 
         // Distro-specific package managers
         "apt" => pkg::cmd_apt(session, "apt", args),

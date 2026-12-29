@@ -22,8 +22,9 @@ use nexshell_distro::{
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{
     bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest,
-    CommandExecutionTrace, CommandStatus, DockerState, ExecResult, InstalledPlugin, NetworkState,
-    PluginManifest, RegisteredPluginCommand, ShellSession, SshState, TraceStep, PLUGIN_API_VERSION,
+    CommandExecutionTrace, CommandStatus, DockerState, ExecResult, GitPullRequest, GitRepo,
+    GitState, InstalledPlugin, NetworkState, PluginManifest, RegisteredPluginCommand, ShellSession,
+    SshState, TraceStep, PLUGIN_API_VERSION,
 };
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
@@ -360,6 +361,8 @@ pub struct EnvironmentSnapshot {
     #[serde(default)]
     pub ssh: SshState,
     #[serde(default)]
+    pub git: GitState,
+    #[serde(default)]
     pub tab_cwd: String,
     #[serde(default)]
     pub tab_env: BTreeMap<String, String>,
@@ -580,6 +583,7 @@ pub struct AppState {
     pub shared_network: NetworkState,
     pub shared_docker: DockerState,
     pub shared_ssh: SshState,
+    pub shared_git: GitState,
     pub vfs_revision: u64,
     pub tabs: BTreeMap<String, ShellSession>,
     pub tab_titles: BTreeMap<String, String>,
@@ -633,6 +637,7 @@ impl AppState {
             shared_network,
             shared_docker,
             shared_ssh,
+            shared_git,
         ) = load_shared_env(&data_dir, distro);
 
         let custom_challenges =
@@ -671,6 +676,7 @@ impl AppState {
             shared_network,
             shared_docker,
             shared_ssh,
+            shared_git,
             vfs_revision: 1,
             tabs: BTreeMap::new(),
             tab_titles: BTreeMap::new(),
@@ -755,6 +761,10 @@ impl AppState {
         data_dir.join(format!("ssh_{}.json", distro.as_str()))
     }
 
+    fn git_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("git_{}.json", distro.as_str()))
+    }
+
     fn session_path(&self, distro: DistroId) -> PathBuf {
         self.data_dir
             .join(format!("session_{}.json", distro.as_str()))
@@ -791,6 +801,7 @@ impl AppState {
         std::mem::swap(&mut session.network, &mut self.shared_network);
         std::mem::swap(&mut session.docker, &mut self.shared_docker);
         std::mem::swap(&mut session.ssh, &mut self.shared_ssh);
+        std::mem::swap(&mut session.git, &mut self.shared_git);
 
         let result = f(session);
 
@@ -801,6 +812,7 @@ impl AppState {
         std::mem::swap(&mut session.network, &mut self.shared_network);
         std::mem::swap(&mut session.docker, &mut self.shared_docker);
         std::mem::swap(&mut session.ssh, &mut self.shared_ssh);
+        std::mem::swap(&mut session.git, &mut self.shared_git);
 
         Ok(result)
     }
@@ -979,6 +991,10 @@ impl AppState {
         save_json(
             &Self::ssh_path_for(&self.data_dir, distro),
             &self.shared_ssh,
+        );
+        save_json(
+            &Self::git_path_for(&self.data_dir, distro),
+            &self.shared_git,
         );
     }
 
@@ -1647,7 +1663,8 @@ impl AppState {
 
         self.settings.active_distro = distro;
         self.progress.record_distro_visit(distro.as_str());
-        let (vfs, pkgs, svcs, procs, net, docker, ssh) = load_shared_env(&self.data_dir, distro);
+        let (vfs, pkgs, svcs, procs, net, docker, ssh, git) =
+            load_shared_env(&self.data_dir, distro);
         self.shared_vfs = vfs;
         self.shared_packages = pkgs;
         self.shared_services = svcs;
@@ -1655,6 +1672,7 @@ impl AppState {
         self.shared_network = net;
         self.shared_docker = docker;
         self.shared_ssh = ssh;
+        self.shared_git = git;
         self.vfs_revision += 1;
 
         self.restore_or_init_tabs(distro);
@@ -1683,6 +1701,7 @@ impl AppState {
         self.shared_network = NetworkState::default();
         self.shared_docker = DockerState::default();
         self.shared_ssh = SshState::default();
+        self.shared_git = GitState::default();
         self.vfs_revision += 1;
 
         for id in self.tab_order.clone() {
@@ -3001,6 +3020,7 @@ impl AppState {
             network: self.shared_network.clone(),
             docker: self.shared_docker.clone(),
             ssh: self.shared_ssh.clone(),
+            git: self.shared_git.clone(),
             tab_cwd,
             tab_env,
         };
@@ -3057,6 +3077,7 @@ impl AppState {
         self.shared_network = snap.network;
         self.shared_docker = snap.docker;
         self.shared_ssh = snap.ssh;
+        self.shared_git = snap.git;
         if let Some(session) = self.tabs.get_mut(tab_id) {
             if !snap.tab_cwd.is_empty() && self.shared_vfs.is_dir("/", &snap.tab_cwd) {
                 session.cwd = snap.tab_cwd.clone();
@@ -3961,6 +3982,7 @@ fn load_shared_env(
     NetworkState,
     DockerState,
     SshState,
+    GitState,
 ) {
     let profile = get_profile(distro);
     let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
@@ -3975,7 +3997,10 @@ fn load_shared_env(
     let docker =
         load_json::<DockerState>(&AppState::docker_path_for(data_dir, distro)).unwrap_or_default();
     let ssh = load_json::<SshState>(&AppState::ssh_path_for(data_dir, distro)).unwrap_or_default();
-    (vfs, packages, services, processes, network, docker, ssh)
+    let git = load_json::<GitState>(&AppState::git_path_for(data_dir, distro)).unwrap_or_default();
+    (
+        vfs, packages, services, processes, network, docker, ssh, git,
+    )
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4406,6 +4431,164 @@ impl AppState {
             last_stderr: String::new(),
             last_exit_code: 0,
         })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitLabSnapshot {
+    pub repos: Vec<GitRepo>,
+    pub active_repo_path: Option<String>,
+    pub pull_requests: Vec<GitPullRequest>,
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+}
+
+impl AppState {
+    fn build_git_lab_snapshot(
+        &self,
+        tab_id: &str,
+        last_stdout: String,
+        last_stderr: String,
+        last_exit_code: i32,
+    ) -> GitLabSnapshot {
+        let cwd = self.tabs.get(tab_id).map(|s| s.cwd.as_str()).unwrap_or("/");
+        let active_repo_path = self
+            .shared_git
+            .find_enclosing_repo(cwd)
+            .or_else(|| self.shared_git.repos.keys().next().cloned());
+        let repos: Vec<GitRepo> = self.shared_git.repos.values().cloned().collect();
+        let mut pull_requests = Vec::new();
+        for rem in self.shared_git.remotes.values() {
+            pull_requests.extend(rem.pull_requests.clone());
+        }
+        pull_requests.sort_by_key(|p| p.id);
+        GitLabSnapshot {
+            repos,
+            active_repo_path,
+            pull_requests,
+            last_stdout,
+            last_stderr,
+            last_exit_code,
+        }
+    }
+
+    pub fn get_git_lab(&self, tab_id: &str) -> Result<GitLabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        Ok(self.build_git_lab_snapshot(tab_id, String::new(), String::new(), 0))
+    }
+
+    pub fn git_lab_run(&mut self, tab_id: &str, command: &str) -> Result<GitLabSnapshot, String> {
+        let res = self.with_live_session(tab_id, |session| session.execute(command))?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(self.build_git_lab_snapshot(tab_id, res.stdout, res.stderr, res.exit_code))
+    }
+
+    pub fn git_lab_setup_scenario(
+        &mut self,
+        tab_id: &str,
+        scenario: &str,
+    ) -> Result<GitLabSnapshot, String> {
+        let (home, name) = match scenario {
+            "feature_branch" => ("git-feature", "feature_branch"),
+            "merge_conflict" => ("git-conflict", "merge_conflict"),
+            "rebase_history" => ("git-rebase", "rebase_history"),
+            other => return Err(format!("Unknown Git scenario '{}'", other)),
+        };
+        let guidance = self.with_live_session(tab_id, |session| {
+            let repo_path = format!("{}/{}", session.home().trim_end_matches('/'), home);
+            let _ = session.execute(&format!("mkdir -p {} && cd {}", repo_path, repo_path));
+            let _ = session.execute("git init");
+            let _ = session.execute("git config user.name \"Learner\"");
+            let _ = session.execute("git config user.email \"learner@nexshell.local\"");
+            let _ = session.execute("echo 'NexShell App v1' > README.md");
+            let _ = session.execute("git add . && git commit -m \"initial commit\"");
+
+            match name {
+                "feature_branch" => {
+                    let _ = session.execute("git switch -c feat/banner");
+                    let _ = session.execute("echo 'Welcome Banner' > banner.txt");
+                    let _ = session.execute("git add banner.txt && git commit -m \"add welcome banner\"");
+                    let _ = session.execute("git switch main");
+                    format!(
+                        "Scenario ready in {}. Run `git merge feat/banner` or open a Pull Request above.\n",
+                        repo_path
+                    )
+                }
+                "merge_conflict" => {
+                    let _ = session.execute("git switch -c feature/title");
+                    let _ = session.execute("echo 'Title from feature branch' > README.md");
+                    let _ = session.execute("git add README.md && git commit -m \"update title on feature\"");
+                    let _ = session.execute("git switch main");
+                    let _ = session.execute("echo 'Title from main branch' > README.md");
+                    let _ = session.execute("git add README.md && git commit -m \"update title on main\"");
+                    format!(
+                        "Scenario ready in {}. Run `git merge feature/title` to trigger a real 3-way conflict, edit README.md, then `git add README.md && git commit -m \"resolve conflict\"`.\n",
+                        repo_path
+                    )
+                }
+                _ => {
+                    let _ = session.execute("git switch -c topic/notes");
+                    let _ = session.execute("echo 'Draft notes' > notes.txt");
+                    let _ = session.execute("git add notes.txt && git commit -m \"add notes\"");
+                    let _ = session.execute("git switch main");
+                    let _ = session.execute("echo 'Hotfix v1.1' > hotfix.txt");
+                    let _ = session.execute("git add hotfix.txt && git commit -m \"hotfix on main\"");
+                    let _ = session.execute("git switch topic/notes");
+                    format!(
+                        "Scenario ready in {} on topic/notes. Run `git rebase main` to replay your commit cleanly onto main.\n",
+                        repo_path
+                    )
+                }
+            }
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(self.build_git_lab_snapshot(tab_id, guidance, String::new(), 0))
+    }
+
+    pub fn git_lab_create_pr(
+        &mut self,
+        tab_id: &str,
+        repo_path: &str,
+        title: &str,
+        source_branch: &str,
+        target_branch: &str,
+    ) -> Result<GitLabSnapshot, String> {
+        let pr = nexshell_shell::commands::git::create_pull_request_in_remote(
+            &mut self.shared_git,
+            repo_path,
+            title,
+            source_branch,
+            target_branch,
+        )?;
+        self.persist_shared_env();
+        Ok(self.build_git_lab_snapshot(
+            tab_id,
+            format!(
+                "Opened simulated PR #{}: {} ({} -> {})\n",
+                pr.id, pr.title, pr.source_branch, pr.target_branch
+            ),
+            String::new(),
+            0,
+        ))
+    }
+
+    pub fn git_lab_merge_pr(
+        &mut self,
+        tab_id: &str,
+        repo_path: &str,
+        pr_id: u32,
+    ) -> Result<GitLabSnapshot, String> {
+        let msg = self.with_live_session(tab_id, |session| {
+            nexshell_shell::commands::git::merge_pull_request_in_repo(session, repo_path, pr_id)
+        })??;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(self.build_git_lab_snapshot(tab_id, msg, String::new(), 0))
     }
 }
 

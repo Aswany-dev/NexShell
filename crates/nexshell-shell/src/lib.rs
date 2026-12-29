@@ -2,6 +2,7 @@ pub mod ast;
 pub mod commands;
 pub mod docker_sim;
 pub mod eval;
+pub mod git_sim;
 pub mod lexer;
 pub mod network_sim;
 pub mod parser;
@@ -12,6 +13,7 @@ pub mod ssh_sim;
 pub mod trace;
 
 pub use docker_sim::{DockerContainer, DockerImage, DockerNetwork, DockerState, DockerVolume};
+pub use git_sim::{GitCommit, GitPullRequest, GitRemoteRepo, GitRepo, GitState};
 pub use network_sim::{FirewallRule, FirewallState, NetInterface, NetworkState, RouteEntry};
 pub use plugins::{
     bundled_sample_plugins, check_plugin_compatibility, execute_plugin_command,
@@ -96,6 +98,7 @@ pub struct ShellSession {
     pub network: NetworkState,
     pub docker: DockerState,
     pub ssh: SshState,
+    pub git: GitState,
     pub user: UserContext,
     pub cwd: String,
     pub prev_cwd: String,
@@ -133,6 +136,7 @@ impl ShellSession {
         let network = NetworkState::default();
         let docker = DockerState::default();
         let ssh = SshState::default();
+        let git = GitState::default();
 
         let mut env = BTreeMap::new();
         env.insert(
@@ -163,6 +167,7 @@ impl ShellSession {
             network,
             docker,
             ssh,
+            git,
             user,
             cwd: home.clone(),
             prev_cwd: home,

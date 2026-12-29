@@ -245,4 +245,26 @@ export const api = {
     call<import('./types').SshLabSnapshot>('ssh_lab_run', { tabId, command }),
   sshLabPreset: (tabId: string, preset: string) =>
     call<import('./types').SshLabSnapshot>('ssh_lab_preset', { tabId, preset }),
+  getGitLab: (tabId: string) =>
+    call<import('./types').GitLabSnapshot>('get_git_lab', { tabId }),
+  gitLabRun: (tabId: string, command: string) =>
+    call<import('./types').GitLabSnapshot>('git_lab_run', { tabId, command }),
+  gitLabSetupScenario: (tabId: string, scenario: string) =>
+    call<import('./types').GitLabSnapshot>('git_lab_setup_scenario', { tabId, scenario }),
+  gitLabCreatePr: (
+    tabId: string,
+    repoPath: string,
+    title: string,
+    sourceBranch: string,
+    targetBranch: string,
+  ) =>
+    call<import('./types').GitLabSnapshot>('git_lab_create_pr', {
+      tabId,
+      repoPath,
+      title,
+      sourceBranch,
+      targetBranch,
+    }),
+  gitLabMergePr: (tabId: string, repoPath: string, prId: number) =>
+    call<import('./types').GitLabSnapshot>('git_lab_merge_pr', { tabId, repoPath, prId }),
 };

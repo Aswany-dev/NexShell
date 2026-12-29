@@ -8,12 +8,12 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 
 | Metric | Count |
 | ------ | -----:|
-| Canonical Commands | 106 |
+| Canonical Commands | 107 |
 | Aliases | 9 |
-| Total Invocable Names | 115 |
+| Total Invocable Names | 116 |
 | Fully Implemented | 63 |
 | Partially Implemented | 6 |
-| Simulated | 37 |
+| Simulated | 38 |
 
 ### Status Legend
 
@@ -84,7 +84,7 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `sudo` | — | Implemented | All | `sudo COMMAND [ARGS...]` | — | Temporarily elevates to simulated root, logs to /var/log/auth.log, then restores user. |
 | `su` | — | Implemented | All | `su [USER]` | — | Switches between the default user and simulated root inside the sandbox. |
 
-## System (27)
+## System (28)
 
 | Command | Aliases | Status | Distros | Syntax | Flags | Notes |
 | ------- | ------- | ------ | ------- | ------ | ----- | ----- |
@@ -115,6 +115,7 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `bash` | `sh`, `zsh` | Implemented | All | `bash [-c CMD \| SCRIPT [ARGS...]]` | `-c CMD` | Executes VFS scripts or -c strings purely inside NexShell with recursion guards. |
 | `source` | `.` | Implemented | All | `source SCRIPT [ARGS...] \| . SCRIPT [ARGS...]` | — | Runs commands from a VFS file in the current session environment. |
 | `docker` | — | Simulated | All | `docker <SUBCOMMAND> [ARGS...]` | `-d`, `-a` | Simulates containers, images, volumes, networks, Dockerfile builds & Compose without a real Docker daemon. |
+| `git` | — | Simulated | All | `git <SUBCOMMAND> [ARGS...]` | `-m`, `--oneline` | Simulates Git repositories, branching, 3-way merges, conflicts, rebase, remotes & PRs directly against NexShell's VFS. |
 
 ## Processes (10)
 

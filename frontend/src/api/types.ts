@@ -1317,3 +1317,46 @@ export interface SshLabSnapshot {
   last_stderr: string;
   last_exit_code: number;
 }
+
+// Git Integration Lab (Phase 16)
+export interface GitCommit {
+  id: string;
+  parents: string[];
+  message: string;
+  author: string;
+  files: Record<string, string>;
+  timestamp: number;
+}
+
+export interface GitPullRequest {
+  id: number;
+  title: string;
+  source_branch: string;
+  target_branch: string;
+  status: string;
+}
+
+export interface GitRepo {
+  root: string;
+  head_branch: string | null;
+  detached_head: string | null;
+  branches: Record<string, string>;
+  commits: Record<string, GitCommit>;
+  index: Record<string, string>;
+  staged_deletes: string[];
+  remotes: Record<string, string>;
+  conflicts: string[];
+  merge_head: string | null;
+  user_name: string;
+  user_email: string;
+  next_seq: number;
+}
+
+export interface GitLabSnapshot {
+  repos: GitRepo[];
+  active_repo_path: string | null;
+  pull_requests: GitPullRequest[];
+  last_stdout: string;
+  last_stderr: string;
+  last_exit_code: number;
+}
