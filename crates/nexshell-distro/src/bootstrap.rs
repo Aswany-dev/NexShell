@@ -418,6 +418,8 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         "kill",
         "nice",
         "renice",
+        "traceroute",
+        "ufw",
         "df",
         "du",
         "tar",

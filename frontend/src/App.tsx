@@ -81,6 +81,11 @@ const SoftwareCenterView = lazy(() =>
     default: m.SoftwareCenterView,
   })),
 );
+const LabsHubView = lazy(() =>
+  import('./components/labs/LabsHubView').then((m) => ({
+    default: m.LabsHubView,
+  })),
+);
 const UpdateModal = lazy(() =>
   import('./components/updater/UpdateModal').then((m) => ({ default: m.UpdateModal })),
 );
@@ -1777,6 +1782,22 @@ export default function App() {
                     {view === 'software' && focusedTab && (
                       <Suspense fallback={suspenseFallback}>
                         <SoftwareCenterView
+                          tabId={focusedTab.id}
+                          distroId={boot.active_distro.id}
+                          vfsRevision={vfsRevision}
+                          onVfsMutated={(rev) => setVfsRevision(rev)}
+                          onRunInTerminal={(cmd) => {
+                            setPrefillCommand(cmd);
+                            setView('terminal');
+                          }}
+                          notify={notify}
+                        />
+                      </Suspense>
+                    )}
+
+                    {view === 'labs' && focusedTab && (
+                      <Suspense fallback={suspenseFallback}>
+                        <LabsHubView
                           tabId={focusedTab.id}
                           distroId={boot.active_distro.id}
                           vfsRevision={vfsRevision}

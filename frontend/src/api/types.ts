@@ -1156,3 +1156,60 @@ export interface ApplyReport {
   log_path?: string;
   restart_required: boolean;
 }
+
+// Network Lab (Phase 12)
+export interface NetInterface {
+  index: number;
+  name: string;
+  flags: string;
+  mtu: number;
+  state: string;
+  mac: string;
+  ip: string | null;
+  prefix_len: number;
+  broadcast: string | null;
+  scope: string;
+}
+
+export interface RouteEntry {
+  destination: string;
+  gateway: string | null;
+  dev: string;
+  proto: string;
+  scope: string | null;
+  src: string | null;
+}
+
+export interface FirewallRule {
+  id: number;
+  direction: string;
+  action: string;
+  port: number;
+  proto: string;
+  comment: string;
+}
+
+export interface FirewallState {
+  enabled: boolean;
+  default_incoming: string;
+  default_outgoing: string;
+  rules: FirewallRule[];
+  next_rule_id: number;
+}
+
+export interface NetworkState {
+  interfaces: NetInterface[];
+  routes: RouteEntry[];
+  dns_servers: string[];
+  dns_records: Record<string, string>;
+  firewall: FirewallState;
+}
+
+export interface NetworkLabSnapshot {
+  network: NetworkState;
+  listening_ports: Array<[string, number, string, number | null]>;
+  net_stats: { rx_bytes: number; tx_bytes: number; rx_packets: number; tx_packets: number };
+  last_stdout: string;
+  last_stderr: string;
+  last_exit_code: number;
+}

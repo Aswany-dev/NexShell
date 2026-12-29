@@ -6,6 +6,7 @@ import {
   Cpu,
   FileCode2,
   Flame,
+  FlaskConical,
   GraduationCap,
   Layers,
   Menu,
@@ -45,8 +46,8 @@ interface Props {
 
 interface LauncherTile {
   id: string;
-  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileMonitor' | 'imm.tileSoftware' | 'imm.tileSettings';
-  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileMonitorDesc' | 'imm.tileSoftwareDesc' | 'imm.tileSettingsDesc';
+  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileMonitor' | 'imm.tileSoftware' | 'imm.tileLabs' | 'imm.tileSettings';
+  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileMonitorDesc' | 'imm.tileSoftwareDesc' | 'imm.tileLabsDesc' | 'imm.tileSettingsDesc';
   shortcut: string;
   icon: React.FC<{ size?: number; strokeWidth?: number }>;
   tone: 'accent' | 'cyan' | 'amber' | 'neutral';
@@ -173,6 +174,16 @@ export const ImmersiveLauncher: React.FC<Props> = ({
       tone: 'cyan',
       meta: activeDistro.package_manager,
       action: () => onOpenView('software'),
+    },
+    {
+      id: 'labs',
+      titleKey: 'imm.tileLabs',
+      descKey: 'imm.tileLabsDesc',
+      shortcut: 'Lab',
+      icon: FlaskConical,
+      tone: 'accent',
+      meta: 'Net',
+      action: () => onOpenView('labs'),
     },
     {
       id: 'settings',

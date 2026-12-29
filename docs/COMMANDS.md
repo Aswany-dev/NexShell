@@ -8,12 +8,12 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 
 | Metric | Count |
 | ------ | -----:|
-| Canonical Commands | 100 |
+| Canonical Commands | 102 |
 | Aliases | 9 |
-| Total Invocable Names | 109 |
+| Total Invocable Names | 111 |
 | Fully Implemented | 63 |
 | Partially Implemented | 6 |
-| Simulated | 31 |
+| Simulated | 33 |
 
 ### Status Legend
 
@@ -145,7 +145,7 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `systemctl` | — | Simulated | All | `systemctl ACTION [UNIT]` | — | Controls NexShell's simulated service manager (synced with `ss` and `curl localhost`). |
 | `journalctl` | — | Simulated | All | `journalctl [-u UNIT] [-n N] [-p PRIO] [-r]` | `-u, --unit UNIT`, `-n, --lines N`, `-p, --priority PRIO`, `-r, --reverse`, `--no-pager, -b` | Queries structured logs from NexShell's simulated systemd journal. |
 
-## Networking (10)
+## Networking (12)
 
 | Command | Aliases | Status | Distros | Syntax | Flags | Notes |
 | ------- | ------- | ------ | ------- | ------ | ----- | ----- |
@@ -159,6 +159,8 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `dig` | — | Simulated | All | `dig [DOMAIN]` | — | Returns simulated DNS A-records for lab hosts or placeholder IP. |
 | `nslookup` | — | Simulated | All | `nslookup [DOMAIN]` | — | Returns simulated DNS resolution records locally. |
 | `nmap` | — | Simulated | All | `nmap LAB_HOST` | — | Lab-only simulation: strictly rejects non-lab targets and sends zero packets. |
+| `traceroute` | — | Simulated | All | `traceroute HOST` | — | Traces simulated IPv4 routing hops using NetworkState without real sockets. |
+| `ufw` | — | Simulated | All | `sudo ufw ACTION [ARGS...]` | `numbered` | Modifies NexShell's simulated firewall ruleset (no host firewall changes). |
 
 ## Packages (6)
 

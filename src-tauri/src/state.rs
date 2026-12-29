@@ -22,8 +22,8 @@ use nexshell_distro::{
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{
     bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest,
-    CommandExecutionTrace, CommandStatus, ExecResult, InstalledPlugin, PluginManifest,
-    RegisteredPluginCommand, ShellSession, TraceStep, PLUGIN_API_VERSION,
+    CommandExecutionTrace, CommandStatus, ExecResult, InstalledPlugin, NetworkState,
+    PluginManifest, RegisteredPluginCommand, ShellSession, TraceStep, PLUGIN_API_VERSION,
 };
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
@@ -354,6 +354,8 @@ pub struct EnvironmentSnapshot {
     pub services: ServiceManager,
     pub processes: ProcessTable,
     #[serde(default)]
+    pub network: NetworkState,
+    #[serde(default)]
     pub tab_cwd: String,
     #[serde(default)]
     pub tab_env: BTreeMap<String, String>,
@@ -571,6 +573,7 @@ pub struct AppState {
     pub shared_packages: PackageDatabase,
     pub shared_services: ServiceManager,
     pub shared_processes: ProcessTable,
+    pub shared_network: NetworkState,
     pub vfs_revision: u64,
     pub tabs: BTreeMap<String, ShellSession>,
     pub tab_titles: BTreeMap<String, String>,
@@ -616,7 +619,7 @@ impl AppState {
             }
         }
         let distro = settings.active_distro;
-        let (shared_vfs, shared_packages, shared_services, shared_processes) =
+        let (shared_vfs, shared_packages, shared_services, shared_processes, shared_network) =
             load_shared_env(&data_dir, distro);
 
         let custom_challenges =
@@ -652,6 +655,7 @@ impl AppState {
             shared_packages,
             shared_services,
             shared_processes,
+            shared_network,
             vfs_revision: 1,
             tabs: BTreeMap::new(),
             tab_titles: BTreeMap::new(),
@@ -724,6 +728,10 @@ impl AppState {
         data_dir.join(format!("pkgs_{}.json", distro.as_str()))
     }
 
+    fn net_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("net_{}.json", distro.as_str()))
+    }
+
     fn session_path(&self, distro: DistroId) -> PathBuf {
         self.data_dir
             .join(format!("session_{}.json", distro.as_str()))
@@ -743,7 +751,7 @@ impl AppState {
         session
     }
 
-    /// Runs `f` against the specified tab with the canonical shared VFS/packages/services/processes swapped in.
+    /// Runs `f` against the specified tab with the canonical shared environment swapped in.
     fn with_live_session<F, R>(&mut self, tab_id: &str, f: F) -> Result<R, String>
     where
         F: FnOnce(&mut ShellSession) -> R,
@@ -757,6 +765,7 @@ impl AppState {
         std::mem::swap(&mut session.packages, &mut self.shared_packages);
         std::mem::swap(&mut session.services, &mut self.shared_services);
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
+        std::mem::swap(&mut session.network, &mut self.shared_network);
 
         let result = f(session);
 
@@ -764,6 +773,7 @@ impl AppState {
         std::mem::swap(&mut session.packages, &mut self.shared_packages);
         std::mem::swap(&mut session.services, &mut self.shared_services);
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
+        std::mem::swap(&mut session.network, &mut self.shared_network);
 
         Ok(result)
     }
@@ -930,6 +940,10 @@ impl AppState {
         save_json(
             &Self::pkg_path_for(&self.data_dir, distro),
             &self.shared_packages,
+        );
+        save_json(
+            &Self::net_path_for(&self.data_dir, distro),
+            &self.shared_network,
         );
     }
 
@@ -1598,11 +1612,12 @@ impl AppState {
 
         self.settings.active_distro = distro;
         self.progress.record_distro_visit(distro.as_str());
-        let (vfs, pkgs, svcs, procs) = load_shared_env(&self.data_dir, distro);
+        let (vfs, pkgs, svcs, procs, net) = load_shared_env(&self.data_dir, distro);
         self.shared_vfs = vfs;
         self.shared_packages = pkgs;
         self.shared_services = svcs;
         self.shared_processes = procs;
+        self.shared_network = net;
         self.vfs_revision += 1;
 
         self.restore_or_init_tabs(distro);
@@ -1628,6 +1643,7 @@ impl AppState {
         self.shared_services = ServiceManager::default_for(&profile.hostname);
         self.shared_processes =
             ProcessTable::default_for(&profile.default_user, &profile.shell_name);
+        self.shared_network = NetworkState::default();
         self.vfs_revision += 1;
 
         for id in self.tab_order.clone() {
@@ -2943,6 +2959,7 @@ impl AppState {
             packages: self.shared_packages.clone(),
             services: self.shared_services.clone(),
             processes: self.shared_processes.clone(),
+            network: self.shared_network.clone(),
             tab_cwd,
             tab_env,
         };
@@ -2996,6 +3013,7 @@ impl AppState {
         self.shared_packages = snap.packages;
         self.shared_services = snap.services;
         self.shared_processes = snap.processes;
+        self.shared_network = snap.network;
         if let Some(session) = self.tabs.get_mut(tab_id) {
             if !snap.tab_cwd.is_empty() && self.shared_vfs.is_dir("/", &snap.tab_cwd) {
                 session.cwd = snap.tab_cwd.clone();
@@ -3892,7 +3910,13 @@ fn plugin_cmd_to_doc(pcmd: &RegisteredPluginCommand) -> CommandDoc {
 fn load_shared_env(
     data_dir: &Path,
     distro: DistroId,
-) -> (Vfs, PackageDatabase, ServiceManager, ProcessTable) {
+) -> (
+    Vfs,
+    PackageDatabase,
+    ServiceManager,
+    ProcessTable,
+    NetworkState,
+) {
     let profile = get_profile(distro);
     let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
         .unwrap_or_else(|_| build_initial_vfs(&profile));
@@ -3901,7 +3925,9 @@ fn load_shared_env(
     packages.sync_catalog_metadata();
     let services = ServiceManager::default_for(&profile.hostname);
     let processes = ProcessTable::default_for(&profile.default_user, &profile.shell_name);
-    (vfs, packages, services, processes)
+    let network =
+        load_json::<NetworkState>(&AppState::net_path_for(data_dir, distro)).unwrap_or_default();
+    (vfs, packages, services, processes, network)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3962,6 +3988,132 @@ pub struct SoftwareCatalogSnapshot {
     pub packages: Vec<SoftwarePackageEntry>,
     pub vfs_revision: u64,
     pub last_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetworkLabSnapshot {
+    pub network: NetworkState,
+    pub listening_ports: Vec<(String, u16, String, Option<u32>)>,
+    pub net_stats: nexshell_shell::runtime::NetStats,
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+}
+
+impl AppState {
+    fn build_network_lab_snapshot(
+        &self,
+        last_stdout: String,
+        last_stderr: String,
+        last_exit_code: i32,
+    ) -> NetworkLabSnapshot {
+        let mut listening_ports = Vec::new();
+        for u in self.shared_services.units.values() {
+            if u.active {
+                if let Some((port, proto)) = &u.listen_port {
+                    listening_ports.push((
+                        proto.clone(),
+                        *port,
+                        u.name.trim_end_matches(".service").to_string(),
+                        u.main_pid,
+                    ));
+                }
+            }
+        }
+        listening_ports.sort_by_key(|(_, port, _, _)| *port);
+        NetworkLabSnapshot {
+            network: self.shared_network.clone(),
+            listening_ports,
+            net_stats: self.shared_processes.net_stats.clone(),
+            last_stdout,
+            last_stderr,
+            last_exit_code,
+        }
+    }
+
+    pub fn get_network_lab(&self, tab_id: &str) -> Result<NetworkLabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        Ok(self.build_network_lab_snapshot(String::new(), String::new(), 0))
+    }
+
+    pub fn network_lab_run(
+        &mut self,
+        tab_id: &str,
+        command: &str,
+    ) -> Result<NetworkLabSnapshot, String> {
+        let res = self.with_live_session(tab_id, |session| session.execute(command))?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(self.build_network_lab_snapshot(res.stdout, res.stderr, res.exit_code))
+    }
+
+    pub fn network_lab_preset(
+        &mut self,
+        tab_id: &str,
+        preset: &str,
+    ) -> Result<NetworkLabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        let msg = match preset {
+            "drop_eth0" => {
+                if let Some(iface) = self.shared_network.iface_mut("eth0") {
+                    iface.state = "DOWN".into();
+                    iface.flags = "BROADCAST,MULTICAST".into();
+                }
+                let root = UserContext::root();
+                let _ = self.shared_vfs.write_file(
+                    "/",
+                    "/sys/class/net/eth0/operstate",
+                    b"down\n",
+                    &root,
+                );
+                "Preset applied: eth0 link set DOWN.\n"
+            }
+            "break_dns" => {
+                self.shared_network.dns_servers.clear();
+                "Preset applied: DNS nameservers cleared.\n"
+            }
+            "block_http" => {
+                self.shared_network.firewall.enabled = true;
+                self.shared_network.add_firewall_rule(
+                    "in",
+                    "deny",
+                    80,
+                    "tcp",
+                    "Lab fault: block HTTP",
+                );
+                "Preset applied: UFW denying incoming 80/tcp.\n"
+            }
+            "wrong_subnet" => {
+                if let Some(iface) = self.shared_network.iface_mut("eth0") {
+                    iface.ip = Some("192.168.50.2".into());
+                    iface.prefix_len = 24;
+                    iface.broadcast =
+                        nexshell_shell::network_sim::broadcast_for("192.168.50.2", 24);
+                }
+                self.shared_network.sync_connected_route("eth0");
+                "Preset applied: eth0 moved to 192.168.50.2/24 (gateway 10.10.0.1 unreachable).\n"
+            }
+            "reset" => {
+                self.shared_network = NetworkState::default();
+                let root = UserContext::root();
+                let _ = self.shared_vfs.write_file(
+                    "/",
+                    "/sys/class/net/eth0/operstate",
+                    b"up\n",
+                    &root,
+                );
+                "Network stack reset to default topology.\n"
+            }
+            other => return Err(format!("Unknown network preset '{}'", other)),
+        };
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(self.build_network_lab_snapshot(msg.to_string(), String::new(), 0))
+    }
 }
 
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
@@ -4844,5 +4996,38 @@ add_ten "$1"
             .find(|p| p.name == "curl")
             .unwrap();
         assert!(curl.available_update.is_none());
+    }
+
+    #[test]
+    fn network_lab_syncs_bidirectionally_with_terminal() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        // Preset drop_eth0 causes terminal ping to fail
+        let dropped = state.network_lab_preset(&tab, "drop_eth0").unwrap();
+        assert_eq!(
+            dropped.network.iface("eth0").map(|i| i.state.as_str()),
+            Some("DOWN")
+        );
+        let ping_fail = state
+            .execute_command(&tab, "ping -c 1 10.10.0.5", false)
+            .unwrap();
+        assert_ne!(ping_fail.exec.exit_code, 0);
+
+        // Bringing eth0 back up in terminal updates Network Lab & restores ping
+        let up_res = state
+            .execute_command(&tab, "sudo ip link set eth0 up", false)
+            .unwrap();
+        assert_eq!(up_res.exec.exit_code, 0);
+        let lab = state.get_network_lab(&tab).unwrap();
+        assert_eq!(
+            lab.network.iface("eth0").map(|i| i.state.as_str()),
+            Some("UP")
+        );
+        let ping_ok = state
+            .execute_command(&tab, "ping -c 1 10.10.0.5", false)
+            .unwrap();
+        assert_eq!(ping_ok.exec.exit_code, 0);
     }
 }

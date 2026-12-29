@@ -2,12 +2,14 @@ pub mod ast;
 pub mod commands;
 pub mod eval;
 pub mod lexer;
+pub mod network_sim;
 pub mod parser;
 pub mod plugins;
 pub mod registry;
 pub mod runtime;
 pub mod trace;
 
+pub use network_sim::{FirewallRule, FirewallState, NetInterface, NetworkState, RouteEntry};
 pub use plugins::{
     bundled_sample_plugins, check_plugin_compatibility, execute_plugin_command,
     validate_plugin_manifest, InstalledPlugin, PluginArgDoc, PluginCommandAction,
@@ -87,6 +89,7 @@ pub struct ShellSession {
     pub packages: PackageDatabase,
     pub processes: ProcessTable,
     pub services: ServiceManager,
+    pub network: NetworkState,
     pub user: UserContext,
     pub cwd: String,
     pub prev_cwd: String,
@@ -121,6 +124,7 @@ impl ShellSession {
         let user = UserContext::regular(&username, 1000, 1000, &["sudo", "dev", "www-data"]);
         let processes = ProcessTable::default_for(&username, &profile.shell_name);
         let services = ServiceManager::default_for(&profile.hostname);
+        let network = NetworkState::default();
 
         let mut env = BTreeMap::new();
         env.insert(
@@ -148,6 +152,7 @@ impl ShellSession {
             packages,
             processes,
             services,
+            network,
             user,
             cwd: home.clone(),
             prev_cwd: home,

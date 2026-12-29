@@ -638,6 +638,26 @@ async fn main() {
                 app.set_user_title(title)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_network_lab" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_network_lab(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "network_lab_run" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let cmd_str = args.get("command").and_then(Value::as_str).unwrap_or("");
+                app.network_lab_run(tid, cmd_str)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "network_lab_preset" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let preset = args
+                    .get("preset")
+                    .and_then(Value::as_str)
+                    .unwrap_or("reset");
+                app.network_lab_preset(tid, preset)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

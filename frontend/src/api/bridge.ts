@@ -219,4 +219,10 @@ export const api = {
     call<ActiveLab>('start_daily_mission', { tabId, missionId }),
   setUserTitle: (title: string | null) =>
     call<ProgressSummary>('set_user_title', { title }),
+  getNetworkLab: (tabId: string) =>
+    call<import('./types').NetworkLabSnapshot>('get_network_lab', { tabId }),
+  networkLabRun: (tabId: string, command: string) =>
+    call<import('./types').NetworkLabSnapshot>('network_lab_run', { tabId, command }),
+  networkLabPreset: (tabId: string, preset: string) =>
+    call<import('./types').NetworkLabSnapshot>('network_lab_preset', { tabId, preset }),
 };

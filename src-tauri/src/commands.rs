@@ -765,3 +765,29 @@ pub async fn set_user_title(
 ) -> Result<nexshell_academy::ProgressSummary, String> {
     state.lock().await.set_user_title(title.as_deref())
 }
+
+#[tauri::command]
+pub async fn get_network_lab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::NetworkLabSnapshot, String> {
+    state.lock().await.get_network_lab(&tab_id)
+}
+
+#[tauri::command]
+pub async fn network_lab_run(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    command: String,
+) -> Result<crate::state::NetworkLabSnapshot, String> {
+    state.lock().await.network_lab_run(&tab_id, &command)
+}
+
+#[tauri::command]
+pub async fn network_lab_preset(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    preset: String,
+) -> Result<crate::state::NetworkLabSnapshot, String> {
+    state.lock().await.network_lab_preset(&tab_id, &preset)
+}

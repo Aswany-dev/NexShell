@@ -134,6 +134,9 @@ fn main() {
             commands::get_daily_missions,
             commands::start_daily_mission,
             commands::set_user_title,
+            commands::get_network_lab,
+            commands::network_lab_run,
+            commands::network_lab_preset,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

@@ -4,6 +4,7 @@ import {
   Activity,
   BookOpen,
   FileCode2,
+  FlaskConical,
   GraduationCap,
   Home,
   Layers,
@@ -28,7 +29,8 @@ export type NavView =
   | 'settings'
   | 'playground'
   | 'monitor'
-  | 'software';
+  | 'software'
+  | 'labs';
 
 interface Props {
   active: NavView;
@@ -51,6 +53,7 @@ const PRIMARY_ITEMS: NavItemDef[] = [
   { id: 'playground', labelKey: 'nav.playground', shortcut: 'Ctrl+7', icon: FileCode2 },
   { id: 'monitor', labelKey: 'nav.monitor', shortcut: 'Ctrl+8', icon: Activity },
   { id: 'software', labelKey: 'nav.software', shortcut: 'Ctrl+9', icon: Package },
+  { id: 'labs', labelKey: 'nav.labs', shortcut: 'Lab', icon: FlaskConical },
 ];
 
 const REFERENCE_ITEMS: NavItemDef[] = [
