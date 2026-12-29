@@ -9,6 +9,7 @@ import type {
   AssistantMode,
   BootstrapState,
   ChallengeScenario,
+  CommandExecutionTrace,
   DistroId,
   ImmersiveShortcut,
   InstalledPlugin,
@@ -100,6 +101,8 @@ export default function App() {
   const [splitMode, setSplitMode] = useState<SplitMode>('none');
   const [secondaryTabId, setSecondaryTabId] = useState<string | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(false);
+  const [visualizerOpen, setVisualizerOpen] = useState(false);
+  const [tracesByTab, setTracesByTab] = useState<Record<string, CommandExecutionTrace[]>>({});
   const [vfsRevision, setVfsRevision] = useState(1);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [histories, setHistories] = useState<Record<string, HistoryEntry[]>>({});
@@ -133,6 +136,7 @@ export default function App() {
   const tabsRef = useRef<TabSnapshot[]>([]);
   const entrySeqRef = useRef(1);
   const activeLabRef = useRef<ActiveLab | null>(null);
+  const visualizerOpenRef = useRef(false);
   const immersiveModeRef = useRef(false);
   const immersiveMenuOpenRef = useRef(false);
   const updateModalOpenRef = useRef(false);
@@ -624,6 +628,13 @@ export default function App() {
         } else if (k === 'e') {
           e.preventDefault();
           setExplorerOpen((v) => !v);
+        } else if (k === 'x') {
+          e.preventDefault();
+          setVisualizerOpen((v) => {
+            const next = !v;
+            visualizerOpenRef.current = next;
+            return next;
+          });
         } else if (k === 'm') {
           e.preventDefault();
           if (boot) {
@@ -705,7 +716,15 @@ export default function App() {
       const prevPrompt = currentTab?.prompt || '$ ';
       const prevProgress = bootRef.current?.progress;
       const currentLab = activeLabRef.current;
-      const res = await api.executeCommand(tabId, command);
+      const res = await api.executeCommand(tabId, command, visualizerOpenRef.current);
+
+      if (res.execution_trace) {
+        const trace = res.execution_trace;
+        setTracesByTab((prev) => {
+          const next = [...(prev[tabId] || []), trace];
+          return { ...prev, [tabId]: next.length > 10 ? next.slice(next.length - 10) : next };
+        });
+      }
 
       if (res.exec.cleared) {
         setHistories((h) => ({ ...h, [tabId]: [] }));
@@ -1374,6 +1393,9 @@ export default function App() {
                         splitMode={splitMode}
                         secondaryTabId={secondaryTabId}
                         explorerOpen={explorerOpen}
+                        visualizerOpen={visualizerOpen}
+                        traces={tracesByTab[focusedTabId]}
+                        reducedMotion={boot.settings.reduced_motion}
                         vfsRevision={vfsRevision}
                         renamingTabId={renamingTabId}
                         histories={histories}
@@ -1403,6 +1425,13 @@ export default function App() {
                           setFocusedPane('primary');
                         }}
                         onToggleExplorer={() => setExplorerOpen((v) => !v)}
+                        onToggleVisualizer={() =>
+                          setVisualizerOpen((v) => {
+                            const next = !v;
+                            visualizerOpenRef.current = next;
+                            return next;
+                          })
+                        }
                         onVfsMutated={(rev) => setVfsRevision(rev)}
                         onExecute={handleExecute}
                         onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}

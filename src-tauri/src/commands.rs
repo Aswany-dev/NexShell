@@ -61,8 +61,12 @@ pub async fn execute_command(
     state: State<'_, SharedState>,
     tab_id: String,
     command: String,
+    capture_trace: Option<bool>,
 ) -> Result<ExecuteResponse, String> {
-    state.lock().await.execute_command(&tab_id, &command)
+    state
+        .lock()
+        .await
+        .execute_command(&tab_id, &command, capture_trace.unwrap_or(false))
 }
 
 #[tauri::command]

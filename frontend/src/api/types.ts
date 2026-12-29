@@ -467,6 +467,77 @@ export interface UnlockedAchievement {
   unlocked_at: string;
 }
 
+export interface VfsAccessEvent {
+  kind: string;
+  path: string;
+  detail?: string | null;
+}
+
+export interface RedirectTrace {
+  kind: string;
+  target: string;
+  bytes: number;
+  error?: string | null;
+}
+
+export interface ProcessTraceEvent {
+  action: string;
+  pid: number;
+  ppid: number;
+  command: string;
+}
+
+export interface SimProcess {
+  pid: number;
+  ppid: number;
+  user: string;
+  cpu: number;
+  mem: number;
+  vsz_kb: number;
+  rss_kb: number;
+  tty: string;
+  stat: string;
+  start: string;
+  time: string;
+  command: string;
+}
+
+export interface PipelineStageTrace {
+  stage_index: number;
+  command: string;
+  args: string[];
+  summary: string;
+  explanation: string;
+  stdin_preview: string;
+  stdin_bytes: number;
+  stdin_lines: number;
+  stdout_preview: string;
+  stdout_bytes: number;
+  stdout_lines: number;
+  stderr_preview: string;
+  stderr_bytes: number;
+  exit_code: number;
+  redirections: RedirectTrace[];
+  file_events: VfsAccessEvent[];
+  process_events: ProcessTraceEvent[];
+}
+
+export interface PipelineTrace {
+  index: number;
+  list_op: string;
+  skipped: boolean;
+  skip_reason?: string | null;
+  stages: PipelineStageTrace[];
+}
+
+export interface CommandExecutionTrace {
+  raw_input: string;
+  pipelines: PipelineTrace[];
+  total_exit_code: number;
+  duration_ms: number;
+  process_snapshot: SimProcess[];
+}
+
 export interface ExecuteResponse {
   exec: ExecResult;
   diagnosis: ErrorDiagnosis | null;
@@ -478,6 +549,7 @@ export interface ExecuteResponse {
   vfs_revision: number;
   auto_snapshot?: SnapshotMeta | null;
   troubleshooting_debrief?: TroubleshootingDebrief | null;
+  execution_trace?: CommandExecutionTrace | null;
 }
 
 export interface HighlightedToken {

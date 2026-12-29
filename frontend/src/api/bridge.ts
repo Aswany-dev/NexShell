@@ -64,8 +64,8 @@ export const api = {
   renameTab: (tabId: string, title: string) => call<TabSnapshot>('rename_tab', { tabId, title }),
   saveWorkspaceLayout: (layout: WorkspaceLayout) =>
     call<WorkspaceLayout>('save_workspace_layout', { layout }),
-  executeCommand: (tabId: string, command: string) =>
-    call<ExecuteResponse>('execute_command', { tabId, command }),
+  executeCommand: (tabId: string, command: string, captureTrace = false) =>
+    call<ExecuteResponse>('execute_command', { tabId, command, captureTrace }),
   analyzeInput: (tabId: string, line: string, cursor: number) =>
     call<InputAnalysis>('analyze_input', { tabId, line, cursor }),
   getCommandHover: (command: string) =>

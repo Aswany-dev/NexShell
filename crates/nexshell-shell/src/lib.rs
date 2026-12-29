@@ -6,6 +6,7 @@ pub mod parser;
 pub mod plugins;
 pub mod registry;
 pub mod runtime;
+pub mod trace;
 
 pub use plugins::{
     bundled_sample_plugins, check_plugin_compatibility, execute_plugin_command,
@@ -16,6 +17,9 @@ pub use plugins::{
 pub use registry::{
     all_command_specs, all_invocable_names, command_counts, find_command_spec, is_known_command,
     ArgSpec, CommandCategory, CommandCounts, CommandSpec, CommandStatus, FlagSpec,
+};
+pub use trace::{
+    CommandExecutionTrace, PipelineStageTrace, PipelineTrace, ProcessTraceEvent, RedirectTrace,
 };
 
 use std::collections::BTreeMap;
@@ -99,6 +103,8 @@ pub struct ShellSession {
     pub parsed_commands_acc: Vec<String>,
     pub trace_enabled: bool,
     pub trace_log: Vec<TraceStep>,
+    pub exec_trace_enabled: bool,
+    pub exec_trace_pipelines: Vec<PipelineTrace>,
 }
 
 impl ShellSession {
@@ -158,6 +164,8 @@ impl ShellSession {
             parsed_commands_acc: Vec::new(),
             trace_enabled: false,
             trace_log: Vec::new(),
+            exec_trace_enabled: false,
+            exec_trace_pipelines: Vec::new(),
         }
     }
 
@@ -225,6 +233,15 @@ impl ShellSession {
 
     /// Executes a command line strictly inside the virtual environment.
     pub fn execute(&mut self, input: &str) -> ExecResult {
+        self.execute_with_trace(input, false).0
+    }
+
+    /// Executes a command line and optionally captures a real runtime `CommandExecutionTrace`.
+    pub fn execute_with_trace(
+        &mut self,
+        input: &str,
+        capture_trace: bool,
+    ) -> (ExecResult, Option<CommandExecutionTrace>) {
         let start = Instant::now();
         let trimmed = input.trim();
         let old_cwd = self.cwd.clone();
@@ -232,18 +249,21 @@ impl ShellSession {
         self.return_signal = None;
 
         if trimmed.is_empty() {
-            return ExecResult {
-                stdout: String::new(),
-                stderr: String::new(),
-                exit_code: 0,
-                cwd: self.cwd.clone(),
-                prompt: self.prompt(),
-                cleared: false,
-                duration_ms: 0,
-                parsed_commands: Vec::new(),
-                cwd_changed: false,
-                user: self.user.username.clone(),
-            };
+            return (
+                ExecResult {
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    exit_code: 0,
+                    cwd: self.cwd.clone(),
+                    prompt: self.prompt(),
+                    cleared: false,
+                    duration_ms: 0,
+                    parsed_commands: Vec::new(),
+                    cwd_changed: false,
+                    user: self.user.username.clone(),
+                },
+                None,
+            );
         }
 
         if self.history.last().map(String::as_str) != Some(trimmed) {
@@ -251,6 +271,14 @@ impl ShellSession {
             if self.history.len() > 1000 {
                 self.history.drain(0..self.history.len() - 1000);
             }
+        }
+
+        let prev_exec_trace = self.exec_trace_enabled;
+        let prev_pipelines = std::mem::take(&mut self.exec_trace_pipelines);
+        if capture_trace {
+            self.exec_trace_enabled = true;
+            self.exec_trace_pipelines.clear();
+            self.vfs.start_access_recording();
         }
 
         let (stdout, stderr, exit_code, cleared) = match tokenize(trimmed) {
@@ -272,18 +300,51 @@ impl ShellSession {
         let duration_ms = start.elapsed().as_millis() as u64;
         let cwd_changed = self.cwd != old_cwd;
 
-        ExecResult {
-            stdout,
-            stderr,
-            exit_code,
-            cwd: self.cwd.clone(),
-            prompt: self.prompt(),
-            cleared,
-            duration_ms,
-            parsed_commands: self.parsed_commands_acc.clone(),
-            cwd_changed,
-            user: self.user.username.clone(),
-        }
+        let trace = if capture_trace {
+            let _ = self.vfs.stop_access_recording();
+            let pipelines = std::mem::take(&mut self.exec_trace_pipelines);
+            self.exec_trace_enabled = prev_exec_trace;
+            self.exec_trace_pipelines = prev_pipelines;
+            let include_procs = pipelines.iter().any(|p| {
+                p.stages.iter().any(|st| {
+                    !st.process_events.is_empty()
+                        || matches!(
+                            st.command.as_str(),
+                            "ps" | "kill" | "pkill" | "top" | "htop" | "systemctl"
+                        )
+                })
+            });
+            let process_snapshot = if include_procs {
+                self.processes.processes.clone()
+            } else {
+                Vec::new()
+            };
+            Some(CommandExecutionTrace {
+                raw_input: trimmed.to_string(),
+                pipelines,
+                total_exit_code: exit_code,
+                duration_ms,
+                process_snapshot,
+            })
+        } else {
+            None
+        };
+
+        (
+            ExecResult {
+                stdout,
+                stderr,
+                exit_code,
+                cwd: self.cwd.clone(),
+                prompt: self.prompt(),
+                cleared,
+                duration_ms,
+                parsed_commands: self.parsed_commands_acc.clone(),
+                cwd_changed,
+                user: self.user.username.clone(),
+            },
+            trace,
+        )
     }
 
     /// Executes a script string (e.g. from `bash script.sh` or `./script.sh`) with positional arguments.

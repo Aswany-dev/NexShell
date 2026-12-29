@@ -12,6 +12,15 @@ use crate::perms::{can_exec, can_read, can_write, parse_chmod, Mode, UserContext
 
 const MAX_SYMLINK_DEPTH: usize = 40;
 
+/// Single filesystem operation captured when opt-in execution tracing is enabled.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VfsAccessEvent {
+    pub kind: String,
+    pub path: String,
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
 /// Persistent, host-isolated virtual Linux filesystem backed by an inode arena.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Vfs {
@@ -24,6 +33,8 @@ pub struct Vfs {
     pub created_at: i64,
     #[serde(default)]
     max_bytes: Option<u64>,
+    #[serde(skip)]
+    access_log: Option<Vec<VfsAccessEvent>>,
 }
 
 impl Vfs {
@@ -51,6 +62,38 @@ impl Vfs {
             hostname: hostname.to_string(),
             created_at: now,
             max_bytes: None,
+            access_log: None,
+        }
+    }
+
+    /// Enables opt-in VFS access recording for command visualization (zero overhead when disabled).
+    pub fn start_access_recording(&mut self) {
+        self.access_log = Some(Vec::new());
+    }
+
+    /// Stops opt-in VFS access recording and returns any captured events.
+    pub fn stop_access_recording(&mut self) -> Vec<VfsAccessEvent> {
+        self.access_log.take().unwrap_or_default()
+    }
+
+    /// Drains captured access events while keeping recording enabled if active.
+    pub fn take_access_log(&mut self) -> Vec<VfsAccessEvent> {
+        match self.access_log.as_mut() {
+            Some(log) => std::mem::take(log),
+            None => Vec::new(),
+        }
+    }
+
+    /// Records a VFS access event if recording is currently active.
+    pub fn record_access(&mut self, kind: &str, path: &str, detail: Option<String>) {
+        if let Some(log) = self.access_log.as_mut() {
+            if log.len() < 128 {
+                log.push(VfsAccessEvent {
+                    kind: kind.to_string(),
+                    path: path.to_string(),
+                    detail,
+                });
+            }
         }
     }
 
@@ -365,6 +408,7 @@ impl Vfs {
         if let Some(parent) = self.nodes.get_mut(&parent_id) {
             parent.meta.modified_at = now;
         }
+        self.record_access("mkdir", &abs, None);
         Ok(id)
     }
 
@@ -433,6 +477,7 @@ impl Vfs {
                 {
                     children.insert(seg.to_string(), id);
                 }
+                self.record_access("mkdir", &built, None);
                 current = id;
             }
         }
@@ -524,8 +569,22 @@ impl Vfs {
                 NodeKind::Directory { .. } => {
                     return Err(VfsError::IsADirectory { path: resolved })
                 }
-                NodeKind::Device(DeviceKind::Null) => return Ok(()),
-                NodeKind::Device(_) => return Ok(()),
+                NodeKind::Device(DeviceKind::Null) => {
+                    self.record_access(
+                        "write",
+                        &resolved,
+                        Some(format!("{} bytes (device)", data.len())),
+                    );
+                    return Ok(());
+                }
+                NodeKind::Device(_) => {
+                    self.record_access(
+                        "write",
+                        &resolved,
+                        Some(format!("{} bytes (device)", data.len())),
+                    );
+                    return Ok(());
+                }
                 NodeKind::ProcVirtual(_) | NodeKind::SysVirtual(_) => {
                     return Err(VfsError::ReadOnlyFilesystem { path: resolved });
                 }
@@ -550,6 +609,7 @@ impl Vfs {
                 };
                 target.meta.modified_at = now;
             }
+            self.record_access("write", &resolved, Some(format!("{} bytes", data.len())));
             return Ok(());
         }
 
@@ -588,6 +648,7 @@ impl Vfs {
         if let Some(parent) = self.nodes.get_mut(&parent_id) {
             parent.meta.modified_at = now;
         }
+        self.record_access("create", &abs, Some(format!("{} bytes", data.len())));
         Ok(())
     }
 
@@ -610,7 +671,14 @@ impl Vfs {
                 NodeKind::Directory { .. } => {
                     return Err(VfsError::IsADirectory { path: resolved })
                 }
-                NodeKind::Device(_) => return Ok(()),
+                NodeKind::Device(_) => {
+                    self.record_access(
+                        "append",
+                        &resolved,
+                        Some(format!("+{} bytes (device)", data.len())),
+                    );
+                    return Ok(());
+                }
                 NodeKind::ProcVirtual(_) | NodeKind::SysVirtual(_) => {
                     return Err(VfsError::ReadOnlyFilesystem { path: resolved });
                 }
@@ -634,6 +702,7 @@ impl Vfs {
                 }
                 target.meta.modified_at = now;
             }
+            self.record_access("append", &resolved, Some(format!("+{} bytes", data.len())));
             return Ok(());
         }
         self.write_file(cwd, &abs, data, user)
@@ -726,6 +795,7 @@ impl Vfs {
                 node.meta.modified_at = now;
                 node.meta.accessed_at = now;
             }
+            self.record_access("touch", &abs, None);
             return Ok(());
         }
         self.write_file(cwd, &abs, b"", user)
@@ -754,6 +824,7 @@ impl Vfs {
             children.remove(&name);
         }
         self.nodes.remove(&child_id);
+        self.record_access("delete", &abs, None);
         Ok(())
     }
 
@@ -787,6 +858,7 @@ impl Vfs {
             children.remove(&name);
         }
         self.nodes.remove(&child_id);
+        self.record_access("delete", &abs, None);
         Ok(())
     }
 
@@ -812,6 +884,7 @@ impl Vfs {
             children.remove(&name);
         }
         self.delete_subtree(child_id);
+        self.record_access("delete", &abs, None);
         Ok(())
     }
 
@@ -874,6 +947,7 @@ impl Vfs {
         {
             children.insert(name, id);
         }
+        self.record_access("symlink", &abs, Some(format!("-> {}", target)));
         Ok(id)
     }
 
@@ -952,6 +1026,7 @@ impl Vfs {
                 self.delete_subtree(old);
             }
         }
+        self.record_access("copy", &target_abs, Some(format!("from {}", src_abs)));
         Ok(())
     }
 
@@ -1093,6 +1168,7 @@ impl Vfs {
         if let Some(node) = self.nodes.get_mut(&src_id) {
             node.meta.modified_at = Self::now();
         }
+        self.record_access("move", &target_abs, Some(format!("from {}", src_abs)));
         Ok(())
     }
 
@@ -1208,7 +1284,9 @@ impl Vfs {
         user: &UserContext,
     ) -> VfsResult<()> {
         let (id, resolved) = self.resolve(cwd, path, true)?;
-        self.chmod_id(id, &resolved, spec, recursive, user)
+        self.chmod_id(id, &resolved, spec, recursive, user)?;
+        self.record_access("chmod", &resolved, Some(spec.to_string()));
+        Ok(())
     }
 
     fn chmod_id(
@@ -1267,7 +1345,15 @@ impl Vfs {
         if !user.is_root() {
             return Err(VfsError::PermissionDenied { path: resolved });
         }
-        self.chown_id(id, &resolved, owner, group, recursive)
+        self.chown_id(id, &resolved, owner, group, recursive)?;
+        let detail = match (owner, group) {
+            (Some(o), Some(g)) => format!("{}:{}", o, g),
+            (Some(o), None) => o.to_string(),
+            (None, Some(g)) => format!(":{}", g),
+            (None, None) => String::new(),
+        };
+        self.record_access("chown", &resolved, Some(detail));
+        Ok(())
     }
 
     fn chown_id(

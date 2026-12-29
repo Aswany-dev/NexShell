@@ -11,11 +11,13 @@ import {
   RotateCcw,
   Rows2,
   Trash2,
+  Workflow,
   X,
 } from 'lucide-react';
 import type {
   ActiveLab,
   AssistantMode,
+  CommandExecutionTrace,
   CursorStyle,
   DistroProfile,
   ErrorMode,
@@ -44,6 +46,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/DropdownMenu';
 import { Tooltip } from '../ui/Tooltip';
+import { CommandVisualizerPanel } from './CommandVisualizerPanel';
 import { FileExplorerPanel } from './FileExplorerPanel';
 import { LessonDock } from './LessonDock';
 import { HistoryEntry, TerminalPane } from './TerminalPane';
@@ -56,6 +59,9 @@ interface Props {
   splitMode: SplitMode;
   secondaryTabId: string | null;
   explorerOpen: boolean;
+  visualizerOpen?: boolean;
+  traces?: CommandExecutionTrace[];
+  reducedMotion?: boolean;
   vfsRevision: number;
   renamingTabId: string | null;
   histories: Record<string, HistoryEntry[]>;
@@ -82,6 +88,7 @@ interface Props {
   onToggleSplit: (mode: 'vertical' | 'horizontal') => void;
   onCloseSplit: () => void;
   onToggleExplorer: () => void;
+  onToggleVisualizer?: () => void;
   onVfsMutated: (rev: number) => void;
   onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
   onClearTab: (tabId: string) => void;
@@ -99,6 +106,7 @@ interface Props {
 }
 
 const EMPTY_HISTORY: HistoryEntry[] = [];
+const EMPTY_TRACES: CommandExecutionTrace[] = [];
 
 function compactCwd(cwd: string, user: string): string {
   const home = `/home/${user}`;
@@ -115,6 +123,9 @@ export const TerminalWorkspace: React.FC<Props> = ({
   splitMode,
   secondaryTabId,
   explorerOpen,
+  visualizerOpen = false,
+  traces = EMPTY_TRACES,
+  reducedMotion = false,
   vfsRevision,
   renamingTabId,
   histories,
@@ -141,6 +152,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onToggleSplit,
   onCloseSplit,
   onToggleExplorer,
+  onToggleVisualizer,
   onVfsMutated,
   onExecute,
   onClearTab,
@@ -414,6 +426,20 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 <FolderTree size={14} strokeWidth={1.65} />
               </Button>
             </Tooltip>
+            {onToggleVisualizer && (
+              <Tooltip content={t('vis.title')} shortcut="Ctrl+Shift+X">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  active={visualizerOpen}
+                  onClick={onToggleVisualizer}
+                  aria-label={t('vis.toggleLabel')}
+                >
+                  <Workflow size={14} strokeWidth={1.65} />
+                </Button>
+              </Tooltip>
+            )}
             <Tooltip content="Split vertically" shortcut="Ctrl+Shift+D">
               <Button
                 variant="ghost"
@@ -566,6 +592,16 @@ export const TerminalWorkspace: React.FC<Props> = ({
             </div>
           )}
         </div>
+        {visualizerOpen && focusedTab && (
+          <CommandVisualizerPanel
+            traces={traces}
+            reducedMotion={reducedMotion}
+            onRunExample={(cmd) => {
+              void onExecute(focusedTab.id, cmd);
+            }}
+            onClose={() => onToggleVisualizer?.()}
+          />
+        )}
       </div>
 
       {activeLab && (

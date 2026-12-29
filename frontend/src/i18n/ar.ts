@@ -322,6 +322,25 @@ export const AR_DICT: Record<I18nKey, string> = {
   'ts.badge': 'أصلح هذا النظام',
   'ts.completeTitle': 'تم إصلاح النظام!',
   'ts.completedHint': 'راجع تحليل السبب الجذري أدناه أو استعد لقطة ما قبل المختبر.',
+
+  // Command Visualizer (Phase 2)
+  'vis.title': 'مُصوِّر الأوامر',
+  'vis.recentCmds': 'الأوامر المتتبَّعة الأخيرة',
+  'vis.modeLabel': 'مستوى تفاصيل المصوّر',
+  'vis.simplified': 'مبتدئ',
+  'vis.detailed': 'متقدم',
+  'vis.reset': 'العودة إلى المرحلة الأولى',
+  'vis.stepBack': 'المرحلة السابقة',
+  'vis.play': 'تشغيل مراحل التنفيذ',
+  'vis.pause': 'إيقاف مؤقت',
+  'vis.stepForward': 'المرحلة التالية',
+  'vis.close': 'إغلاق مصوّر الأوامر',
+  'vis.empty': 'نفّذ أي أمر أو أنبوب أثناء فتح هذه اللوحة لعرض التدفقات الفعلية وإعادة التوجيه والوصول إلى الملفات ورموز الخروج.',
+  'vis.skipped': 'تم تخطّيه بسبب معامل الاختصار المنطقي',
+  'vis.terminalOut': 'مخرجات الطرفية',
+  'vis.stage': 'المرحلة',
+  'vis.processTree': 'لقطة شجرة العمليات',
+  'vis.toggleLabel': 'تبديل مصوّر الأوامر',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

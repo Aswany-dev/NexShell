@@ -19,9 +19,9 @@ use nexshell_distro::{
 };
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{
-    bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest, CommandStatus,
-    ExecResult, InstalledPlugin, PluginManifest, RegisteredPluginCommand, ShellSession, TraceStep,
-    PLUGIN_API_VERSION,
+    bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest,
+    CommandExecutionTrace, CommandStatus, ExecResult, InstalledPlugin, PluginManifest,
+    RegisteredPluginCommand, ShellSession, TraceStep, PLUGIN_API_VERSION,
 };
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
@@ -351,6 +351,8 @@ pub struct ExecuteResponse {
     pub auto_snapshot: Option<SnapshotMeta>,
     #[serde(default)]
     pub troubleshooting_debrief: Option<TroubleshootingDebrief>,
+    #[serde(default)]
+    pub execution_trace: Option<CommandExecutionTrace>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -972,6 +974,7 @@ impl AppState {
         &mut self,
         tab_id: &str,
         command: &str,
+        capture_trace: bool,
     ) -> Result<ExecuteResponse, String> {
         let prev_xp = self.progress.xp;
         let distro = self.settings.active_distro;
@@ -996,9 +999,9 @@ impl AppState {
             None
         };
 
-        let (exec, diagnosis, verification, lab_passed_flag) =
-            self.with_live_session(tab_id, |session| {
-                let exec = session.execute(command);
+        let (exec, execution_trace, diagnosis, verification, lab_passed_flag) = self
+            .with_live_session(tab_id, |session| {
+                let (exec, execution_trace) = session.execute_with_trace(command, capture_trace);
                 let diagnosis = if terminal_mode == TerminalMode::Learn
                     && error_mode == ErrorMode::Educational
                     && assistant_mode != AssistantMode::Off
@@ -1019,7 +1022,7 @@ impl AppState {
                     verification = Some(rep);
                 }
 
-                (exec, diagnosis, verification, passed)
+                (exec, execution_trace, diagnosis, verification, passed)
             })?;
 
         if active_lab.is_some() {
@@ -1112,6 +1115,7 @@ impl AppState {
             vfs_revision: self.vfs_revision,
             auto_snapshot,
             troubleshooting_debrief,
+            execution_trace,
         })
     }
 
@@ -2822,11 +2826,12 @@ mod tests {
             .execute_command(
                 &tab1,
                 "touch shared_from_t1.txt && echo hi > shared_from_t1.txt",
+                false,
             )
             .unwrap();
         assert_eq!(r1.exec.exit_code, 0);
         let r2 = state
-            .execute_command(&tab2, "cat shared_from_t1.txt")
+            .execute_command(&tab2, "cat shared_from_t1.txt", false)
             .unwrap();
         assert_eq!(r2.exec.stdout, "hi\n");
 
@@ -2842,12 +2847,12 @@ mod tests {
             .unwrap();
         assert!(created.revision > r1.vfs_revision);
         let r3 = state
-            .execute_command(&tab2, "cat from_explorer.txt")
+            .execute_command(&tab2, "cat from_explorer.txt", false)
             .unwrap();
         assert_eq!(r3.exec.stdout, "live explorer data");
 
         // Independent CWDs and histories across tabs
-        state.execute_command(&tab1, "cd /etc").unwrap();
+        state.execute_command(&tab1, "cd /etc", false).unwrap();
         assert_eq!(state.tabs[&tab1].cwd, "/etc");
         assert_ne!(state.tabs[&tab2].cwd, "/etc");
         assert!(!state.tabs[&tab1]
@@ -2917,7 +2922,7 @@ mod tests {
         assert!(hidden_hits_on.iter().any(|e| e.name == ".secret"));
 
         // Rename updates tab cwd when inside renamed directory
-        state.execute_command(&tab, "cd ~/proj").unwrap();
+        state.execute_command(&tab, "cd ~/proj", false).unwrap();
         state
             .vfs_rename(&tab, "~/proj", "~/project_renamed")
             .unwrap();
@@ -2949,8 +2954,8 @@ mod tests {
             let t2 = state.create_tab_internal(distro).id;
 
             state.rename_tab(&t1, "Logs").unwrap();
-            state.execute_command(&t1, "cd /var/log").unwrap();
-            state.execute_command(&t2, "cd /etc").unwrap();
+            state.execute_command(&t1, "cd /var/log", false).unwrap();
+            state.execute_command(&t2, "cd /etc", false).unwrap();
             state.save_workspace_layout(WorkspaceLayout {
                 active_tab_id: t1.clone(),
                 split_mode: SplitMode::Horizontal,
@@ -2990,7 +2995,9 @@ mod tests {
         // Learn + Educational: hints & diagnosis present
         let learn_a = state.analyze(&tab, "chmod 755 ", 10);
         assert!(learn_a.hint.is_some());
-        let learn_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        let learn_err = state
+            .execute_command(&tab, "cd /home/nonexistent", false)
+            .unwrap();
         assert!(learn_err.diagnosis.is_some());
 
         // Learn + Standard errors: hints present, diagnosis suppressed
@@ -2998,7 +3005,9 @@ mod tests {
         s.error_mode = ErrorMode::Standard;
         state.update_settings(s);
         assert!(state.analyze(&tab, "chmod 755 ", 10).hint.is_some());
-        let std_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        let std_err = state
+            .execute_command(&tab, "cd /home/nonexistent", false)
+            .unwrap();
         assert!(std_err.diagnosis.is_none());
         assert!(!std_err.exec.stderr.is_empty());
 
@@ -3011,7 +3020,9 @@ mod tests {
         assert!(pro_a.hint.is_none());
         assert_eq!(pro_a.ghost_completion.as_deref(), Some("od"));
         assert!(!pro_a.completions.is_empty());
-        let pro_err = state.execute_command(&tab, "cd /home/nonexistent").unwrap();
+        let pro_err = state
+            .execute_command(&tab, "cd /home/nonexistent", false)
+            .unwrap();
         assert!(pro_err.diagnosis.is_none());
     }
 
@@ -3033,7 +3044,7 @@ mod tests {
         // Solve using solution commands
         let mut completed = false;
         for cmd in lab.solution_commands {
-            let res = state.execute_command(&tab, &cmd).unwrap();
+            let res = state.execute_command(&tab, &cmd, false).unwrap();
             if res.lab_completed_now {
                 completed = true;
             }
@@ -3085,7 +3096,9 @@ add_ten "$1"
             .any(|a| a.id == "script_writer"));
 
         // Verify saved executable script runs identically from the live terminal tab
-        let term_res = state.execute_command(&tab, "~/scripts/demo.sh 32").unwrap();
+        let term_res = state
+            .execute_command(&tab, "~/scripts/demo.sh 32", false)
+            .unwrap();
         assert_eq!(term_res.exec.exit_code, 0);
         assert_eq!(term_res.exec.stdout.trim(), "RESULT=42");
     }
@@ -3101,7 +3114,7 @@ add_ten "$1"
             .vfs_create_file(&tab, "/tmp/keep_dir/secret.conf", "token=abc\n")
             .unwrap();
         let chmod_res = state
-            .execute_command(&tab, "chmod 640 /tmp/keep_dir/secret.conf")
+            .execute_command(&tab, "chmod 640 /tmp/keep_dir/secret.conf", false)
             .unwrap();
         assert_eq!(chmod_res.exec.exit_code, 0);
 
@@ -3111,7 +3124,9 @@ add_ten "$1"
         assert!(!snap.automatic);
 
         // Dangerous recursive delete triggers auto-snapshot beforehand
-        let del_res = state.execute_command(&tab, "rm -rf /tmp/keep_dir").unwrap();
+        let del_res = state
+            .execute_command(&tab, "rm -rf /tmp/keep_dir", false)
+            .unwrap();
         assert!(del_res.auto_snapshot.is_some());
         assert!(!state.shared_vfs.exists("/", "/tmp/keep_dir/secret.conf"));
 
@@ -3186,7 +3201,7 @@ add_ten "$1"
         let lab = state.start_scenario(&tab, &saved_id).unwrap();
         assert!(lab.is_scenario);
         let solved = state
-            .execute_command(&tab, "chmod 755 /tmp/backup.sh")
+            .execute_command(&tab, "chmod 755 /tmp/backup.sh", false)
             .unwrap();
         assert!(solved.lab_completed_now);
     }
@@ -3198,7 +3213,7 @@ add_ten "$1"
         let tab = state.tab_order[0].clone();
 
         // Bundled enabled plugin runs cleanly
-        let sys_res = state.execute_command(&tab, "syscheck").unwrap();
+        let sys_res = state.execute_command(&tab, "syscheck", false).unwrap();
         assert_eq!(sys_res.exec.exit_code, 0);
         assert!(sys_res.exec.stdout.contains("Services"));
 
@@ -3220,7 +3235,9 @@ add_ten "$1"
           }]
         }"#;
         state.install_plugin(custom_json).unwrap();
-        let run = state.execute_command(&tab, "hellocmd NexShell").unwrap();
+        let run = state
+            .execute_command(&tab, "hellocmd NexShell", false)
+            .unwrap();
         assert_eq!(run.exec.exit_code, 0);
         assert_eq!(run.exec.stdout.trim(), "Hi NexShell!");
 
@@ -3243,7 +3260,9 @@ add_ten "$1"
 
         // Toggle off -> command no longer found
         state.toggle_plugin("hello-ext", false).unwrap();
-        let disabled = state.execute_command(&tab, "hellocmd NexShell").unwrap();
+        let disabled = state
+            .execute_command(&tab, "hellocmd NexShell", false)
+            .unwrap();
         assert_ne!(disabled.exec.exit_code, 0);
 
         // Uninstall removes plugin cleanly
@@ -3383,7 +3402,9 @@ add_ten "$1"
 
         let dir = tempdir().unwrap();
         let mut state = AppState::initialize(dir.path().to_path_buf(), None);
-        state.execute_command("tab-1", "mkdir ~/keep-me").unwrap();
+        state
+            .execute_command("tab-1", "mkdir ~/keep-me", false)
+            .unwrap();
         let xp_before = state.progress.xp;
 
         let mut next = state.settings.clone();

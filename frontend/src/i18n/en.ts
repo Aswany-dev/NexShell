@@ -320,6 +320,25 @@ export const EN_DICT = {
   'ts.badge': 'Fix This System',
   'ts.completeTitle': 'System Repaired!',
   'ts.completedHint': 'Review the root cause analysis below, or restore your pre-lab snapshot.',
+
+  // Command Visualizer (Phase 2)
+  'vis.title': 'Command Visualizer',
+  'vis.recentCmds': 'Recent traced commands',
+  'vis.modeLabel': 'Visualizer detail level',
+  'vis.simplified': 'Beginner',
+  'vis.detailed': 'Advanced',
+  'vis.reset': 'Reset to first stage',
+  'vis.stepBack': 'Previous stage',
+  'vis.play': 'Play execution stages',
+  'vis.pause': 'Pause playback',
+  'vis.stepForward': 'Next stage',
+  'vis.close': 'Close Command Visualizer',
+  'vis.empty': 'Run any command or pipeline while this drawer is open to inspect real streams, redirections, file access, and exit codes.',
+  'vis.skipped': 'Skipped by short-circuit operator',
+  'vis.terminalOut': 'Terminal stdout',
+  'vis.stage': 'Stage',
+  'vis.processTree': 'Process Tree Snapshot',
+  'vis.toggleLabel': 'Toggle Command Visualizer',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

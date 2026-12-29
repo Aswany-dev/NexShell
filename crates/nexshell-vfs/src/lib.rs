@@ -5,7 +5,7 @@ pub mod path;
 pub mod perms;
 
 pub use error::{VfsError, VfsResult};
-pub use fs::Vfs;
+pub use fs::{Vfs, VfsAccessEvent};
 pub use node::{DeviceKind, DirEntry, FsNode, Metadata, NodeId, NodeKind, ProcKind, StatInfo};
 pub use path::{
     base_name, expand_tilde, glob_match, has_glob_chars, is_hidden, join_path, normalize_absolute,

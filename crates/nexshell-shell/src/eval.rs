@@ -1,9 +1,18 @@
-use nexshell_vfs::{expand_tilde, glob_match, has_glob_chars, normalize_path, split_parent_name};
+use std::collections::BTreeMap;
+
+use nexshell_vfs::{
+    expand_tilde, glob_match, has_glob_chars, normalize_path, split_parent_name, VfsAccessEvent,
+};
 
 use crate::ast::{Command, List, ListOp, Pipeline, RedirectKind, SimpleCommand};
 use crate::commands::{dispatch_command, CommandOutput};
 use crate::lexer::{tokenize, Word, WordPart};
 use crate::parser::parse;
+use crate::runtime::SimProcess;
+use crate::trace::{
+    clip_preview, count_lines, explain_command_stage, PipelineStageTrace, PipelineTrace,
+    ProcessTraceEvent, RedirectTrace, MAX_EXEC_TRACE_PIPELINES, MAX_EXEC_TRACE_STAGES,
+};
 use crate::ShellSession;
 
 const MAX_SUBST_DEPTH: usize = 8;
@@ -32,6 +41,212 @@ fn push_capped(buf: &mut String, chunk: &str) -> bool {
     }
 }
 
+fn word_part_preview(part: &WordPart) -> String {
+    match part {
+        WordPart::Literal(s) => s.clone(),
+        WordPart::SingleQuoted(s) => format!("'{}'", s),
+        WordPart::DoubleQuoted(inner) => {
+            let body: String = inner.iter().map(word_part_preview).collect();
+            format!("\"{}\"", body)
+        }
+        WordPart::Variable(name) => format!("${}", name),
+        WordPart::CmdSubst(body) => format!("$({})", body),
+        WordPart::Arith(expr) => format!("$(({}))", expr),
+    }
+}
+
+fn word_preview(word: &Word) -> String {
+    word.0.iter().map(word_part_preview).collect()
+}
+
+fn preview_ast_command(cmd: &Command) -> (String, Vec<String>) {
+    match cmd {
+        Command::Simple(sc) => {
+            let mut parts: Vec<String> = sc.args.iter().map(word_preview).collect();
+            if parts.is_empty() {
+                let assigns: Vec<String> = sc
+                    .assignments
+                    .iter()
+                    .map(|(k, v)| format!("{}={}", k, word_preview(v)))
+                    .collect();
+                if !assigns.is_empty() {
+                    return ("assign".to_string(), assigns);
+                }
+                return ("(empty)".to_string(), Vec::new());
+            }
+            let name = parts.remove(0);
+            (name, parts)
+        }
+        Command::FunctionDef { name, .. } => ("function".to_string(), vec![name.clone()]),
+        Command::If { .. } => ("if".to_string(), vec!["...".to_string()]),
+        Command::For { var, .. } => ("for".to_string(), vec![var.clone()]),
+        Command::While { .. } => ("while".to_string(), vec!["...".to_string()]),
+    }
+}
+
+fn snapshot_procs(session: &ShellSession) -> BTreeMap<u32, (u32, String)> {
+    session
+        .processes
+        .processes
+        .iter()
+        .map(|p| (p.pid, (p.ppid, p.command.clone())))
+        .collect()
+}
+
+fn diff_process_events(
+    before: &BTreeMap<u32, (u32, String)>,
+    after: &[SimProcess],
+) -> Vec<ProcessTraceEvent> {
+    let mut events = Vec::new();
+    let mut after_pids = BTreeMap::new();
+    for p in after {
+        after_pids.insert(p.pid, (p.ppid, p.command.as_str()));
+        if !before.contains_key(&p.pid) {
+            events.push(ProcessTraceEvent {
+                action: "spawn".to_string(),
+                pid: p.pid,
+                ppid: p.ppid,
+                command: p.command.clone(),
+            });
+        }
+    }
+    for (pid, (ppid, cmd)) in before {
+        if !after_pids.contains_key(pid) {
+            events.push(ProcessTraceEvent {
+                action: "kill".to_string(),
+                pid: *pid,
+                ppid: *ppid,
+                command: cmd.clone(),
+            });
+        }
+    }
+    events
+}
+
+fn collect_read_file_events(
+    session: &ShellSession,
+    cmd: &str,
+    args: &[String],
+    existing: &[VfsAccessEvent],
+) -> Vec<VfsAccessEvent> {
+    const READ_COMMANDS: &[&str] = &[
+        "cat",
+        "head",
+        "tail",
+        "grep",
+        "egrep",
+        "fgrep",
+        "wc",
+        "sort",
+        "uniq",
+        "cut",
+        "diff",
+        "sed",
+        "awk",
+        "stat",
+        "file",
+        "ls",
+        "less",
+        "more",
+        "nl",
+        "rev",
+        "find",
+        "du",
+        "md5sum",
+        "sha256sum",
+        "xxd",
+        "strings",
+        "tar",
+        "gzip",
+        "gunzip",
+    ];
+    if !READ_COMMANDS.contains(&cmd) {
+        return Vec::new();
+    }
+    let expects_pattern = matches!(cmd, "grep" | "egrep" | "fgrep" | "sed" | "awk");
+    let mut has_explicit_expr = false;
+    let mut skipped_pattern = false;
+    let mut skip_next_val = false;
+    let mut expect_file_arg = false;
+    let mut out = Vec::new();
+    let home = session.home();
+
+    for arg in args {
+        if skip_next_val {
+            skip_next_val = false;
+            continue;
+        }
+        if expect_file_arg {
+            expect_file_arg = false;
+            let resolved = expand_tilde(arg, &home);
+            if let Ok((_id, abs)) = session.vfs.resolve(&session.cwd, &resolved, true) {
+                if !existing.iter().any(|e| e.kind == "read" && e.path == abs)
+                    && !out.iter().any(|e: &VfsAccessEvent| e.path == abs)
+                {
+                    out.push(VfsAccessEvent {
+                        kind: "read".to_string(),
+                        path: abs,
+                        detail: None,
+                    });
+                }
+            }
+            continue;
+        }
+        if arg == "--" {
+            continue;
+        }
+        if arg.starts_with('-') && arg != "-" {
+            if expects_pattern && (arg == "-e" || arg == "--regexp") {
+                has_explicit_expr = true;
+                skip_next_val = true;
+            } else if expects_pattern && (arg == "-f" || arg == "--file") {
+                has_explicit_expr = true;
+                expect_file_arg = true;
+            } else if matches!(arg.as_str(), "-n" | "-c" | "-d" | "-m" | "-A" | "-B" | "-C")
+                && matches!(cmd, "head" | "tail" | "cut" | "grep" | "egrep" | "fgrep")
+            {
+                skip_next_val = true;
+            }
+            continue;
+        }
+        if expects_pattern && !has_explicit_expr && !skipped_pattern {
+            skipped_pattern = true;
+            continue;
+        }
+        if arg == "-" {
+            continue;
+        }
+        let resolved = expand_tilde(arg, &home);
+        if let Ok((_id, abs)) = session.vfs.resolve(&session.cwd, &resolved, true) {
+            if !existing.iter().any(|e| e.kind == "read" && e.path == abs)
+                && !out.iter().any(|e: &VfsAccessEvent| e.path == abs)
+            {
+                out.push(VfsAccessEvent {
+                    kind: "read".to_string(),
+                    path: abs,
+                    detail: None,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn list_op_label(op: &ListOp, is_last: bool) -> &'static str {
+    match op {
+        ListOp::And => "&&",
+        ListOp::Or => "||",
+        ListOp::Background => "&",
+        ListOp::Seq => {
+            if is_last {
+                "end"
+            } else {
+                ";"
+            }
+        }
+    }
+}
+
 /// Executes an AST `List` against `session`, returning `(stdout, stderr, exit_code, cleared)`.
 pub fn eval_list(
     session: &mut ShellSession,
@@ -45,20 +260,79 @@ pub fn eval_list(
     let mut cleared = false;
 
     let mut skip_next = false;
-    for item in &list.items {
+    let mut last_skip_reason: Option<String> = None;
+    let mut pipeline_index: usize = 0;
+    let total_items = list.items.len();
+
+    for (idx, item) in list.items.iter().enumerate() {
         if session.return_signal.is_some() {
             break;
         }
+        let is_last = idx + 1 == total_items;
+        let op_lbl = list_op_label(&item.op, is_last);
         if skip_next {
+            let reason = last_skip_reason
+                .clone()
+                .unwrap_or_else(|| format!("Skipped because previous exit code was {}", last_code));
+            if depth == 0
+                && session.exec_trace_enabled
+                && session.exec_trace_pipelines.len() < MAX_EXEC_TRACE_PIPELINES
+            {
+                let mut stages = Vec::new();
+                for (sidx, scmd) in item
+                    .pipeline
+                    .commands
+                    .iter()
+                    .take(MAX_EXEC_TRACE_STAGES)
+                    .enumerate()
+                {
+                    let (cmd_name, args) = preview_ast_command(scmd);
+                    stages.push(PipelineStageTrace {
+                        stage_index: sidx,
+                        command: cmd_name,
+                        args,
+                        summary: "Skipped by short-circuit operator".to_string(),
+                        explanation: reason.clone(),
+                        stdin_preview: String::new(),
+                        stdin_bytes: 0,
+                        stdin_lines: 0,
+                        stdout_preview: String::new(),
+                        stdout_bytes: 0,
+                        stdout_lines: 0,
+                        stderr_preview: String::new(),
+                        stderr_bytes: 0,
+                        exit_code: -1,
+                        redirections: Vec::new(),
+                        file_events: Vec::new(),
+                        process_events: Vec::new(),
+                    });
+                }
+                session.exec_trace_pipelines.push(PipelineTrace {
+                    index: pipeline_index,
+                    list_op: op_lbl.to_string(),
+                    skipped: true,
+                    skip_reason: Some(reason.clone()),
+                    stages,
+                });
+            }
+            pipeline_index += 1;
             skip_next = false;
             match item.op {
                 ListOp::And => {
                     if last_code != 0 {
                         skip_next = true;
+                        last_skip_reason = Some(format!(
+                            "Skipped because previous command exited with code {} (&& requires 0)",
+                            last_code
+                        ));
                     }
                 }
                 ListOp::Or if last_code == 0 => {
                     skip_next = true;
+                    last_skip_reason = Some(
+                        "Skipped because previous command succeeded (exit 0; || runs only on failure)"
+                            .to_string(),
+                    );
                 }
                 _ => {}
             }
@@ -73,10 +347,77 @@ pub fn eval_list(
             last_code = 0;
             session.last_exit_code = 0;
             session.push_trace(depth, "command", format!("{} &", cmd_label), &msg, "", 0);
+            if depth == 0
+                && session.exec_trace_enabled
+                && session.exec_trace_pipelines.len() < MAX_EXEC_TRACE_PIPELINES
+            {
+                let (bg_cmd, bg_args) = item
+                    .pipeline
+                    .commands
+                    .first()
+                    .map(preview_ast_command)
+                    .unwrap_or_else(|| (cmd_label.clone(), Vec::new()));
+                let ppid = session
+                    .processes
+                    .processes
+                    .iter()
+                    .find(|p| p.pid == pid)
+                    .map(|p| p.ppid)
+                    .unwrap_or(100);
+                let proc_cmd = session
+                    .processes
+                    .processes
+                    .iter()
+                    .find(|p| p.pid == pid)
+                    .map(|p| p.command.clone())
+                    .unwrap_or(cmd_label);
+                session.exec_trace_pipelines.push(PipelineTrace {
+                    index: pipeline_index,
+                    list_op: "&".to_string(),
+                    skipped: false,
+                    skip_reason: None,
+                    stages: vec![PipelineStageTrace {
+                        stage_index: 0,
+                        command: bg_cmd,
+                        args: bg_args,
+                        summary: "Launched as simulated background job".to_string(),
+                        explanation: format!(
+                            "Started background job with PID {} and printed job notice to stdout.",
+                            pid
+                        ),
+                        stdin_preview: String::new(),
+                        stdin_bytes: 0,
+                        stdin_lines: 0,
+                        stdout_preview: clip_preview(&msg),
+                        stdout_bytes: msg.len(),
+                        stdout_lines: count_lines(&msg),
+                        stderr_preview: String::new(),
+                        stderr_bytes: 0,
+                        exit_code: 0,
+                        redirections: Vec::new(),
+                        file_events: Vec::new(),
+                        process_events: vec![ProcessTraceEvent {
+                            action: "spawn".to_string(),
+                            pid,
+                            ppid,
+                            command: proc_cmd,
+                        }],
+                    }],
+                });
+            }
+            pipeline_index += 1;
             continue;
         }
 
-        let (o, e, code, clr) = eval_pipeline(session, &item.pipeline, stdin, depth);
+        let (o, e, code, clr, maybe_trace) = eval_pipeline(session, &item.pipeline, stdin, depth);
+        if let Some(mut pt) = maybe_trace {
+            if session.exec_trace_pipelines.len() < MAX_EXEC_TRACE_PIPELINES {
+                pt.index = pipeline_index;
+                pt.list_op = op_lbl.to_string();
+                session.exec_trace_pipelines.push(pt);
+            }
+        }
+        pipeline_index += 1;
         let out_capped = push_capped(&mut out_all, &o);
         let err_capped = push_capped(&mut err_all, &e);
         last_code = code;
@@ -92,11 +433,19 @@ pub fn eval_list(
             ListOp::And => {
                 if last_code != 0 {
                     skip_next = true;
+                    last_skip_reason = Some(format!(
+                        "Skipped because previous command exited with code {} (&& requires 0)",
+                        last_code
+                    ));
                 }
             }
             ListOp::Or => {
                 if last_code == 0 {
                     skip_next = true;
+                    last_skip_reason = Some(
+                        "Skipped because previous command succeeded (exit 0; || runs only on failure)"
+                            .to_string(),
+                    );
                 }
             }
             ListOp::Seq | ListOp::Background => {}
@@ -111,27 +460,58 @@ fn eval_pipeline(
     pipeline: &Pipeline,
     initial_stdin: &str,
     depth: usize,
-) -> (String, String, i32, bool) {
+) -> (String, String, i32, bool, Option<PipelineTrace>) {
     let mut current_stdin = initial_stdin.to_string();
     let mut err_all = String::new();
     let mut last_code = 0;
     let mut cleared = false;
+    let capture = depth == 0 && session.exec_trace_enabled;
+    let mut stages = Vec::new();
 
     for (idx, cmd) in pipeline.commands.iter().enumerate() {
         let is_last = idx + 1 == pipeline.commands.len();
-        let (o, e, code, clr) = eval_command(session, cmd, &current_stdin, depth);
+        let (o, e, code, clr, stage_trace) =
+            eval_command(session, cmd, &current_stdin, depth, capture);
+        if capture && stages.len() < MAX_EXEC_TRACE_STAGES {
+            if let Some(mut st) = stage_trace {
+                st.stage_index = idx;
+                stages.push(st);
+            }
+        }
         let _ = push_capped(&mut err_all, &e);
         last_code = code;
         if clr {
             cleared = true;
         }
         if is_last || session.return_signal.is_some() {
-            return (o, err_all, last_code, cleared);
+            let ptrace = if capture {
+                Some(PipelineTrace {
+                    index: 0,
+                    list_op: "end".to_string(),
+                    skipped: false,
+                    skip_reason: None,
+                    stages,
+                })
+            } else {
+                None
+            };
+            return (o, err_all, last_code, cleared, ptrace);
         }
         current_stdin = o;
     }
 
-    (String::new(), err_all, last_code, cleared)
+    let ptrace = if capture {
+        Some(PipelineTrace {
+            index: 0,
+            list_op: "end".to_string(),
+            skipped: false,
+            skip_reason: None,
+            stages,
+        })
+    } else {
+        None
+    };
+    (String::new(), err_all, last_code, cleared, ptrace)
 }
 
 fn eval_command(
@@ -139,134 +519,179 @@ fn eval_command(
     cmd: &Command,
     stdin: &str,
     depth: usize,
-) -> (String, String, i32, bool) {
-    match cmd {
-        Command::Simple(sc) => eval_simple(session, sc, stdin, depth),
-        Command::FunctionDef { name, body } => {
-            session.functions.insert(name.clone(), body.clone());
-            session.push_trace(
-                depth,
-                "function_def",
-                format!("function {}() {{ ... }}", name),
-                "",
-                "",
-                0,
-            );
-            (String::new(), String::new(), 0, false)
-        }
-        Command::If {
-            branches,
-            else_body,
-        } => {
-            for (idx, (cond, body)) in branches.iter().enumerate() {
-                let (mut o, mut e, code, mut clr) = eval_list(session, cond, stdin, depth);
-                let label = if idx == 0 { "if" } else { "elif" };
+    capture_stage: bool,
+) -> (String, String, i32, bool, Option<PipelineStageTrace>) {
+    if let Command::Simple(sc) = cmd {
+        return eval_simple(session, sc, stdin, depth, capture_stage);
+    }
+
+    let before_procs = if capture_stage {
+        let _ = session.vfs.take_access_log();
+        Some(snapshot_procs(session))
+    } else {
+        None
+    };
+
+    let (out, err, code, clr) = 'compound: {
+        match cmd {
+            Command::Simple(_) => unreachable!(),
+            Command::FunctionDef { name, body } => {
+                session.functions.insert(name.clone(), body.clone());
                 session.push_trace(
                     depth,
-                    "if",
-                    format!(
-                        "{} condition -> {}",
-                        label,
-                        if code == 0 { "true" } else { "false" }
-                    ),
-                    &o,
-                    &e,
-                    code,
+                    "function_def",
+                    format!("function {}() {{ ... }}", name),
+                    "",
+                    "",
+                    0,
                 );
-                if session.return_signal.is_some() {
-                    return (o, e, code, clr);
-                }
-                if code == 0 {
-                    let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
-                    let _ = push_capped(&mut o, &bo);
-                    let _ = push_capped(&mut e, &be);
-                    clr |= bclr;
-                    return (o, e, bcode, clr);
-                }
-            }
-            if let Some(eb) = else_body {
-                session.push_trace(depth, "if", "else branch".into(), "", "", 0);
-                eval_list(session, eb, stdin, depth)
-            } else {
                 (String::new(), String::new(), 0, false)
             }
-        }
-        Command::For { var, words, body } => {
-            let mut items = Vec::new();
-            for w in words {
-                items.extend(expand_word(session, w, depth));
-            }
-            let mut out = String::new();
-            let mut err = String::new();
-            let mut last = 0;
-            let mut clr = false;
-            for (idx, val) in items.into_iter().enumerate() {
-                if idx >= MAX_LOOP_ITERATIONS {
-                    let _ = push_capped(
-                        &mut err,
-                        "nexshell: loop iteration limit exceeded (safety guard)\n",
+            Command::If {
+                branches,
+                else_body,
+            } => {
+                for (idx, (cond, body)) in branches.iter().enumerate() {
+                    let (mut o, mut e, code, mut clr) = eval_list(session, cond, stdin, depth);
+                    let label = if idx == 0 { "if" } else { "elif" };
+                    session.push_trace(
+                        depth,
+                        "if",
+                        format!(
+                            "{} condition -> {}",
+                            label,
+                            if code == 0 { "true" } else { "false" }
+                        ),
+                        &o,
+                        &e,
+                        code,
                     );
-                    return (out, err, 1, clr);
+                    if session.return_signal.is_some() {
+                        break 'compound (o, e, code, clr);
+                    }
+                    if code == 0 {
+                        let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
+                        let _ = push_capped(&mut o, &bo);
+                        let _ = push_capped(&mut e, &be);
+                        clr |= bclr;
+                        break 'compound (o, e, bcode, clr);
+                    }
                 }
-                session.env.insert(var.clone(), val.clone());
-                session.push_trace(depth, "for", format!("for {} = {}", var, val), "", "", 0);
-                let (o, e, c, cl) = eval_list(session, body, stdin, depth);
-                let out_capped = push_capped(&mut out, &o);
-                let err_capped = push_capped(&mut err, &e);
-                last = c;
-                clr |= cl;
-                if out_capped || err_capped || session.return_signal.is_some() {
-                    break;
+                if let Some(eb) = else_body {
+                    session.push_trace(depth, "if", "else branch".into(), "", "", 0);
+                    eval_list(session, eb, stdin, depth)
+                } else {
+                    (String::new(), String::new(), 0, false)
                 }
             }
-            (out, err, last, clr)
-        }
-        Command::While { cond, body } => {
-            let mut out = String::new();
-            let mut err = String::new();
-            let mut last = 0;
-            let mut clr = false;
-            let mut iters = 0usize;
-            loop {
-                iters += 1;
-                if iters > MAX_LOOP_ITERATIONS {
-                    let _ = push_capped(
-                        &mut err,
-                        "nexshell: while loop iteration limit exceeded (safety guard)\n",
+            Command::For { var, words, body } => {
+                let mut items = Vec::new();
+                for w in words {
+                    items.extend(expand_word(session, w, depth));
+                }
+                let mut out = String::new();
+                let mut err = String::new();
+                let mut last = 0;
+                let mut clr = false;
+                for (idx, val) in items.into_iter().enumerate() {
+                    if idx >= MAX_LOOP_ITERATIONS {
+                        let _ = push_capped(
+                            &mut err,
+                            "nexshell: loop iteration limit exceeded (safety guard)\n",
+                        );
+                        break 'compound (out, err, 1, clr);
+                    }
+                    session.env.insert(var.clone(), val.clone());
+                    session.push_trace(depth, "for", format!("for {} = {}", var, val), "", "", 0);
+                    let (o, e, c, cl) = eval_list(session, body, stdin, depth);
+                    let out_capped = push_capped(&mut out, &o);
+                    let err_capped = push_capped(&mut err, &e);
+                    last = c;
+                    clr |= cl;
+                    if out_capped || err_capped || session.return_signal.is_some() {
+                        break;
+                    }
+                }
+                (out, err, last, clr)
+            }
+            Command::While { cond, body } => {
+                let mut out = String::new();
+                let mut err = String::new();
+                let mut last = 0;
+                let mut clr = false;
+                let mut iters = 0usize;
+                loop {
+                    iters += 1;
+                    if iters > MAX_LOOP_ITERATIONS {
+                        let _ = push_capped(
+                            &mut err,
+                            "nexshell: while loop iteration limit exceeded (safety guard)\n",
+                        );
+                        break 'compound (out, err, 1, clr);
+                    }
+                    let (co, ce, ccode, cclr) = eval_list(session, cond, stdin, depth);
+                    let c_out_cap = push_capped(&mut out, &co);
+                    let c_err_cap = push_capped(&mut err, &ce);
+                    clr |= cclr;
+                    session.push_trace(
+                        depth,
+                        "while",
+                        format!(
+                            "while iter {} -> {}",
+                            iters,
+                            if ccode == 0 { "true" } else { "false" }
+                        ),
+                        &co,
+                        &ce,
+                        ccode,
                     );
-                    return (out, err, 1, clr);
+                    if c_out_cap || c_err_cap || ccode != 0 || session.return_signal.is_some() {
+                        break;
+                    }
+                    let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
+                    let b_out_cap = push_capped(&mut out, &bo);
+                    let b_err_cap = push_capped(&mut err, &be);
+                    last = bcode;
+                    clr |= bclr;
+                    if b_out_cap || b_err_cap || session.return_signal.is_some() {
+                        break;
+                    }
                 }
-                let (co, ce, ccode, cclr) = eval_list(session, cond, stdin, depth);
-                let c_out_cap = push_capped(&mut out, &co);
-                let c_err_cap = push_capped(&mut err, &ce);
-                clr |= cclr;
-                session.push_trace(
-                    depth,
-                    "while",
-                    format!(
-                        "while iter {} -> {}",
-                        iters,
-                        if ccode == 0 { "true" } else { "false" }
-                    ),
-                    &co,
-                    &ce,
-                    ccode,
-                );
-                if c_out_cap || c_err_cap || ccode != 0 || session.return_signal.is_some() {
-                    break;
-                }
-                let (bo, be, bcode, bclr) = eval_list(session, body, stdin, depth);
-                let b_out_cap = push_capped(&mut out, &bo);
-                let b_err_cap = push_capped(&mut err, &be);
-                last = bcode;
-                clr |= bclr;
-                if b_out_cap || b_err_cap || session.return_signal.is_some() {
-                    break;
-                }
+                (out, err, last, clr)
             }
-            (out, err, last, clr)
         }
-    }
+    };
+
+    let stage = if let Some(before) = before_procs {
+        let (cmd_name, args) = preview_ast_command(cmd);
+        let file_events = session.vfs.take_access_log();
+        let process_events = diff_process_events(&before, &session.processes.processes);
+        let (summary, explanation) =
+            explain_command_stage(&cmd_name, &args, stdin.len(), out.len(), err.len(), code);
+        Some(PipelineStageTrace {
+            stage_index: 0,
+            command: cmd_name,
+            args,
+            summary,
+            explanation,
+            stdin_preview: clip_preview(stdin),
+            stdin_bytes: stdin.len(),
+            stdin_lines: count_lines(stdin),
+            stdout_preview: clip_preview(&out),
+            stdout_bytes: out.len(),
+            stdout_lines: count_lines(&out),
+            stderr_preview: clip_preview(&err),
+            stderr_bytes: err.len(),
+            exit_code: code,
+            redirections: Vec::new(),
+            file_events,
+            process_events,
+        })
+    } else {
+        None
+    };
+
+    (out, err, code, clr, stage)
 }
 
 fn eval_simple(
@@ -274,7 +699,15 @@ fn eval_simple(
     sc: &SimpleCommand,
     pipeline_stdin: &str,
     depth: usize,
-) -> (String, String, i32, bool) {
+    capture_stage: bool,
+) -> (String, String, i32, bool, Option<PipelineStageTrace>) {
+    let before_procs = if capture_stage {
+        let _ = session.vfs.take_access_log();
+        Some(snapshot_procs(session))
+    } else {
+        None
+    };
+
     // Expand assignments
     let mut temp_env = Vec::new();
     for (k, w) in &sc.assignments {
@@ -290,10 +723,37 @@ fn eval_simple(
             session.env.insert(k, v);
         }
         session.last_exit_code = 0;
-        if !summary_parts.is_empty() {
-            session.push_trace(depth, "assignment", summary_parts.join(" "), "", "", 0);
+        let summary_text = summary_parts.join(" ");
+        if !summary_text.is_empty() {
+            session.push_trace(depth, "assignment", summary_text.clone(), "", "", 0);
         }
-        return (String::new(), String::new(), 0, false);
+        let stage = if capture_stage && !summary_text.is_empty() {
+            Some(PipelineStageTrace {
+                stage_index: 0,
+                command: "assign".to_string(),
+                args: summary_parts,
+                summary: "Set shell variable(s)".to_string(),
+                explanation: format!(
+                    "Assigned {} in the current shell environment (exit 0).",
+                    summary_text
+                ),
+                stdin_preview: clip_preview(pipeline_stdin),
+                stdin_bytes: pipeline_stdin.len(),
+                stdin_lines: count_lines(pipeline_stdin),
+                stdout_preview: String::new(),
+                stdout_bytes: 0,
+                stdout_lines: 0,
+                stderr_preview: String::new(),
+                stderr_bytes: 0,
+                exit_code: 0,
+                redirections: Vec::new(),
+                file_events: session.vfs.take_access_log(),
+                process_events: Vec::new(),
+            })
+        } else {
+            None
+        };
+        return (String::new(), String::new(), 0, false, stage);
     }
 
     // Expand command args (with alias expansion on first token if unquoted)
@@ -303,13 +763,13 @@ fn eval_simple(
     }
 
     if expanded_args.is_empty() {
-        return (String::new(), String::new(), 0, false);
+        return (String::new(), String::new(), 0, false, None);
     }
 
     // Apply single-level alias expansion when first word matches an alias
     if depth == 0 {
         if let Some(alias_val) = session.aliases.get(&expanded_args[0]).cloned() {
-            let mut replacement = alias_val;
+            let mut replacement = alias_val.clone();
             for rest in &expanded_args[1..] {
                 replacement.push(' ');
                 if rest.contains(' ') {
@@ -322,7 +782,49 @@ fn eval_simple(
             }
             if let Ok(toks) = tokenize(&replacement) {
                 if let Ok(ast) = parse(toks) {
-                    return eval_list(session, &ast, pipeline_stdin, depth + 1);
+                    let (ao, ae, acode, aclr) = eval_list(session, &ast, pipeline_stdin, depth + 1);
+                    let stage = if let Some(before) = before_procs {
+                        let cmd_name = expanded_args[0].clone();
+                        let args = expanded_args[1..].to_vec();
+                        let mut file_events = session.vfs.take_access_log();
+                        let extra_reads =
+                            collect_read_file_events(session, &cmd_name, &args, &file_events);
+                        file_events.extend(extra_reads);
+                        let process_events =
+                            diff_process_events(&before, &session.processes.processes);
+                        let (_, mut explanation) = explain_command_stage(
+                            &cmd_name,
+                            &args,
+                            pipeline_stdin.len(),
+                            ao.len(),
+                            ae.len(),
+                            acode,
+                        );
+                        explanation =
+                            format!("Alias `{}` → `{}`. {}", cmd_name, replacement, explanation);
+                        Some(PipelineStageTrace {
+                            stage_index: 0,
+                            command: cmd_name,
+                            args,
+                            summary: format!("Alias for `{}`", alias_val),
+                            explanation,
+                            stdin_preview: clip_preview(pipeline_stdin),
+                            stdin_bytes: pipeline_stdin.len(),
+                            stdin_lines: count_lines(pipeline_stdin),
+                            stdout_preview: clip_preview(&ao),
+                            stdout_bytes: ao.len(),
+                            stdout_lines: count_lines(&ao),
+                            stderr_preview: clip_preview(&ae),
+                            stderr_bytes: ae.len(),
+                            exit_code: acode,
+                            redirections: Vec::new(),
+                            file_events,
+                            process_events,
+                        })
+                    } else {
+                        None
+                    };
+                    return (ao, ae, acode, aclr, stage);
                 }
             }
         }
@@ -337,7 +839,30 @@ fn eval_simple(
         session.last_exit_code = code;
         session.return_signal = Some(code);
         session.push_trace(depth, "return", format!("return {}", code), "", "", code);
-        return (String::new(), String::new(), code, false);
+        let stage = if capture_stage {
+            Some(PipelineStageTrace {
+                stage_index: 0,
+                command: "return".to_string(),
+                args: expanded_args[1..].to_vec(),
+                summary: "Return from shell function".to_string(),
+                explanation: format!("Returned exit code {}.", code),
+                stdin_preview: clip_preview(pipeline_stdin),
+                stdin_bytes: pipeline_stdin.len(),
+                stdin_lines: count_lines(pipeline_stdin),
+                stdout_preview: String::new(),
+                stdout_bytes: 0,
+                stdout_lines: 0,
+                stderr_preview: String::new(),
+                stderr_bytes: 0,
+                exit_code: code,
+                redirections: Vec::new(),
+                file_events: Vec::new(),
+                process_events: Vec::new(),
+            })
+        } else {
+            None
+        };
+        return (String::new(), String::new(), code, false, stage);
     }
 
     if expanded_args[0] == "local" {
@@ -367,23 +892,110 @@ fn eval_simple(
             "",
             0,
         );
-        return (String::new(), String::new(), 0, false);
+        let stage = if capture_stage {
+            Some(PipelineStageTrace {
+                stage_index: 0,
+                command: "local".to_string(),
+                args: expanded_args[1..].to_vec(),
+                summary: "Declare function-local variable".to_string(),
+                explanation: format!(
+                    "Declared local variable(s): {}.",
+                    expanded_args[1..].join(" ")
+                ),
+                stdin_preview: clip_preview(pipeline_stdin),
+                stdin_bytes: pipeline_stdin.len(),
+                stdin_lines: count_lines(pipeline_stdin),
+                stdout_preview: String::new(),
+                stdout_bytes: 0,
+                stdout_lines: 0,
+                stderr_preview: String::new(),
+                stderr_bytes: 0,
+                exit_code: 0,
+                redirections: Vec::new(),
+                file_events: Vec::new(),
+                process_events: Vec::new(),
+            })
+        } else {
+            None
+        };
+        return (String::new(), String::new(), 0, false, stage);
     }
 
     // Prepare input redirection
     let mut effective_stdin = pipeline_stdin.to_string();
+    let mut trace_redirections: Vec<RedirectTrace> = Vec::new();
+    let mut trace_input_reads: Vec<VfsAccessEvent> = Vec::new();
     for r in &sc.redirects {
         if matches!(r.kind, RedirectKind::Stdin) {
             if let Some(w) = &r.target {
                 let target = expand_word_no_glob(session, w, depth);
                 let resolved = expand_tilde(&target, &session.home());
+                let abs_target = normalize_path(&session.cwd, &resolved);
                 match session
                     .vfs
                     .read_to_string(&session.cwd, &resolved, &session.user)
                 {
-                    Ok(content) => effective_stdin = content,
+                    Ok(content) => {
+                        if capture_stage {
+                            trace_redirections.push(RedirectTrace {
+                                kind: "<".to_string(),
+                                target: abs_target.clone(),
+                                bytes: content.len(),
+                                error: None,
+                            });
+                            trace_input_reads.push(VfsAccessEvent {
+                                kind: "read".to_string(),
+                                path: abs_target,
+                                detail: Some(format!("{} bytes (stdin)", content.len())),
+                            });
+                        }
+                        effective_stdin = content;
+                    }
                     Err(e) => {
-                        return (String::new(), format!("bash: {}\n", e), 1, false);
+                        let err_msg = format!("bash: {}\n", e);
+                        let stage = if capture_stage {
+                            trace_redirections.push(RedirectTrace {
+                                kind: "<".to_string(),
+                                target: abs_target,
+                                bytes: 0,
+                                error: Some(e.to_string()),
+                            });
+                            let cmd_name = expanded_args[0].clone();
+                            let args = expanded_args[1..].to_vec();
+                            let (summary, _) = explain_command_stage(
+                                &cmd_name,
+                                &args,
+                                pipeline_stdin.len(),
+                                0,
+                                err_msg.len(),
+                                1,
+                            );
+                            Some(PipelineStageTrace {
+                                stage_index: 0,
+                                command: cmd_name,
+                                args,
+                                summary,
+                                explanation: format!(
+                                    "Input redirection `<` failed before command ran: {}",
+                                    e
+                                ),
+                                stdin_preview: String::new(),
+                                stdin_bytes: 0,
+                                stdin_lines: 0,
+                                stdout_preview: String::new(),
+                                stdout_bytes: 0,
+                                stdout_lines: 0,
+                                stderr_preview: clip_preview(&err_msg),
+                                stderr_bytes: err_msg.len(),
+                                exit_code: 1,
+                                redirections: trace_redirections,
+                                file_events: trace_input_reads,
+                                process_events: Vec::new(),
+                            })
+                        } else {
+                            None
+                        };
+                        return (String::new(), err_msg, 1, false, stage);
                     }
                 }
             }
@@ -475,13 +1087,26 @@ fn eval_simple(
         }
     }
 
-    // Apply output redirections
+    // Apply output redirections (snapshot produced stdout/stderr BEFORE redirection clears them!)
     let mut stdout = std::mem::take(&mut result.stdout);
     let mut stderr = std::mem::take(&mut result.stderr);
+    let (produced_stdout, mut produced_stderr) = if capture_stage {
+        (stdout.clone(), stderr.clone())
+    } else {
+        (String::new(), String::new())
+    };
     for r in &sc.redirects {
         match r.kind {
             RedirectKind::Stdin => {}
             RedirectKind::StderrToStdout => {
+                if capture_stage {
+                    trace_redirections.push(RedirectTrace {
+                        kind: "2>&1".to_string(),
+                        target: "stdout (fd 1)".to_string(),
+                        bytes: stderr.len(),
+                        error: None,
+                    });
+                }
                 stdout.push_str(&stderr);
                 stderr.clear();
             }
@@ -489,7 +1114,10 @@ fn eval_simple(
                 if let Some(w) = &r.target {
                     let target =
                         expand_tilde(&expand_word_no_glob(session, w, depth), &session.home());
-                    let res = if matches!(r.kind, RedirectKind::StdoutAppend) {
+                    let abs_target = normalize_path(&session.cwd, &target);
+                    let written = stdout.len();
+                    let is_append = matches!(r.kind, RedirectKind::StdoutAppend);
+                    let res = if is_append {
                         session.vfs.append_file(
                             &session.cwd,
                             &target,
@@ -504,9 +1132,25 @@ fn eval_simple(
                             &session.user,
                         )
                     };
-                    if let Err(e) = res {
-                        stderr.push_str(&format!("bash: {}\n", e));
-                        result.exit_code = 1;
+                    let redir_err = match res {
+                        Ok(()) => None,
+                        Err(e) => {
+                            let msg = format!("bash: {}\n", e);
+                            stderr.push_str(&msg);
+                            if capture_stage {
+                                produced_stderr.push_str(&msg);
+                            }
+                            result.exit_code = 1;
+                            Some(e.to_string())
+                        }
+                    };
+                    if capture_stage {
+                        trace_redirections.push(RedirectTrace {
+                            kind: if is_append { ">>" } else { ">" }.to_string(),
+                            target: abs_target,
+                            bytes: if redir_err.is_none() { written } else { 0 },
+                            error: redir_err,
+                        });
                     }
                     stdout.clear();
                 }
@@ -515,7 +1159,10 @@ fn eval_simple(
                 if let Some(w) = &r.target {
                     let target =
                         expand_tilde(&expand_word_no_glob(session, w, depth), &session.home());
-                    let res = if matches!(r.kind, RedirectKind::StderrAppend) {
+                    let abs_target = normalize_path(&session.cwd, &target);
+                    let written = stderr.len();
+                    let is_append = matches!(r.kind, RedirectKind::StderrAppend);
+                    let res = if is_append {
                         session.vfs.append_file(
                             &session.cwd,
                             &target,
@@ -530,11 +1177,28 @@ fn eval_simple(
                             &session.user,
                         )
                     };
-                    if let Err(e) = res {
-                        stderr = format!("bash: {}\n", e);
-                        result.exit_code = 1;
-                    } else {
-                        stderr.clear();
+                    let redir_err = match res {
+                        Ok(()) => {
+                            stderr.clear();
+                            None
+                        }
+                        Err(e) => {
+                            let msg = format!("bash: {}\n", e);
+                            stderr = msg.clone();
+                            if capture_stage {
+                                produced_stderr.push_str(&msg);
+                            }
+                            result.exit_code = 1;
+                            Some(e.to_string())
+                        }
+                    };
+                    if capture_stage {
+                        trace_redirections.push(RedirectTrace {
+                            kind: if is_append { "2>>" } else { "2>" }.to_string(),
+                            target: abs_target,
+                            bytes: if redir_err.is_none() { written } else { 0 },
+                            error: redir_err,
+                        });
                     }
                 }
             }
@@ -542,11 +1206,14 @@ fn eval_simple(
                 if let Some(w) = &r.target {
                     let target =
                         expand_tilde(&expand_word_no_glob(session, w, depth), &session.home());
+                    let abs_target = normalize_path(&session.cwd, &target);
                     let mut combined = stdout;
                     combined.push_str(&stderr);
+                    let written = combined.len();
                     stdout = String::new();
                     stderr = String::new();
-                    let res = if matches!(r.kind, RedirectKind::BothAppend) {
+                    let is_append = matches!(r.kind, RedirectKind::BothAppend);
+                    let res = if is_append {
                         session.vfs.append_file(
                             &session.cwd,
                             &target,
@@ -561,9 +1228,25 @@ fn eval_simple(
                             &session.user,
                         )
                     };
-                    if let Err(e) = res {
-                        stderr = format!("bash: {}\n", e);
-                        result.exit_code = 1;
+                    let redir_err = match res {
+                        Ok(()) => None,
+                        Err(e) => {
+                            let msg = format!("bash: {}\n", e);
+                            stderr = msg.clone();
+                            if capture_stage {
+                                produced_stderr.push_str(&msg);
+                            }
+                            result.exit_code = 1;
+                            Some(e.to_string())
+                        }
+                    };
+                    if capture_stage {
+                        trace_redirections.push(RedirectTrace {
+                            kind: if is_append { "&>>" } else { "&>" }.to_string(),
+                            target: abs_target,
+                            bytes: if redir_err.is_none() { written } else { 0 },
+                            error: redir_err,
+                        });
                     }
                 }
             }
@@ -582,7 +1265,45 @@ fn eval_simple(
         );
     }
 
-    (stdout, stderr, result.exit_code, result.cleared)
+    let stage = if let Some(before) = before_procs {
+        let mut file_events = trace_input_reads;
+        let vfs_muts = session.vfs.take_access_log();
+        let read_events = collect_read_file_events(session, &cmd_name, &args, &file_events);
+        file_events.extend(read_events);
+        file_events.extend(vfs_muts);
+        let process_events = diff_process_events(&before, &session.processes.processes);
+        let (summary, explanation) = explain_command_stage(
+            &cmd_name,
+            &args,
+            effective_stdin.len(),
+            produced_stdout.len(),
+            produced_stderr.len(),
+            result.exit_code,
+        );
+        Some(PipelineStageTrace {
+            stage_index: 0,
+            command: cmd_name,
+            args,
+            summary,
+            explanation,
+            stdin_preview: clip_preview(&effective_stdin),
+            stdin_bytes: effective_stdin.len(),
+            stdin_lines: count_lines(&effective_stdin),
+            stdout_preview: clip_preview(&produced_stdout),
+            stdout_bytes: produced_stdout.len(),
+            stdout_lines: count_lines(&produced_stdout),
+            stderr_preview: clip_preview(&produced_stderr),
+            stderr_bytes: produced_stderr.len(),
+            exit_code: result.exit_code,
+            redirections: trace_redirections,
+            file_events,
+            process_events,
+        })
+    } else {
+        None
+    };
+
+    (stdout, stderr, result.exit_code, result.cleared, stage)
 }
 
 /// Expands a word with variables, command substitution, arithmetic, tilde, and VFS globs (only on unquoted segments).

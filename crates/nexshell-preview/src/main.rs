@@ -107,7 +107,11 @@ async fn main() {
             "execute_command" => {
                 let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
                 let c = args.get("command").and_then(Value::as_str).unwrap_or("");
-                app.execute_command(id, c)
+                let capture_trace = args
+                    .get("captureTrace")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.execute_command(id, c, capture_trace)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
             "analyze_input" => {
