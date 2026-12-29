@@ -1,0 +1,114 @@
+[
+  {
+    "id": "bs-01",
+    "title": "Variables & Positional Args",
+    "mode": "author",
+    "difficulty": "Beginner",
+    "prompt": "Read the first script argument ($1) into a variable named ENV_NAME and print: Deploy target: staging",
+    "hint": "Assign without spaces around '=': ENV_NAME=\"$1\" and echo \"Deploy target: $ENV_NAME\".",
+    "sample_args": ["staging"],
+    "starter_code": "#!/bin/bash\n# TODO: read $1 into ENV_NAME and print \"Deploy target: $ENV_NAME\"\necho \"TODO\"\n",
+    "solution_code": "#!/bin/bash\nENV_NAME=\"$1\"\necho \"Deploy target: $ENV_NAME\"\n",
+    "setup_vfs": [],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "stdout_contains", "value": "Deploy target: staging" }
+    ],
+    "xp": 40
+  },
+  {
+    "id": "bs-02",
+    "title": "Debug Broken Conditional",
+    "mode": "debug",
+    "difficulty": "Beginner",
+    "prompt": "Fix the assignment syntax and test-bracket spacing so passing 'prod' prints: STRICT: prod",
+    "hint": "Bash forbids spaces around '=' in assignments and requires spaces inside [ ... ].",
+    "sample_args": ["prod"],
+    "starter_code": "#!/bin/bash\nENV_NAME = \"$1\"\nif [\"$ENV_NAME\" = \"prod\"]; then\n  echo \"STRICT: $ENV_NAME\"\nelse\n  echo \"RELAXED: $ENV_NAME\"\nfi\n",
+    "solution_code": "#!/bin/bash\nENV_NAME=\"$1\"\nif [ \"$ENV_NAME\" = \"prod\" ]; then\n  echo \"STRICT: $ENV_NAME\"\nelse\n  echo \"RELAXED: $ENV_NAME\"\nfi\n",
+    "setup_vfs": [],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "stdout_contains", "value": "STRICT: prod" }
+    ],
+    "xp": 50
+  },
+  {
+    "id": "bs-03",
+    "title": "Loop & Arithmetic Sum",
+    "mode": "author",
+    "difficulty": "Intermediate",
+    "prompt": "Use a for loop and $((...)) arithmetic expansion to sum the numbers 1 through 5 and print TOTAL=15.",
+    "hint": "Initialize TOTAL=0, loop 'for n in 1 2 3 4 5; do TOTAL=$((TOTAL + n)); done', then echo \"TOTAL=$TOTAL\".",
+    "sample_args": [],
+    "starter_code": "#!/bin/bash\nTOTAL=0\n# TODO: add 1 2 3 4 5 into TOTAL\necho \"TOTAL=$TOTAL\"\n",
+    "solution_code": "#!/bin/bash\nTOTAL=0\nfor n in 1 2 3 4 5; do\n  TOTAL=$((TOTAL + n))\ndone\necho \"TOTAL=$TOTAL\"\n",
+    "setup_vfs": [],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "stdout_contains", "value": "TOTAL=15" }
+    ],
+    "xp": 60
+  },
+  {
+    "id": "bs-04",
+    "title": "Debug Off-By-One While Loop",
+    "mode": "debug",
+    "difficulty": "Intermediate",
+    "prompt": "Fix the loop boundary so the script prints STEP 1, STEP 2, and STEP 3 (exiting with status 0).",
+    "hint": "Check the starting value of COUNT and compare with -le 3 instead of -lt 3.",
+    "sample_args": [],
+    "starter_code": "#!/bin/bash\nCOUNT=1\nwhile [ $COUNT -lt 3 ]; do\n  echo \"STEP $COUNT\"\n  COUNT=$((COUNT + 1))\ndone\n",
+    "solution_code": "#!/bin/bash\nCOUNT=1\nwhile [ $COUNT -le 3 ]; do\n  echo \"STEP $COUNT\"\n  COUNT=$((COUNT + 1))\ndone\n",
+    "setup_vfs": [],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "stdout_contains", "value": "STEP 1" },
+      { "kind": "stdout_contains", "value": "STEP 3" }
+    ],
+    "xp": 65
+  },
+  {
+    "id": "bs-05",
+    "title": "Log Triage Pipeline",
+    "mode": "author",
+    "difficulty": "Intermediate",
+    "prompt": "Filter all ERROR lines from /tmp/studio_app.log into /tmp/studio_errors.txt, and print how many ERROR lines were found.",
+    "hint": "Use grep ERROR /tmp/studio_app.log > /tmp/studio_errors.txt, then grep -c ERROR /tmp/studio_app.log (or wc -l).",
+    "sample_args": [],
+    "starter_code": "#!/bin/bash\n# Input log exists at /tmp/studio_app.log\n# TODO: save ERROR lines to /tmp/studio_errors.txt and print the count\necho \"0\"\n",
+    "solution_code": "#!/bin/bash\ngrep ERROR /tmp/studio_app.log > /tmp/studio_errors.txt\ngrep ERROR /tmp/studio_errors.txt | wc -l\n",
+    "setup_vfs": [
+      {
+        "kind": "write_file",
+        "path": "/tmp/studio_app.log",
+        "content": "INFO startup complete\nERROR db timeout\nINFO health ok\nERROR cache miss\nERROR tls handshake failed\n"
+      }
+    ],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "file_exists", "value": "/tmp/studio_errors.txt" },
+      { "kind": "file_contains", "path": "/tmp/studio_errors.txt", "value": "db timeout" },
+      { "kind": "file_contains", "path": "/tmp/studio_errors.txt", "value": "tls handshake failed" },
+      { "kind": "stdout_contains", "value": "3" }
+    ],
+    "xp": 80
+  },
+  {
+    "id": "bs-06",
+    "title": "Debug Function Return Code",
+    "mode": "debug",
+    "difficulty": "Advanced",
+    "prompt": "Fix check_host() so a non-empty host argument returns exit status 0 and prints HOST_OK: api.nexshell.local.",
+    "hint": "Inside check_host(), return 0 when [ \"$host\" != \"\" ] is true, and return 1 otherwise.",
+    "sample_args": ["api.nexshell.local"],
+    "starter_code": "#!/bin/bash\ncheck_host() {\n  local host=$1\n  if [ \"$host\" != \"\" ]; then\n    return 1\n  fi\n  return 1\n}\n\ncheck_host \"$1\" && echo \"HOST_OK: $1\" || echo \"HOST_FAIL\"\n",
+    "solution_code": "#!/bin/bash\ncheck_host() {\n  local host=$1\n  if [ \"$host\" != \"\" ]; then\n    return 0\n  fi\n  return 1\n}\n\ncheck_host \"$1\" && echo \"HOST_OK: $1\" || echo \"HOST_FAIL\"\n",
+    "setup_vfs": [],
+    "checks": [
+      { "kind": "exit_code", "value": "0" },
+      { "kind": "stdout_contains", "value": "HOST_OK: api.nexshell.local" }
+    ],
+    "xp": 95
+  }
+]

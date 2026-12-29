@@ -658,6 +658,16 @@ async fn main() {
                 app.network_lab_preset(tid, preset)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "list_script_studio_exercises" => {
+                serde_json::to_value(app.list_script_studio_exercises()).map_err(|e| e.to_string())
+            }
+            "verify_script_studio_exercise" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let eid = args.get("exerciseId").and_then(Value::as_str).unwrap_or("");
+                let script = args.get("script").and_then(Value::as_str).unwrap_or("");
+                app.verify_script_studio_exercise(tid, eid, script)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

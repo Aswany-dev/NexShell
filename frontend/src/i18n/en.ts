@@ -637,6 +637,18 @@ export const EN_DICT = {
   'netlab.simBanner': 'Simulated network only — changes immediately affect ping, traceroute, dig, curl, ip & ufw in every terminal tab.',
   'netlab.rx': 'RX',
   'netlab.tx': 'TX',
+
+  // Bash Scripting Studio v2 (Phase 13)
+  'pg.exercises': 'Exercises & Debug Labs',
+  'pg.author': 'Author',
+  'pg.debug': 'Debug',
+  'pg.checkExercise': 'Check Exercise',
+  'pg.showHint': 'Hint',
+  'pg.exitExercise': 'Exit Lab',
+  'pg.lintOk': 'No static syntax issues',
+  'pg.passed': 'All checks passed! +{xp} XP',
+  'pg.passedReplay': 'All checks passed! (already completed)',
+  'pg.failed': 'Some checks failed — inspect output & trace below.',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

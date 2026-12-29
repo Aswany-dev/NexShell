@@ -225,4 +225,12 @@ export const api = {
     call<import('./types').NetworkLabSnapshot>('network_lab_run', { tabId, command }),
   networkLabPreset: (tabId: string, preset: string) =>
     call<import('./types').NetworkLabSnapshot>('network_lab_preset', { tabId, preset }),
+  listScriptStudioExercises: () =>
+    call<import('./types').ScriptStudioExerciseCard[]>('list_script_studio_exercises'),
+  verifyScriptStudioExercise: (tabId: string, exerciseId: string, script: string) =>
+    call<import('./types').ScriptExerciseVerifyResponse>('verify_script_studio_exercise', {
+      tabId,
+      exerciseId,
+      script,
+    }),
 };

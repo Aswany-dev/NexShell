@@ -6,6 +6,7 @@ pub mod missions;
 pub mod progress;
 pub mod retention;
 pub mod schema;
+pub mod script_studio;
 pub mod skill_tree;
 pub mod verifier;
 
@@ -42,6 +43,10 @@ pub use schema::{
     CommonMistake, CustomChallengeExport, Exercise, LearningTrackIndex, Lesson, LessonExample,
     LessonSummary, LevelIndex, LevelPack, TroubleshootingScenario, TroubleshootingScenarioCard,
     VfsSetupAction, CUSTOM_CHALLENGE_FORMAT_VERSION,
+};
+pub use script_studio::{
+    find_script_studio_exercise, script_studio_cards, script_studio_catalog,
+    ScriptStudioExerciseCard, ScriptStudioExerciseDef,
 };
 pub use skill_tree::{
     evaluate_skill_tree, skill_tree_catalog, SkillActionItem, SkillCommandEvidence, SkillEdge,

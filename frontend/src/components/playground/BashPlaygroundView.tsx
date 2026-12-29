@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Play,
   Bug,
+  CheckCircle2,
+  Lightbulb,
   Save,
   Plus,
   Terminal,
@@ -9,9 +12,19 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { api } from '../../api/bridge';
-import type { PlaygroundRunResponse, ProgressSummary, UnlockedAchievement } from '../../api/types';
+import type {
+  PlaygroundRunResponse,
+  ProgressSummary,
+  ScriptExerciseVerifyResponse,
+  ScriptStudioExerciseCard,
+  UnlockedAchievement,
+} from '../../api/types';
+import { useI18n } from '../../i18n/context';
+import { lintBashScript, tokenizeBashLine } from './bashSyntax';
 
 interface Props {
   tabId: string;
@@ -229,17 +242,24 @@ export const BashPlaygroundView: React.FC<Props> = ({
   onOpenInTerminal,
   notify,
 }) => {
+  const { t } = useI18n();
   const defaultPath = `${homeDir.replace(/\/$/, '')}/scripts/${TEMPLATES[3].filename}`;
   const [scriptPath, setScriptPath] = useState(defaultPath);
   const [code, setCode] = useState(TEMPLATES[3].code);
   const [argsInput, setArgsInput] = useState(TEMPLATES[3].sampleArgs);
   const [vfsScripts, setVfsScripts] = useState<string[]>([]);
+  const [exercises, setExercises] = useState<ScriptStudioExerciseCard[]>([]);
+  const [activeExerciseId, setActiveExerciseId] = useState<string | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<ScriptExerciseVerifyResponse | null>(null);
+  const [checking, setChecking] = useState(false);
   const [runResult, setRunResult] = useState<PlaygroundRunResponse | null>(null);
   const [selectedStep, setSelectedStep] = useState<number>(0);
   const [running, setRunning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cheatOpen, setCheatOpen] = useState(false);
+  const highlightRef = useRef<HTMLPreElement | null>(null);
 
   const refreshScripts = async (tid: string) => {
     try {
@@ -263,18 +283,85 @@ export const BashPlaygroundView: React.FC<Props> = ({
     };
   }, [tabId, vfsRevision]);
 
+  useEffect(() => {
+    let active = true;
+    api
+      .listScriptStudioExercises()
+      .then((list) => {
+        if (active) setExercises(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const lineNumbers = useMemo(() => {
     const count = Math.max(1, code.split('\n').length);
     return Array.from({ length: count }, (_, i) => i + 1);
   }, [code]);
 
+  const highlightedLines = useMemo(
+    () => code.split('\n').map((line) => tokenizeBashLine(line)),
+    [code],
+  );
+
+  const lintIssues = useMemo(() => lintBashScript(code), [code]);
+
+  const activeExercise = useMemo(
+    () => exercises.find((e) => e.id === activeExerciseId) ?? null,
+    [exercises, activeExerciseId],
+  );
+
   const loadTemplate = (tpl: ScriptTemplate) => {
+    setActiveExerciseId(null);
+    setVerifyResult(null);
+    setShowHint(false);
     setScriptPath(`${homeDir.replace(/\/$/, '')}/scripts/${tpl.filename}`);
     setCode(tpl.code);
     setArgsInput(tpl.sampleArgs);
     setErrorMsg(null);
     setRunResult(null);
     setSelectedStep(0);
+  };
+
+  const loadExercise = (ex: ScriptStudioExerciseCard) => {
+    setActiveExerciseId(ex.id);
+    setVerifyResult(null);
+    setShowHint(false);
+    setScriptPath(`${homeDir.replace(/\/$/, '')}/scripts/${ex.id}.sh`);
+    setCode(ex.starter_code);
+    setArgsInput(ex.sample_args.join(' '));
+    setErrorMsg(null);
+    setRunResult(null);
+    setSelectedStep(0);
+  };
+
+  const handleCheckExercise = async () => {
+    if (!activeExercise) return;
+    setChecking(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.verifyScriptStudioExercise(tabId, activeExercise.id, code);
+      setVerifyResult(res);
+      onProgressUpdated(res.progress, res.unlocked_achievements);
+      if (res.passed) {
+        setExercises((prev) =>
+          prev.map((e) => (e.id === activeExercise.id ? { ...e, completed: true } : e)),
+        );
+        notify(
+          res.xp_earned > 0
+            ? t('pg.passed', { xp: res.xp_earned })
+            : t('pg.passedReplay'),
+        );
+      } else {
+        notify(t('pg.failed'));
+      }
+    } catch (e) {
+      setErrorMsg(String(e));
+    } finally {
+      setChecking(false);
+    }
   };
 
   const handleLoadVfsScript = async (path: string) => {
@@ -284,6 +371,9 @@ export const BashPlaygroundView: React.FC<Props> = ({
         setErrorMsg(`Cannot open binary file: ${path}`);
         return;
       }
+      setActiveExerciseId(null);
+      setVerifyResult(null);
+      setShowHint(false);
       setScriptPath(path);
       setCode(preview.content);
       setErrorMsg(null);
@@ -410,6 +500,34 @@ export const BashPlaygroundView: React.FC<Props> = ({
         </div>
 
         <div>
+          <div className="level-header">
+            {t('pg.exercises')} ({exercises.filter((e) => e.completed).length}/{exercises.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {exercises.map((ex) => (
+              <button
+                type="button"
+                key={ex.id}
+                className={`pg-ex-btn ${activeExerciseId === ex.id ? 'active' : ''}`}
+                onClick={() => loadExercise(ex)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'space-between' }}>
+                  <span style={{ fontWeight: 600, fontSize: 11.5 }}>{ex.title}</span>
+                  {ex.completed && <CheckCircle2 size={12} color="var(--accent)" />}
+                </div>
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', display: 'flex', gap: 6 }}>
+                  <span>{ex.mode === 'debug' ? t('pg.debug') : t('pg.author')}</span>
+                  <span>·</span>
+                  <span>{ex.difficulty}</span>
+                  <span>·</span>
+                  <span>+{ex.xp} XP</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
           <div className="level-header">Interactive Templates ({TEMPLATES.length})</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {TEMPLATES.map((tpl) => (
@@ -509,8 +627,64 @@ export const BashPlaygroundView: React.FC<Props> = ({
             >
               <Terminal size={13} /> Run in Terminal
             </button>
+            {activeExercise && (
+              <button
+                type="button"
+                className="icon-btn primary"
+                disabled={checking}
+                onClick={() => void handleCheckExercise()}
+              >
+                <CheckCircle2 size={13} /> {t('pg.checkExercise')}
+              </button>
+            )}
           </div>
         </div>
+
+        {activeExercise && (
+          <div className="pg-ex-banner">
+            <div className="pg-ex-head">
+              <strong style={{ fontSize: 12.5 }}>{activeExercise.title}</strong>
+              <span className="tag">{activeExercise.mode === 'debug' ? t('pg.debug') : t('pg.author')}</span>
+              <span className="tag">{activeExercise.difficulty}</span>
+              <span className="tag green">+{activeExercise.xp} XP</span>
+              <span style={{ flex: 1 }} />
+              <button
+                type="button"
+                className="fe-edit-btn"
+                onClick={() => setShowHint((v) => !v)}
+              >
+                <Lightbulb size={11} /> {t('pg.showHint')}
+              </button>
+              <button
+                type="button"
+                className="fe-edit-btn"
+                onClick={() => {
+                  setActiveExerciseId(null);
+                  setVerifyResult(null);
+                  setShowHint(false);
+                }}
+              >
+                <X size={11} /> {t('pg.exitExercise')}
+              </button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{activeExercise.prompt}</div>
+            {showHint && (
+              <div style={{ fontSize: 11.5, color: 'var(--amber)' }}>
+                {activeExercise.hint}
+              </div>
+            )}
+            {verifyResult && (
+              <div className="pg-ex-checks">
+                {verifyResult.checks.map((c) => (
+                  <span key={c.label} className={`pg-ex-check ${c.passed ? 'is-pass' : 'is-fail'}`}>
+                    {c.passed ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
+                    <span>{c.label}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {errorMsg && (
           <div className="notice-banner" style={{ margin: '8px 14px 0', borderColor: 'var(--danger)', color: 'var(--danger)' }}>
@@ -524,27 +698,66 @@ export const BashPlaygroundView: React.FC<Props> = ({
               <div key={n}>{n}</div>
             ))}
           </div>
-          <textarea
-            className="pg-textarea mono"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            spellCheck={false}
-            aria-label="Bash script editor"
-            onKeyDown={(e) => {
-              if (e.key === 'Tab') {
-                e.preventDefault();
-                const el = e.currentTarget;
-                const start = el.selectionStart;
-                const end = el.selectionEnd;
-                const next = `${code.slice(0, start)}  ${code.slice(end)}`;
-                setCode(next);
-                requestAnimationFrame(() => {
-                  el.selectionStart = start + 2;
-                  el.selectionEnd = start + 2;
-                });
-              }
-            }}
-          />
+          <div className="pg-editor-stack">
+            <pre ref={highlightRef} className="pg-highlight" aria-hidden="true">
+              {highlightedLines.map((tokens, lineIdx) => (
+                <div key={lineIdx} className="pg-highlight-line">
+                  {tokens.length === 0
+                    ? '\u200b'
+                    : tokens.map((tok, tIdx) =>
+                        tok.kind === 'plain' ? (
+                          <React.Fragment key={tIdx}>{tok.text}</React.Fragment>
+                        ) : (
+                          <span key={tIdx} className={`pg-tok-${tok.kind}`}>
+                            {tok.text}
+                          </span>
+                        ),
+                      )}
+                </div>
+              ))}
+            </pre>
+            <textarea
+              className="pg-textarea mono"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              onScroll={(e) => {
+                if (highlightRef.current) {
+                  highlightRef.current.scrollTop = e.currentTarget.scrollTop;
+                  highlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                }
+              }}
+              spellCheck={false}
+              aria-label="Bash script editor"
+              onKeyDown={(e) => {
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const start = el.selectionStart;
+                  const end = el.selectionEnd;
+                  const next = `${code.slice(0, start)}  ${code.slice(end)}`;
+                  setCode(next);
+                  requestAnimationFrame(() => {
+                    el.selectionStart = start + 2;
+                    el.selectionEnd = start + 2;
+                  });
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="pg-lint-bar">
+          {lintIssues.length === 0 ? (
+            <span className="pg-lint-ok">
+              <CheckCircle2 size={12} /> {t('pg.lintOk')}
+            </span>
+          ) : (
+            lintIssues.slice(0, 3).map((issue, idx) => (
+              <span key={idx} className={`pg-lint-issue is-${issue.severity}`}>
+                <AlertTriangle size={12} /> L{issue.line}: {issue.message}
+              </span>
+            ))
+          )}
         </div>
 
         <div className="pg-output-area">
@@ -616,7 +829,7 @@ export const BashPlaygroundView: React.FC<Props> = ({
                     <button
                       type="button"
                       key={st.step}
-                      className={`pg-trace-row ${idx === selectedStep ? 'active' : ''}`}
+                      className={`pg-trace-row ${idx === selectedStep ? 'active' : ''} ${st.exit_code !== 0 ? 'is-failed' : ''}`}
                       style={{ paddingLeft: 8 + Math.min(st.depth, 5) * 12 }}
                       onClick={() => setSelectedStep(idx)}
                     >

@@ -4116,6 +4116,73 @@ impl AppState {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScriptExerciseVerifyResponse {
+    pub passed: bool,
+    pub checks: Vec<nexshell_academy::CheckResult>,
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub xp_earned: u32,
+    pub unlocked_achievements: Vec<UnlockedAchievement>,
+    pub progress: ProgressSummary,
+    pub vfs_revision: u64,
+}
+
+impl AppState {
+    pub fn list_script_studio_exercises(&self) -> Vec<nexshell_academy::ScriptStudioExerciseCard> {
+        nexshell_academy::script_studio_cards(&self.progress)
+    }
+
+    pub fn verify_script_studio_exercise(
+        &mut self,
+        tab_id: &str,
+        exercise_id: &str,
+        script: &str,
+    ) -> Result<ScriptExerciseVerifyResponse, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        let ex = nexshell_academy::find_script_studio_exercise(exercise_id)
+            .ok_or_else(|| format!("Unknown scripting exercise '{}'", exercise_id))?;
+
+        let mut sandbox = ShellSession::new(self.settings.active_distro);
+        apply_setup(&mut sandbox, &ex.setup_vfs);
+        let run = sandbox.execute_script_traced(script, ex.sample_args.clone(), false);
+        let exec = ExecResult {
+            stdout: run.stdout.clone(),
+            stderr: run.stderr.clone(),
+            exit_code: run.exit_code,
+            cwd: sandbox.cwd.clone(),
+            prompt: String::new(),
+            cleared: false,
+            duration_ms: run.duration_ms,
+            parsed_commands: Vec::new(),
+            cwd_changed: false,
+            user: sandbox.user.username.clone(),
+        };
+        let report = verify_checks(&sandbox, &exec, &ex.checks);
+        let (xp_earned, unlocked_achievements) = if report.passed {
+            let res = self.progress.record_script_exercise_complete(&ex.id, ex.xp);
+            self.persist_meta();
+            res
+        } else {
+            (0, Vec::new())
+        };
+        Ok(ScriptExerciseVerifyResponse {
+            passed: report.passed,
+            checks: report.checks,
+            stdout: run.stdout,
+            stderr: run.stderr,
+            exit_code: run.exit_code,
+            xp_earned,
+            unlocked_achievements,
+            progress: self.progress.summary(),
+            vfs_revision: self.vfs_revision,
+        })
+    }
+}
+
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
     let raw = fs::read(path).ok()?;
     serde_json::from_slice(&raw).ok()

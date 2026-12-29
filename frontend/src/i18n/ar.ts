@@ -639,6 +639,18 @@ export const AR_DICT: Record<I18nKey, string> = {
   'netlab.simBanner': 'شبكة محاكاة فقط — تنعكس التغييرات فوراً على ping وtraceroute وdig وcurl وip وufw في جميع تبويبات الطرفية.',
   'netlab.rx': 'استقبال',
   'netlab.tx': 'إرسال',
+
+  // Bash Scripting Studio v2 (Phase 13)
+  'pg.exercises': 'التمارين ومختبرات التصحيح',
+  'pg.author': 'تأليف',
+  'pg.debug': 'تصحيح',
+  'pg.checkExercise': 'فحص الحل',
+  'pg.showHint': 'تلميح',
+  'pg.exitExercise': 'إغلاق التمرين',
+  'pg.lintOk': 'لا توجد أخطاء نحوية ثابتة',
+  'pg.passed': 'نجحت جميع الفحوصات! +{xp} XP',
+  'pg.passedReplay': 'نجحت جميع الفحوصات! (مكتمل مسبقاً)',
+  'pg.failed': 'فشلت بعض الفحوصات — راجع المخرجات والتتبع أدناه.',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

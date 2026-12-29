@@ -1213,3 +1213,29 @@ export interface NetworkLabSnapshot {
   last_stderr: string;
   last_exit_code: number;
 }
+
+// Bash Scripting Studio v2 (Phase 13)
+export interface ScriptStudioExerciseCard {
+  id: string;
+  title: string;
+  mode: 'author' | 'debug' | string;
+  difficulty: string;
+  prompt: string;
+  hint: string;
+  sample_args: string[];
+  starter_code: string;
+  xp: number;
+  completed: boolean;
+}
+
+export interface ScriptExerciseVerifyResponse {
+  passed: boolean;
+  checks: { label: string; passed: boolean; detail: string }[];
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  xp_earned: number;
+  unlocked_achievements: UnlockedAchievement[];
+  progress: ProgressSummary;
+  vfs_revision: number;
+}

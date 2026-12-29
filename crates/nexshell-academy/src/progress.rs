@@ -511,6 +511,8 @@ pub struct UserProgress {
     pub selected_title: Option<String>,
     #[serde(default)]
     pub packages_managed: u32,
+    #[serde(default)]
+    pub completed_script_exercises: BTreeSet<String>,
 }
 
 fn default_adaptive_score() -> f32 {
@@ -548,6 +550,7 @@ impl Default for UserProgress {
             daily_missions: crate::missions::DailyMissionState::default(),
             selected_title: None,
             packages_managed: 0,
+            completed_script_exercises: BTreeSet::new(),
         }
     }
 }
@@ -935,6 +938,22 @@ impl UserProgress {
         self.scripts_executed += 1;
         self.nudge_adaptive_score(0.03);
         self.evaluate_achievements(false)
+    }
+
+    /// Records completion of a Bash Scripting Studio exercise idempotently.
+    pub fn record_script_exercise_complete(
+        &mut self,
+        id: &str,
+        xp: u32,
+    ) -> (u32, Vec<UnlockedAchievement>) {
+        self.scripts_executed += 1;
+        if self.completed_script_exercises.insert(id.to_string()) {
+            self.nudge_adaptive_score(0.05);
+            let unlocked = self.award_xp(xp, None);
+            (xp, unlocked)
+        } else {
+            (0, self.evaluate_achievements(false))
+        }
     }
 
     pub fn record_distro_visit(&mut self, distro_id: &str) -> Vec<UnlockedAchievement> {

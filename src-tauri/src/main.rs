@@ -137,6 +137,8 @@ fn main() {
             commands::get_network_lab,
             commands::network_lab_run,
             commands::network_lab_preset,
+            commands::list_script_studio_exercises,
+            commands::verify_script_studio_exercise,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

@@ -791,3 +791,23 @@ pub async fn network_lab_preset(
 ) -> Result<crate::state::NetworkLabSnapshot, String> {
     state.lock().await.network_lab_preset(&tab_id, &preset)
 }
+
+#[tauri::command]
+pub async fn list_script_studio_exercises(
+    state: State<'_, SharedState>,
+) -> Result<Vec<nexshell_academy::ScriptStudioExerciseCard>, String> {
+    Ok(state.lock().await.list_script_studio_exercises())
+}
+
+#[tauri::command]
+pub async fn verify_script_studio_exercise(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    exercise_id: String,
+    script: String,
+) -> Result<crate::state::ScriptExerciseVerifyResponse, String> {
+    state
+        .lock()
+        .await
+        .verify_script_studio_exercise(&tab_id, &exercise_id, &script)
+}
