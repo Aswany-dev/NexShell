@@ -111,6 +111,7 @@ export interface ProgressSummary {
   xp: number;
   level: number;
   level_title: string;
+  active_title?: string;
   xp_in_level: number;
   xp_for_next_level: number;
   today_xp: number;
@@ -709,6 +710,18 @@ export interface AchievementDef {
   description: string;
   xp_bonus: number;
   icon: string;
+  category?: string;
+  condition?: string;
+  unlocks_title?: string | null;
+}
+
+export interface UserTitleInfo {
+  title: string;
+  source_achievement_id: string;
+  source_achievement_title: string;
+  condition: string;
+  unlocked: boolean;
+  selected: boolean;
 }
 
 export interface ProgressReport {
@@ -730,6 +743,7 @@ export interface ProgressReport {
   mastery: MasteryRow[];
   unlocked_achievements: UnlockedAchievement[];
   all_achievements: AchievementDef[];
+  titles?: UserTitleInfo[];
   distros_visited: string[];
   retention?: RetentionDashboard;
   adaptive_profile?: AdaptiveProfile;

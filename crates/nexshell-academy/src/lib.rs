@@ -28,7 +28,7 @@ pub use missions::{
 };
 pub use progress::{
     achievement_catalog, AchievementDef, ChallengeAttempt, CommandStats, LearningRecommendation,
-    MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress,
+    MasteryTier, ProgressSummary, SkillLevel, UnlockedAchievement, UserProgress, UserTitleInfo,
 };
 pub use retention::{
     concept_catalog, deserialize_retention_graceful, find_concept, find_concept_by_command,

@@ -587,6 +587,19 @@ export const EN_DICT = {
   'mission.start': 'Start Mission',
   'mission.replay': 'Replay',
   'mission.speedTarget': 'Speed target ≤ {secs}s',
+
+  // Achievements v2 & User Titles (Phase 11)
+  'ach.profileTitles': 'Profile & Earned Titles',
+  'ach.activeTitle': 'Active Title',
+  'ach.useRankTitle': 'Use Rank Title',
+  'ach.titleLockedHint': 'Unlock via achievement to equip',
+  'ach.cat.all': 'All',
+  'ach.cat.terminal': 'Terminal',
+  'ach.cat.filesystem': 'Filesystem',
+  'ach.cat.system': 'System',
+  'ach.cat.academy': 'Academy',
+  'ach.cat.mastery': 'Mastery',
+  'ach.unlocksTitle': 'Title: {title}',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

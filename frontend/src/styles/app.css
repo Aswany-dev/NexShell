@@ -6966,6 +6966,87 @@ code.inline-code {
   color: var(--text-muted);
 }
 
+/* Achievements v2 & User Titles (Phase 11) */
+.ach-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ach-active-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}
+
+.ach-title-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ach-title-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ach-title-chip.is-unlocked {
+  color: var(--text-primary);
+}
+
+.ach-title-chip.is-unlocked:hover {
+  border-color: var(--accent);
+}
+
+.ach-title-chip.is-selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft, rgba(16, 185, 129, 0.12));
+}
+
+.ach-title-chip.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ach-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ach-cond {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.ach-title-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--amber);
+  margin-top: 5px;
+}
+
+
 
 
 

@@ -757,3 +757,11 @@ pub async fn start_daily_mission(
 ) -> Result<crate::state::ActiveLab, String> {
     state.lock().await.start_daily_mission(&tab_id, &mission_id)
 }
+
+#[tauri::command]
+pub async fn set_user_title(
+    state: State<'_, SharedState>,
+    title: Option<String>,
+) -> Result<nexshell_academy::ProgressSummary, String> {
+    state.lock().await.set_user_title(title.as_deref())
+}

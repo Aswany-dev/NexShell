@@ -14,7 +14,7 @@ use nexshell_academy::{
     LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
     ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
     SkillTreeSnapshot, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
-    UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
+    UserProgress, UserTitleInfo, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
@@ -514,6 +514,7 @@ pub struct ProgressReport {
     pub mastery: Vec<MasteryRow>,
     pub unlocked_achievements: Vec<UnlockedAchievement>,
     pub all_achievements: Vec<AchievementDef>,
+    pub titles: Vec<UserTitleInfo>,
     pub distros_visited: Vec<String>,
     pub retention: RetentionDashboard,
     pub adaptive_profile: AdaptiveProfile,
@@ -1491,6 +1492,20 @@ impl AppState {
         let mut unlocked =
             self.progress
                 .record_command(command, &exec.parsed_commands, exec.exit_code);
+        if exec.exit_code == 0 {
+            let trimmed_cmd = command.to_ascii_lowercase();
+            let is_pkg_op = exec
+                .parsed_commands
+                .iter()
+                .any(|c| matches!(c.as_str(), "apt" | "apt-get" | "pacman" | "yay" | "dnf"))
+                && (trimmed_cmd.contains(" install ")
+                    || trimmed_cmd.contains(" upgrade")
+                    || trimmed_cmd.contains(" -s ")
+                    || trimmed_cmd.contains(" -syu"));
+            if is_pkg_op {
+                unlocked.extend(self.progress.record_package_operation());
+            }
+        }
         if exec.exit_code != 0 {
             let cat = classify_mistake(&exec.stderr, diagnosis.as_ref());
             let primary_cmd = exec
@@ -2748,10 +2763,17 @@ impl AppState {
             mastery,
             unlocked_achievements: self.progress.achievements.clone(),
             all_achievements: achievement_catalog().to_vec(),
+            titles: self.progress.all_titles(),
             distros_visited: self.progress.distros_visited.iter().cloned().collect(),
             retention: self.get_retention_dashboard(),
             adaptive_profile,
         }
+    }
+
+    pub fn set_user_title(&mut self, title: Option<&str>) -> Result<ProgressSummary, String> {
+        self.progress.select_title(title)?;
+        self.persist_meta();
+        Ok(self.progress.summary())
     }
 
     // --- Bash Scripting Playground API (strictly simulated inside shared_vfs) ---
@@ -3704,9 +3726,11 @@ impl AppState {
         };
         if !plan.to_install.is_empty() {
             self.vfs_revision += 1;
+            self.progress.record_package_operation();
             self.shared_services
                 .log(&hostname, "systemd-journald.service", "info", &msg);
             self.persist_shared_env();
+            self.persist_meta();
         }
         self.build_software_snapshot(tab_id, Some(msg))
     }
@@ -3761,9 +3785,11 @@ impl AppState {
         };
         if !upgraded.is_empty() {
             self.vfs_revision += 1;
+            self.progress.record_package_operation();
             self.shared_services
                 .log(&hostname, "systemd-journald.service", "info", &msg);
             self.persist_shared_env();
+            self.persist_meta();
         }
         self.build_software_snapshot(tab_id, Some(msg))
     }

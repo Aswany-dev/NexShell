@@ -7,27 +7,35 @@ import {
   BookOpen,
   Brain,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   Clock,
   Compass,
+  Cpu,
   Crown,
   FileCode2,
   Flame,
   FolderPlus,
+  FolderTree,
   Gauge,
   GitMerge,
   Layers,
   Lock,
+  Network,
+  Package,
   Server,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Target,
   Terminal,
   Trophy,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import type { ProgressReport, SkillLevel } from '../../api/types';
+import { useI18n } from '../../i18n/context';
 import { masteryBadgeTone } from '../academy/MemoryCheckCard';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -43,6 +51,7 @@ interface Props {
   onOpenPlayground: () => void;
   onOpenRetentionReview?: () => void;
   onOpenTroubleshooting?: (scenarioId: string) => void;
+  onSelectTitle?: (title: string | null) => void;
 }
 
 function formatDuration(secs: number | null): string {
@@ -90,6 +99,7 @@ function AchievementIcon({ icon }: { icon: string }) {
     case 'git-merge': return <GitMerge {...props} />;
     case 'shield': return <Shield {...props} />;
     case 'shield-check': return <ShieldCheck {...props} />;
+    case 'shield-alert': return <ShieldAlert {...props} />;
     case 'lock': return <Lock {...props} />;
     case 'archive': return <Archive {...props} />;
     case 'server': return <Server {...props} />;
@@ -99,10 +109,16 @@ function AchievementIcon({ icon }: { icon: string }) {
     case 'trophy': return <Trophy {...props} />;
     case 'compass': return <Compass {...props} />;
     case 'calendar': return <Calendar {...props} />;
+    case 'calendar-check': return <CalendarCheck {...props} />;
     case 'target': return <Target {...props} />;
     case 'file-code': return <FileCode2 {...props} />;
     case 'sparkles': return <Sparkles {...props} />;
     case 'folder-plus': return <FolderPlus {...props} />;
+    case 'folder-tree': return <FolderTree {...props} />;
+    case 'cpu': return <Cpu {...props} />;
+    case 'network': return <Network {...props} />;
+    case 'wrench': return <Wrench {...props} />;
+    case 'package': return <Package {...props} />;
     case 'crown': return <Crown {...props} />;
     default: return <Award {...props} />;
   }
@@ -133,7 +149,10 @@ export const ProgressView: React.FC<Props> = ({
   onOpenPlayground,
   onOpenRetentionReview,
   onOpenTroubleshooting,
+  onSelectTitle,
 }) => {
+  const { t } = useI18n();
+  const [achCat, setAchCat] = React.useState<string>('all');
   if (!report) {
     return (
       <div className="page-scroll">
@@ -432,6 +451,47 @@ export const ProgressView: React.FC<Props> = ({
           </div>
         </section>
 
+        {/* User Profile & Earned Titles (Phase 11) */}
+        {report.titles && report.titles.length > 0 && (
+          <section className="panel-card ach-profile-card">
+            <div className="analytics-section-head">
+              <h2 className="analytics-section-title">
+                <Crown size={14} style={{ color: 'var(--amber)' }} /> {t('ach.profileTitles')}
+              </h2>
+              {onSelectTitle && summary.active_title && summary.active_title !== summary.level_title && (
+                <Button variant="ghost" size="xs" onClick={() => onSelectTitle(null)}>
+                  {t('ach.useRankTitle')}
+                </Button>
+              )}
+            </div>
+            <div className="ach-active-banner">
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {t('ach.activeTitle')}
+              </span>
+              <Badge tone="accent">
+                <Crown size={11} /> {summary.active_title || summary.level_title}
+              </Badge>
+            </div>
+            <div className="ach-title-grid">
+              {report.titles.map((ti) => (
+                <button
+                  key={ti.title}
+                  type="button"
+                  disabled={!ti.unlocked || !onSelectTitle}
+                  className={`ach-title-chip ${ti.unlocked ? 'is-unlocked' : 'is-locked'} ${ti.selected ? 'is-selected' : ''}`}
+                  title={ti.unlocked ? ti.source_achievement_title : `${t('ach.titleLockedHint')}: ${ti.condition}`}
+                  onClick={() => {
+                    if (ti.unlocked && onSelectTitle) onSelectTitle(ti.title);
+                  }}
+                >
+                  {ti.unlocked ? <Crown size={12} /> : <Lock size={11} />}
+                  <span>{ti.title}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Achievements */}
         <section>
           <div className="analytics-section-head">
@@ -442,29 +502,55 @@ export const ProgressView: React.FC<Props> = ({
               {summary.achievements_count} / {summary.total_achievements} unlocked
             </span>
           </div>
+          <div className="ach-filter-row" role="tablist" aria-label="Achievement categories">
+            {(['all', 'terminal', 'filesystem', 'system', 'academy', 'mastery'] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={achCat === cat}
+                className={`sw-chip ${achCat === cat ? 'is-active' : ''}`}
+                onClick={() => setAchCat(cat)}
+              >
+                {t(`ach.cat.${cat}`)}
+              </button>
+            ))}
+          </div>
           <div className="achievement-grid">
-            {report.all_achievements.map((ach) => {
-              const unlocked = unlockedIds.has(ach.id);
-              return (
-                <div
-                  key={ach.id}
-                  className={`achievement-tile ${unlocked ? 'is-unlocked' : 'is-locked'}`}
-                >
-                  <div className="achievement-icon" aria-hidden="true">
-                    <AchievementIcon icon={ach.icon} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>{ach.title}</span>
-                      <Badge tone={unlocked ? 'accent' : 'neutral'}>+{ach.xp_bonus} XP</Badge>
+            {report.all_achievements
+              .filter((ach) => achCat === 'all' || (ach.category ?? 'terminal') === achCat)
+              .map((ach) => {
+                const unlocked = unlockedIds.has(ach.id);
+                return (
+                  <div
+                    key={ach.id}
+                    className={`achievement-tile ${unlocked ? 'is-unlocked' : 'is-locked'}`}
+                  >
+                    <div className="achievement-icon" aria-hidden="true">
+                      <AchievementIcon icon={ach.icon} />
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.4 }}>
-                      <RichText text={ach.description} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontWeight: 600, fontSize: 12.5 }}>{ach.title}</span>
+                        <Badge tone={unlocked ? 'accent' : 'neutral'}>+{ach.xp_bonus} XP</Badge>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.4 }}>
+                        <RichText text={ach.description} />
+                      </div>
+                      {ach.condition && (
+                        <div className="ach-cond">
+                          <RichText text={ach.condition} />
+                        </div>
+                      )}
+                      {ach.unlocks_title && (
+                        <div className="ach-title-tag">
+                          <Crown size={10} /> {t('ach.unlocksTitle', { title: ach.unlocks_title })}
+                        </div>
+                      )}
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </section>
 

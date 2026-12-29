@@ -133,7 +133,7 @@ export const WelcomeView: React.FC<Props> = (props) => {
             <div>
               <h1 className="home-greeting">{t('welcome.returningTitle')}</h1>
               <p className="page-subtitle">
-                Level {progress.level} · {progress.level_title} — ready for your next terminal session.
+                Level {progress.level} · {progress.active_title || progress.level_title} — ready for your next terminal session.
               </p>
             </div>
             <Badge tone="accent">

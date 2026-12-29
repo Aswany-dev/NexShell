@@ -286,7 +286,7 @@ export const ImmersiveLauncher: React.FC<Props> = ({
                 <span className="imm-stat-val">{progress.xp} XP</span>
               </div>
               <ProgressBar value={lvlPct} height={5} />
-              <div className="imm-stat-sub">{progress.level_title}</div>
+              <div className="imm-stat-sub">{progress.active_title || progress.level_title}</div>
             </div>
 
             <div className="imm-stat-card">

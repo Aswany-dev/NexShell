@@ -217,4 +217,6 @@ export const api = {
     call<import('./types').DailyMissionsSnapshot>('get_daily_missions'),
   startDailyMission: (tabId: string, missionId: string) =>
     call<ActiveLab>('start_daily_mission', { tabId, missionId }),
+  setUserTitle: (title: string | null) =>
+    call<ProgressSummary>('set_user_title', { title }),
 };

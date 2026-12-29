@@ -589,6 +589,19 @@ export const AR_DICT: Record<I18nKey, string> = {
   'mission.start': 'ابدأ المهمة',
   'mission.replay': 'إعادة',
   'mission.speedTarget': 'هدف السرعة ≤ {secs}ث',
+
+  // Achievements v2 & User Titles (Phase 11)
+  'ach.profileTitles': 'الملف الشخصي والألقاب المكتسبة',
+  'ach.activeTitle': 'اللقب النشط',
+  'ach.useRankTitle': 'استخدام لقب الرتبة',
+  'ach.titleLockedHint': 'افتحه عبر الإنجاز لتفعيله',
+  'ach.cat.all': 'الكل',
+  'ach.cat.terminal': 'الطرفية',
+  'ach.cat.filesystem': 'الملفات',
+  'ach.cat.system': 'النظام',
+  'ach.cat.academy': 'الأكاديمية',
+  'ach.cat.mastery': 'الإتقان',
+  'ach.unlocksTitle': 'اللقب: {title}',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

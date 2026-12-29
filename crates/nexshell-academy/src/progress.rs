@@ -126,6 +126,19 @@ pub struct AchievementDef {
     pub description: &'static str,
     pub xp_bonus: u32,
     pub icon: &'static str,
+    pub category: &'static str,
+    pub condition: &'static str,
+    pub unlocks_title: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserTitleInfo {
+    pub title: String,
+    pub source_achievement_id: String,
+    pub source_achievement_title: String,
+    pub condition: String,
+    pub unlocked: bool,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,6 +158,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Execute your very first simulated Linux command.",
             xp_bonus: 25,
             icon: "terminal",
+            category: "terminal",
+            condition: "Run 1 command in the terminal",
+            unlocks_title: Some("Shell Initiate"),
         },
         AchievementDef {
             id: "ten_cmds",
@@ -152,6 +168,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Run 10 successful commands.",
             xp_bonus: 40,
             icon: "zap",
+            category: "terminal",
+            condition: "Succeed at 10 commands",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "fifty_cmds",
@@ -159,6 +178,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Run 50 successful commands.",
             xp_bonus: 80,
             icon: "flame",
+            category: "terminal",
+            condition: "Succeed at 50 commands",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "hundred_cmds",
@@ -166,6 +188,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Run 100 successful commands.",
             xp_bonus: 150,
             icon: "award",
+            category: "terminal",
+            condition: "Succeed at 100 commands",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "pipeline_builder",
@@ -173,6 +198,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Chain commands with a pipe `|`.",
             xp_bonus: 50,
             icon: "git-merge",
+            category: "terminal",
+            condition: "Execute a command containing a pipe (`|`)",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "first_sudo",
@@ -180,6 +208,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Execute an administrative command with `sudo`.",
             xp_bonus: 40,
             icon: "shield",
+            category: "system",
+            condition: "Run 1 command with `sudo`",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "permission_pro",
@@ -187,6 +218,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Use `chmod` successfully 3 times.",
             xp_bonus: 60,
             icon: "lock",
+            category: "filesystem",
+            condition: "Succeed with `chmod` 3 times",
+            unlocks_title: Some("Permission Expert"),
         },
         AchievementDef {
             id: "archivist",
@@ -194,6 +228,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Create or extract a real `.tar.gz` archive with `tar`.",
             xp_bonus: 60,
             icon: "archive",
+            category: "filesystem",
+            condition: "Succeed with `tar` once",
+            unlocks_title: Some("Backup Engineer"),
         },
         AchievementDef {
             id: "service_ops",
@@ -201,6 +238,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Manage a simulated service with `systemctl`.",
             xp_bonus: 50,
             icon: "server",
+            category: "system",
+            condition: "Run `systemctl` once",
+            unlocks_title: Some("Daemon Tamer"),
         },
         AchievementDef {
             id: "distro_hopper",
@@ -208,6 +248,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Explore at least 3 different Linux distribution profiles.",
             xp_bonus: 80,
             icon: "layers",
+            category: "system",
+            condition: "Visit 3 distro profiles",
+            unlocks_title: Some("Distro Hopper"),
         },
         AchievementDef {
             id: "first_exercise",
@@ -215,6 +258,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Complete your first interactive Academy exercise.",
             xp_bonus: 50,
             icon: "check-circle",
+            category: "academy",
+            condition: "Pass 1 Academy exercise",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "first_lesson",
@@ -222,6 +268,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Complete all requirements for your first full lesson.",
             xp_bonus: 100,
             icon: "book-open",
+            category: "academy",
+            condition: "Complete 1 Academy lesson",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "first_challenge",
@@ -229,6 +278,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Solve an unguided practical challenge.",
             xp_bonus: 120,
             icon: "trophy",
+            category: "academy",
+            condition: "Complete 1 challenge or scenario",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "five_lessons",
@@ -236,6 +288,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Complete 5 Academy lessons.",
             xp_bonus: 180,
             icon: "compass",
+            category: "academy",
+            condition: "Complete 5 Academy lessons",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "streak_3",
@@ -243,6 +298,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Maintain a 3-day learning streak.",
             xp_bonus: 100,
             icon: "calendar",
+            category: "academy",
+            condition: "Reach a 3-day learning streak",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "daily_goal",
@@ -250,6 +308,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Hit your daily XP learning goal.",
             xp_bonus: 60,
             icon: "target",
+            category: "academy",
+            condition: "Reach daily XP goal once",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "script_writer",
@@ -257,6 +318,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Execute a Bash script in the Bash Scripting Playground.",
             xp_bonus: 60,
             icon: "file-code",
+            category: "terminal",
+            condition: "Run 1 script in the Bash Playground",
+            unlocks_title: Some("Shell Scripter"),
         },
         AchievementDef {
             id: "incident_responder",
@@ -264,6 +328,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Complete 3 realistic Linux challenge scenarios.",
             xp_bonus: 150,
             icon: "shield-check",
+            category: "mastery",
+            condition: "Complete 3 realistic `ch-*` scenarios",
+            unlocks_title: Some("Incident Responder"),
         },
         AchievementDef {
             id: "no_hint_hero",
@@ -271,6 +338,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Solve a realistic challenge scenario without revealing any hints.",
             xp_bonus: 100,
             icon: "sparkles",
+            category: "mastery",
+            condition: "Solve a `ch-*` scenario with 0 hints",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "first_dir",
@@ -278,6 +348,9 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Create your first directory using `mkdir`.",
             xp_bonus: 30,
             icon: "folder-plus",
+            category: "filesystem",
+            condition: "Succeed with `mkdir` once",
+            unlocks_title: None,
         },
         AchievementDef {
             id: "terminal_master",
@@ -285,6 +358,80 @@ pub fn achievement_catalog() -> &'static [AchievementDef] {
             description: "Complete 15 Academy lessons or reach Level 10.",
             xp_bonus: 250,
             icon: "crown",
+            category: "mastery",
+            condition: "Complete 15 lessons or reach Level 10",
+            unlocks_title: Some("Terminal Master"),
+        },
+        // --- Phase 11 Achievements v2 ---
+        AchievementDef {
+            id: "fs_explorer",
+            title: "Filesystem Explorer",
+            description: "Navigate and manipulate the virtual filesystem using 4 distinct file commands.",
+            xp_bonus: 60,
+            icon: "folder-tree",
+            category: "filesystem",
+            condition: "Succeed with 4 distinct file tools (`ls`, `cd`, `find`, `cp`, `mv`, `mkdir`, `rm`, `ln`, `stat`, `tree`)",
+            unlocks_title: Some("Filesystem Explorer"),
+        },
+        AchievementDef {
+            id: "process_manager",
+            title: "Process Manager",
+            description: "Inspect and control simulated processes with at least 2 distinct process tools.",
+            xp_bonus: 70,
+            icon: "cpu",
+            category: "system",
+            condition: "Succeed with 2 distinct process tools (`ps`, `top`, `kill`, `pkill`, `nice`, `renice`, `jobs`, `bg`, `fg`)",
+            unlocks_title: Some("Process Manager"),
+        },
+        AchievementDef {
+            id: "network_investigator",
+            title: "Network Investigator",
+            description: "Diagnose connectivity and services using 3 distinct networking commands.",
+            xp_bonus: 80,
+            icon: "network",
+            category: "system",
+            condition: "Succeed with 3 distinct network tools (`ping`, `dig`, `nslookup`, `ip`, `ss`, `netstat`, `curl`, `wget`, `nmap`, `ssh`, `ifconfig`)",
+            unlocks_title: Some("Network Investigator"),
+        },
+        AchievementDef {
+            id: "linux_troubleshooter",
+            title: "Linux Troubleshooter",
+            description: "Diagnose and repair 3 broken simulated systems in Fix This System.",
+            xp_bonus: 150,
+            icon: "wrench",
+            category: "mastery",
+            condition: "Solve 3 Fix This System scenarios",
+            unlocks_title: Some("Linux Troubleshooter"),
+        },
+        AchievementDef {
+            id: "sys_administrator",
+            title: "System Administrator",
+            description: "Combine privileges, services, permissions, and package management on your workstation.",
+            xp_bonus: 200,
+            icon: "shield-alert",
+            category: "mastery",
+            condition: "Use `sudo`, `systemctl`, `chmod`, and manage at least 1 package",
+            unlocks_title: Some("System Administrator"),
+        },
+        AchievementDef {
+            id: "daily_mission_3",
+            title: "Daily Operator",
+            description: "Complete 3 Daily Linux Missions.",
+            xp_bonus: 120,
+            icon: "calendar-check",
+            category: "academy",
+            condition: "Complete 3 Daily Linux Missions",
+            unlocks_title: Some("Daily Operator"),
+        },
+        AchievementDef {
+            id: "package_curator",
+            title: "Package Curator",
+            description: "Install or upgrade 3 packages using the Software Center or terminal package manager.",
+            xp_bonus: 60,
+            icon: "package",
+            category: "system",
+            condition: "Complete 3 package install/upgrade actions",
+            unlocks_title: Some("Package Curator"),
         },
     ]
 }
@@ -360,6 +507,10 @@ pub struct UserProgress {
     pub adaptive_difficulty_score: f32,
     #[serde(default)]
     pub daily_missions: crate::missions::DailyMissionState,
+    #[serde(default)]
+    pub selected_title: Option<String>,
+    #[serde(default)]
+    pub packages_managed: u32,
 }
 
 fn default_adaptive_score() -> f32 {
@@ -395,6 +546,8 @@ impl Default for UserProgress {
             learning_seconds: 0,
             adaptive_difficulty_score: default_adaptive_score(),
             daily_missions: crate::missions::DailyMissionState::default(),
+            selected_title: None,
+            packages_managed: 0,
         }
     }
 }
@@ -404,6 +557,8 @@ pub struct ProgressSummary {
     pub xp: u32,
     pub level: u32,
     pub level_title: String,
+    #[serde(default)]
+    pub active_title: String,
     pub xp_in_level: u32,
     pub xp_for_next_level: u32,
     pub today_xp: u32,
@@ -562,12 +717,76 @@ impl UserProgress {
         recs
     }
 
+    pub fn all_titles(&self) -> Vec<UserTitleInfo> {
+        let active = self.active_title();
+        achievement_catalog()
+            .iter()
+            .filter_map(|def| {
+                let title = def.unlocks_title?;
+                let unlocked = self.achievements.iter().any(|a| a.id == def.id);
+                let selected =
+                    unlocked && self.selected_title.as_deref() == Some(title) && active == title;
+                Some(UserTitleInfo {
+                    title: title.to_string(),
+                    source_achievement_id: def.id.to_string(),
+                    source_achievement_title: def.title.to_string(),
+                    condition: def.condition.to_string(),
+                    unlocked,
+                    selected,
+                })
+            })
+            .collect()
+    }
+
+    pub fn active_title(&self) -> String {
+        if let Some(sel) = &self.selected_title {
+            let valid = achievement_catalog().iter().any(|def| {
+                def.unlocks_title == Some(sel.as_str())
+                    && self.achievements.iter().any(|a| a.id == def.id)
+            });
+            if valid {
+                return sel.clone();
+            }
+        }
+        self.level_title().into()
+    }
+
+    pub fn select_title(&mut self, title: Option<&str>) -> Result<String, String> {
+        match title.map(str::trim).filter(|s| !s.is_empty()) {
+            None => {
+                self.selected_title = None;
+                Ok(self.active_title())
+            }
+            Some(requested) => {
+                let def = achievement_catalog()
+                    .iter()
+                    .find(|d| d.unlocks_title == Some(requested))
+                    .ok_or_else(|| format!("Unknown title '{}'", requested))?;
+                let unlocked = self.achievements.iter().any(|a| a.id == def.id);
+                if !unlocked {
+                    return Err(format!(
+                        "Title '{}' is locked. Unlock achievement '{}' first.",
+                        requested, def.title
+                    ));
+                }
+                self.selected_title = Some(requested.to_string());
+                Ok(requested.to_string())
+            }
+        }
+    }
+
+    pub fn record_package_operation(&mut self) -> Vec<UnlockedAchievement> {
+        self.packages_managed = self.packages_managed.saturating_add(1);
+        self.evaluate_achievements(false)
+    }
+
     pub fn summary(&self) -> ProgressSummary {
         let lvl = self.level();
         ProgressSummary {
             xp: self.xp,
             level: lvl,
             level_title: self.level_title().into(),
+            active_title: self.active_title(),
             xp_in_level: self.xp % 250,
             xp_for_next_level: 250,
             today_xp: self.today_xp(),
@@ -947,7 +1166,19 @@ impl UserProgress {
 
     fn evaluate_achievements(&mut self, used_pipe: bool) -> Vec<UnlockedAchievement> {
         let mut newly = Vec::new();
-        let now = Utc::now().to_rfc3339();
+        let now = Utc::now();
+        let now_rfc = now.to_rfc3339();
+        let today = now.format("%Y-%m-%d").to_string();
+
+        let count_distinct_success = |cmds: &[&str]| -> usize {
+            cmds.iter()
+                .filter(|c| {
+                    self.command_mastery
+                        .get(**c)
+                        .is_some_and(|s| s.successes >= 1)
+                })
+                .count()
+        };
 
         for def in achievement_catalog() {
             if self.achievements.iter().any(|a| a.id == def.id) {
@@ -999,16 +1230,50 @@ impl UserProgress {
                     .get("mkdir")
                     .is_some_and(|s| s.successes >= 1),
                 "terminal_master" => self.completed_lessons.len() >= 15 || self.level() >= 10,
+                "fs_explorer" => {
+                    count_distinct_success(&[
+                        "ls", "cd", "find", "cp", "mv", "mkdir", "rm", "ln", "stat", "tree",
+                    ]) >= 4
+                }
+                "process_manager" => {
+                    count_distinct_success(&[
+                        "ps", "top", "kill", "pkill", "nice", "renice", "jobs", "bg", "fg",
+                    ]) >= 2
+                }
+                "network_investigator" => {
+                    count_distinct_success(&[
+                        "ping", "dig", "nslookup", "ip", "ss", "netstat", "curl", "wget", "nmap",
+                        "ssh", "ifconfig",
+                    ]) >= 3
+                }
+                "linux_troubleshooter" => self.completed_troubleshooting.len() >= 3,
+                "sys_administrator" => {
+                    self.command_mastery
+                        .get("sudo")
+                        .is_some_and(|s| s.executions >= 1)
+                        && self
+                            .command_mastery
+                            .get("systemctl")
+                            .is_some_and(|s| s.executions >= 1)
+                        && self
+                            .command_mastery
+                            .get("chmod")
+                            .is_some_and(|s| s.executions >= 1)
+                        && self.packages_managed >= 1
+                }
+                "daily_mission_3" => self.daily_missions.total_completed >= 3,
+                "package_curator" => self.packages_managed >= 3,
                 _ => false,
             };
             if earned {
                 self.xp += def.xp_bonus;
+                *self.daily_log.entry(today.clone()).or_insert(0) += def.xp_bonus;
                 let u = UnlockedAchievement {
                     id: def.id.into(),
                     title: def.title.into(),
                     description: def.description.into(),
                     icon: def.icon.into(),
-                    unlocked_at: now.clone(),
+                    unlocked_at: now_rfc.clone(),
                 };
                 self.achievements.push(u.clone());
                 newly.push(u);

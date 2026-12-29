@@ -633,6 +633,11 @@ async fn main() {
                 app.start_daily_mission(tid, mid)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "set_user_title" => {
+                let title = args.get("title").and_then(Value::as_str);
+                app.set_user_title(title)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

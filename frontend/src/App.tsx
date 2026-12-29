@@ -1717,6 +1717,16 @@ export default function App() {
                             setView('academy');
                           }}
                           onOpenTroubleshooting={(sid) => void handleStartTroubleshooting(sid)}
+                          onSelectTitle={(title) => {
+                            void api
+                              .setUserTitle(title)
+                              .then((summary) => {
+                                setBoot((b) => (b ? { ...b, progress: summary } : b));
+                                void refreshProgress();
+                                notify(`Title set to: ${summary.active_title || summary.level_title}`);
+                              })
+                              .catch((err) => notify(String(err)));
+                          }}
                         />
                       </Suspense>
                     )}

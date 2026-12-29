@@ -133,6 +133,7 @@ fn main() {
             commands::software_update,
             commands::get_daily_missions,
             commands::start_daily_mission,
+            commands::set_user_title,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])
