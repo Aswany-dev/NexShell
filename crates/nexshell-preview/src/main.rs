@@ -668,6 +668,22 @@ async fn main() {
                 app.verify_script_studio_exercise(tid, eid, script)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_docker_lab" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_docker_lab(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "docker_lab_run" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let cmd_str = args.get("command").and_then(Value::as_str).unwrap_or("");
+                app.docker_lab_run(tid, cmd_str)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "docker_lab_seed_sample" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.docker_lab_seed_sample(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

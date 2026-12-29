@@ -139,6 +139,9 @@ fn main() {
             commands::network_lab_preset,
             commands::list_script_studio_exercises,
             commands::verify_script_studio_exercise,
+            commands::get_docker_lab,
+            commands::docker_lab_run,
+            commands::docker_lab_seed_sample,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

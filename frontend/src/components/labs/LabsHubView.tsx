@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { FlaskConical, Network } from 'lucide-react';
+import { Box, FlaskConical, Network } from 'lucide-react';
 import type { DistroId } from '../../api/types';
 import { useI18n } from '../../i18n/context';
+import { DockerPlaygroundPanel } from './DockerPlaygroundPanel';
 import { NetworkLabPanel } from './NetworkLabPanel';
 
-export type LabTabId = 'network';
+export type LabTabId = 'network' | 'docker';
 
 interface Props {
   tabId: string;
@@ -49,12 +50,32 @@ export const LabsHubView: React.FC<Props> = ({
             <Network size={14} />
             <span>{t('labs.tabNetwork')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'docker'}
+            className={`lab-tab ${activeTab === 'docker' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('docker')}
+          >
+            <Box size={14} />
+            <span>{t('labs.tabDocker')}</span>
+          </button>
         </div>
       </header>
 
       <div className="lab-hub-body">
         {activeTab === 'network' && (
           <NetworkLabPanel
+            tabId={tabId}
+            distroId={distroId}
+            vfsRevision={vfsRevision}
+            onVfsMutated={onVfsMutated}
+            onRunInTerminal={onRunInTerminal}
+            notify={notify}
+          />
+        )}
+        {activeTab === 'docker' && (
+          <DockerPlaygroundPanel
             tabId={tabId}
             distroId={distroId}
             vfsRevision={vfsRevision}

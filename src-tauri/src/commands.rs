@@ -811,3 +811,28 @@ pub async fn verify_script_studio_exercise(
         .await
         .verify_script_studio_exercise(&tab_id, &exercise_id, &script)
 }
+
+#[tauri::command]
+pub async fn get_docker_lab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::DockerLabSnapshot, String> {
+    state.lock().await.get_docker_lab(&tab_id)
+}
+
+#[tauri::command]
+pub async fn docker_lab_run(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    command: String,
+) -> Result<crate::state::DockerLabSnapshot, String> {
+    state.lock().await.docker_lab_run(&tab_id, &command)
+}
+
+#[tauri::command]
+pub async fn docker_lab_seed_sample(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::DockerLabSnapshot, String> {
+    state.lock().await.docker_lab_seed_sample(&tab_id)
+}

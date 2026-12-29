@@ -1239,3 +1239,55 @@ export interface ScriptExerciseVerifyResponse {
   progress: ProgressSummary;
   vfs_revision: number;
 }
+
+// Docker Playground (Phase 14)
+export interface DockerImage {
+  id: string;
+  repository: string;
+  tag: string;
+  size_mb: number;
+  layers: string[];
+  entrypoint: string;
+}
+
+export interface DockerContainer {
+  id: string;
+  name: string;
+  image: string;
+  command: string;
+  state: string;
+  ports: string[];
+  env: Record<string, string>;
+  mounts: string[];
+  network: string;
+  ip_address: string;
+  logs: string[];
+  compose_project: string | null;
+}
+
+export interface DockerVolume {
+  name: string;
+  driver: string;
+  mountpoint: string;
+}
+
+export interface DockerNetwork {
+  name: string;
+  driver: string;
+  subnet: string;
+}
+
+export interface DockerState {
+  images: DockerImage[];
+  containers: DockerContainer[];
+  volumes: DockerVolume[];
+  networks: DockerNetwork[];
+  next_seq: number;
+}
+
+export interface DockerLabSnapshot {
+  docker: DockerState;
+  last_stdout: string;
+  last_stderr: string;
+  last_exit_code: number;
+}

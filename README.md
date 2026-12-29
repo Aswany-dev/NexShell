@@ -69,7 +69,7 @@ Whether you are looking for a Linux command line simulator for Windows, a safe L
 ## Main Features
 
 - **Safe Pure-Rust Linux Shell & Virtual Filesystem**: Practice real POSIX `/` paths, hidden dotfiles, symlinks, octal/symbolic permissions (`chmod`, `chown`), `/dev/null`, `/proc/*`, and binary-safe `.tar.gz` archives on Windows 10/11 or Linux with zero risk to host files.
-- **<!-- BEGIN:COMMAND_COUNT -->102<!-- END:COMMAND_COUNT --> Documented Linux Commands**: <!-- BEGIN:COMMAND_BREAKDOWN -->102 canonical commands (9 aliases, 111 total invocable: 63 implemented, 6 partial, 33 simulated)<!-- END:COMMAND_BREAKDOWN --> — covering navigation, file management, permissions, processes, services, storage, text pipelines, simulated networking, and distro-specific package managers. See [docs/COMMANDS.md](docs/COMMANDS.md).
+- **<!-- BEGIN:COMMAND_COUNT -->103<!-- END:COMMAND_COUNT --> Documented Linux Commands**: <!-- BEGIN:COMMAND_BREAKDOWN -->103 canonical commands (9 aliases, 112 total invocable: 63 implemented, 6 partial, 34 simulated)<!-- END:COMMAND_BREAKDOWN --> — covering navigation, file management, permissions, processes, services, storage, text pipelines, simulated networking, and distro-specific package managers. See [docs/COMMANDS.md](docs/COMMANDS.md).
 - **Interactive Learning Academy**: **30 hands-on lessons** across **12 structured tracks** plus **8 realistic troubleshooting challenge scenarios**, verified directly against live virtual filesystem state and command output.
 - **Smart Learning Retention (Spaced Repetition)**: Tracks command mastery at the concept level (`pwd`, `ls`, `chmod`, `grep`, `tar`, `systemctl`, and more) and weaves non-disruptive **Quick Memory Checks**—multiple choice, command identification, output prediction, mistake spotting, and live practical mini-tasks—into future lessons on an adaptive spaced-repetition schedule (`Next lesson → 1d → 3d → 7d → 14d → 30d`).
 - **Learn While Typing & Smart Error Explanations**: Get live token breakdowns (such as `chmod 755` octal permissions), flag explanations, typo detection (`sl → ls`), cross-distro hints (`pacman` on Ubuntu → `apt`), and `Tab` / `Ctrl+Space` autocomplete—or switch to **Pro Mode** (`Ctrl+Shift+M`) for an authentic minimal terminal.
@@ -280,7 +280,7 @@ flowchart LR
 | ---- | -------------- |
 | [`crates/nexshell-vfs`](crates/nexshell-vfs) | Persistent arena-backed POSIX virtual filesystem with permissions, symlinks, and root clamping |
 | [`crates/nexshell-distro`](crates/nexshell-distro) | 5 distribution profiles, simulated repos, configs, and VFS bootstrapper |
-| [`crates/nexshell-shell`](crates/nexshell-shell) | Lexer, AST parser, evaluator, Bash debugger, Plugin API v1.0 & <!-- BEGIN:COMMAND_COUNT -->102<!-- END:COMMAND_COUNT --> commands |
+| [`crates/nexshell-shell`](crates/nexshell-shell) | Lexer, AST parser, evaluator, Bash debugger, Plugin API v1.0 & <!-- BEGIN:COMMAND_COUNT -->103<!-- END:COMMAND_COUNT --> commands |
 | [`crates/nexshell-academy`](crates/nexshell-academy) | Lazy curriculum loader (12 tracks / 30 lessons / 8 challenges), verifier, assistant, mastery analytics & spaced-repetition retention engine |
 | [`crates/nexshell-updater`](crates/nexshell-updater) | Ed25519-signed incremental updater & `nexshell-manifest-gen` CLI |
 | [`crates/nexshell-preview`](crates/nexshell-preview) | Development HTTP bridge wrapping `AppState` for UI inspection and screenshot capture |

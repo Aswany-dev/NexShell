@@ -420,6 +420,7 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         "renice",
         "traceroute",
         "ufw",
+        "docker",
         "df",
         "du",
         "tar",

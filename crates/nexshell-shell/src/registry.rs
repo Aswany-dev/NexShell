@@ -1953,6 +1953,22 @@ static COMMAND_SPECS: &[CommandSpec] = &[
         examples: &["sudo ufw status numbered", "sudo ufw deny 80/tcp"],
         related: &["ss", "ip", "curl"],
     },
+    CommandSpec {
+        name: "docker",
+        aliases: &[],
+        category: CommandCategory::System,
+        level_group: "Professional",
+        status: CommandStatus::Simulated,
+        status_note: "Simulates containers, images, volumes, networks, Dockerfile builds & Compose without a real Docker daemon.",
+        is_builtin: false,
+        distros: ALL_DISTROS,
+        summary: "Simulated Docker container runtime and Compose CLI.",
+        syntax: "docker <SUBCOMMAND> [ARGS...]",
+        args: &[arg("SUBCOMMAND", "ps, images, pull, rmi, run, start, stop, rm, logs, exec, inspect, build, volume, network, compose")],
+        flags: &[flag("-d", "Run container detached"), flag("-a", "Show all containers including stopped")],
+        examples: &["docker images", "docker run -d --name web -p 8080:80 nginx:1.26-alpine", "docker build -t myapp:1.0 ."],
+        related: &["systemctl", "ps", "ss"],
+    },
     // ── Distro Package Managers ─────────────────────────────────────────────
     CommandSpec {
         name: "apt",

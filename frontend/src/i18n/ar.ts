@@ -651,6 +651,21 @@ export const AR_DICT: Record<I18nKey, string> = {
   'pg.passed': 'نجحت جميع الفحوصات! +{xp} XP',
   'pg.passedReplay': 'نجحت جميع الفحوصات! (مكتمل مسبقاً)',
   'pg.failed': 'فشلت بعض الفحوصات — راجع المخرجات والتتبع أدناه.',
+
+  // Docker Playground (Phase 14)
+  'labs.tabDocker': 'مختبر Docker',
+  'docklab.simBanner': 'بيئة حاويات محاكاة فقط — لا يتم تشغيل Docker حقيقي أو أي حاويات على جهازك.',
+  'docklab.seedSample': 'إنشاء Dockerfile وCompose نموذجي',
+  'docklab.seeded': 'تم إنشاء ~/docker-lab/Dockerfile وdocker-compose.yml',
+  'docklab.buildSample': 'بناء myapp:1.0',
+  'docklab.composeUp': 'تشغيل Compose',
+  'docklab.composeDown': 'إيقاف Compose',
+  'docklab.containers': 'الحاويات',
+  'docklab.noContainers': 'لا توجد حاويات بعد. شغّل صورة أو ابدأ Compose.',
+  'docklab.images': 'الصور',
+  'docklab.volumes': 'وحدات التخزين',
+  'docklab.networks': 'الشبكات',
+  'docklab.cli': 'واجهة Docker',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

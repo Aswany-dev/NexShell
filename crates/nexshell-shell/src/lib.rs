@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod commands;
+pub mod docker_sim;
 pub mod eval;
 pub mod lexer;
 pub mod network_sim;
@@ -9,6 +10,7 @@ pub mod registry;
 pub mod runtime;
 pub mod trace;
 
+pub use docker_sim::{DockerContainer, DockerImage, DockerNetwork, DockerState, DockerVolume};
 pub use network_sim::{FirewallRule, FirewallState, NetInterface, NetworkState, RouteEntry};
 pub use plugins::{
     bundled_sample_plugins, check_plugin_compatibility, execute_plugin_command,
@@ -90,6 +92,7 @@ pub struct ShellSession {
     pub processes: ProcessTable,
     pub services: ServiceManager,
     pub network: NetworkState,
+    pub docker: DockerState,
     pub user: UserContext,
     pub cwd: String,
     pub prev_cwd: String,
@@ -125,6 +128,7 @@ impl ShellSession {
         let processes = ProcessTable::default_for(&username, &profile.shell_name);
         let services = ServiceManager::default_for(&profile.hostname);
         let network = NetworkState::default();
+        let docker = DockerState::default();
 
         let mut env = BTreeMap::new();
         env.insert(
@@ -153,6 +157,7 @@ impl ShellSession {
             processes,
             services,
             network,
+            docker,
             user,
             cwd: home.clone(),
             prev_cwd: home,

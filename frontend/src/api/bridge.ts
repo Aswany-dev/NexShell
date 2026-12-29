@@ -233,4 +233,10 @@ export const api = {
       exerciseId,
       script,
     }),
+  getDockerLab: (tabId: string) =>
+    call<import('./types').DockerLabSnapshot>('get_docker_lab', { tabId }),
+  dockerLabRun: (tabId: string, command: string) =>
+    call<import('./types').DockerLabSnapshot>('docker_lab_run', { tabId, command }),
+  dockerLabSeedSample: (tabId: string) =>
+    call<import('./types').DockerLabSnapshot>('docker_lab_seed_sample', { tabId }),
 };

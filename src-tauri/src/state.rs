@@ -22,7 +22,7 @@ use nexshell_distro::{
 use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{
     bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest,
-    CommandExecutionTrace, CommandStatus, ExecResult, InstalledPlugin, NetworkState,
+    CommandExecutionTrace, CommandStatus, DockerState, ExecResult, InstalledPlugin, NetworkState,
     PluginManifest, RegisteredPluginCommand, ShellSession, TraceStep, PLUGIN_API_VERSION,
 };
 use nexshell_updater::{
@@ -356,6 +356,8 @@ pub struct EnvironmentSnapshot {
     #[serde(default)]
     pub network: NetworkState,
     #[serde(default)]
+    pub docker: DockerState,
+    #[serde(default)]
     pub tab_cwd: String,
     #[serde(default)]
     pub tab_env: BTreeMap<String, String>,
@@ -574,6 +576,7 @@ pub struct AppState {
     pub shared_services: ServiceManager,
     pub shared_processes: ProcessTable,
     pub shared_network: NetworkState,
+    pub shared_docker: DockerState,
     pub vfs_revision: u64,
     pub tabs: BTreeMap<String, ShellSession>,
     pub tab_titles: BTreeMap<String, String>,
@@ -619,8 +622,14 @@ impl AppState {
             }
         }
         let distro = settings.active_distro;
-        let (shared_vfs, shared_packages, shared_services, shared_processes, shared_network) =
-            load_shared_env(&data_dir, distro);
+        let (
+            shared_vfs,
+            shared_packages,
+            shared_services,
+            shared_processes,
+            shared_network,
+            shared_docker,
+        ) = load_shared_env(&data_dir, distro);
 
         let custom_challenges =
             load_json::<Vec<ChallengeScenario>>(&data_dir.join("custom_challenges.json"))
@@ -656,6 +665,7 @@ impl AppState {
             shared_services,
             shared_processes,
             shared_network,
+            shared_docker,
             vfs_revision: 1,
             tabs: BTreeMap::new(),
             tab_titles: BTreeMap::new(),
@@ -732,6 +742,10 @@ impl AppState {
         data_dir.join(format!("net_{}.json", distro.as_str()))
     }
 
+    fn docker_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("docker_{}.json", distro.as_str()))
+    }
+
     fn session_path(&self, distro: DistroId) -> PathBuf {
         self.data_dir
             .join(format!("session_{}.json", distro.as_str()))
@@ -766,6 +780,7 @@ impl AppState {
         std::mem::swap(&mut session.services, &mut self.shared_services);
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
         std::mem::swap(&mut session.network, &mut self.shared_network);
+        std::mem::swap(&mut session.docker, &mut self.shared_docker);
 
         let result = f(session);
 
@@ -774,6 +789,7 @@ impl AppState {
         std::mem::swap(&mut session.services, &mut self.shared_services);
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
         std::mem::swap(&mut session.network, &mut self.shared_network);
+        std::mem::swap(&mut session.docker, &mut self.shared_docker);
 
         Ok(result)
     }
@@ -944,6 +960,10 @@ impl AppState {
         save_json(
             &Self::net_path_for(&self.data_dir, distro),
             &self.shared_network,
+        );
+        save_json(
+            &Self::docker_path_for(&self.data_dir, distro),
+            &self.shared_docker,
         );
     }
 
@@ -1612,12 +1632,13 @@ impl AppState {
 
         self.settings.active_distro = distro;
         self.progress.record_distro_visit(distro.as_str());
-        let (vfs, pkgs, svcs, procs, net) = load_shared_env(&self.data_dir, distro);
+        let (vfs, pkgs, svcs, procs, net, docker) = load_shared_env(&self.data_dir, distro);
         self.shared_vfs = vfs;
         self.shared_packages = pkgs;
         self.shared_services = svcs;
         self.shared_processes = procs;
         self.shared_network = net;
+        self.shared_docker = docker;
         self.vfs_revision += 1;
 
         self.restore_or_init_tabs(distro);
@@ -1644,6 +1665,7 @@ impl AppState {
         self.shared_processes =
             ProcessTable::default_for(&profile.default_user, &profile.shell_name);
         self.shared_network = NetworkState::default();
+        self.shared_docker = DockerState::default();
         self.vfs_revision += 1;
 
         for id in self.tab_order.clone() {
@@ -2960,6 +2982,7 @@ impl AppState {
             services: self.shared_services.clone(),
             processes: self.shared_processes.clone(),
             network: self.shared_network.clone(),
+            docker: self.shared_docker.clone(),
             tab_cwd,
             tab_env,
         };
@@ -3014,6 +3037,7 @@ impl AppState {
         self.shared_services = snap.services;
         self.shared_processes = snap.processes;
         self.shared_network = snap.network;
+        self.shared_docker = snap.docker;
         if let Some(session) = self.tabs.get_mut(tab_id) {
             if !snap.tab_cwd.is_empty() && self.shared_vfs.is_dir("/", &snap.tab_cwd) {
                 session.cwd = snap.tab_cwd.clone();
@@ -3916,6 +3940,7 @@ fn load_shared_env(
     ServiceManager,
     ProcessTable,
     NetworkState,
+    DockerState,
 ) {
     let profile = get_profile(distro);
     let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
@@ -3927,7 +3952,9 @@ fn load_shared_env(
     let processes = ProcessTable::default_for(&profile.default_user, &profile.shell_name);
     let network =
         load_json::<NetworkState>(&AppState::net_path_for(data_dir, distro)).unwrap_or_default();
-    (vfs, packages, services, processes, network)
+    let docker =
+        load_json::<DockerState>(&AppState::docker_path_for(data_dir, distro)).unwrap_or_default();
+    (vfs, packages, services, processes, network, docker)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4179,6 +4206,89 @@ impl AppState {
             unlocked_achievements,
             progress: self.progress.summary(),
             vfs_revision: self.vfs_revision,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockerLabSnapshot {
+    pub docker: DockerState,
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+}
+
+impl AppState {
+    pub fn get_docker_lab(&self, tab_id: &str) -> Result<DockerLabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        Ok(DockerLabSnapshot {
+            docker: self.shared_docker.clone(),
+            last_stdout: String::new(),
+            last_stderr: String::new(),
+            last_exit_code: 0,
+        })
+    }
+
+    pub fn docker_lab_run(
+        &mut self,
+        tab_id: &str,
+        command: &str,
+    ) -> Result<DockerLabSnapshot, String> {
+        let res = self.with_live_session(tab_id, |session| session.execute(command))?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(DockerLabSnapshot {
+            docker: self.shared_docker.clone(),
+            last_stdout: res.stdout,
+            last_stderr: res.stderr,
+            last_exit_code: res.exit_code,
+        })
+    }
+
+    pub fn docker_lab_seed_sample(&mut self, tab_id: &str) -> Result<DockerLabSnapshot, String> {
+        let (home, user) = {
+            let s = self
+                .tabs
+                .get(tab_id)
+                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+            (s.home(), s.user.clone())
+        };
+        let lab_dir = format!("{}/docker-lab", home.trim_end_matches('/'));
+        let _ = self
+            .shared_vfs
+            .mkdir_all("/", &lab_dir, Mode::new(0o755), &user);
+        let dockerfile = "FROM alpine:3.20\nRUN apk add --no-cache curl\nCOPY index.html /var/www/index.html\nCMD [\"sh\"]\n";
+        let compose = "services:\n  web:\n    image: nginx:1.26-alpine\n    ports:\n      - \"8080:80\"\n  cache:\n    image: redis:7-alpine\n";
+        let _ = self.shared_vfs.write_file(
+            "/",
+            &format!("{}/Dockerfile", lab_dir),
+            dockerfile.as_bytes(),
+            &user,
+        );
+        let _ = self.shared_vfs.write_file(
+            "/",
+            &format!("{}/docker-compose.yml", lab_dir),
+            compose.as_bytes(),
+            &user,
+        );
+        let _ = self.shared_vfs.write_file(
+            "/",
+            &format!("{}/index.html", lab_dir),
+            b"<h1>Hello from NexShell Docker Lab</h1>\n",
+            &user,
+        );
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(DockerLabSnapshot {
+            docker: self.shared_docker.clone(),
+            last_stdout: format!(
+                "Seeded sample Dockerfile, docker-compose.yml, and index.html in {}\n",
+                lab_dir
+            ),
+            last_stderr: String::new(),
+            last_exit_code: 0,
         })
     }
 }

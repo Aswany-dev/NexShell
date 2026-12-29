@@ -649,6 +649,21 @@ export const EN_DICT = {
   'pg.passed': 'All checks passed! +{xp} XP',
   'pg.passedReplay': 'All checks passed! (already completed)',
   'pg.failed': 'Some checks failed — inspect output & trace below.',
+
+  // Docker Playground (Phase 14)
+  'labs.tabDocker': 'Docker Lab',
+  'docklab.simBanner': 'Simulated container runtime only — no real Docker daemon or host containers are executed.',
+  'docklab.seedSample': 'Seed Dockerfile & Compose',
+  'docklab.seeded': 'Seeded ~/docker-lab/Dockerfile and docker-compose.yml',
+  'docklab.buildSample': 'Build myapp:1.0',
+  'docklab.composeUp': 'Compose Up',
+  'docklab.composeDown': 'Compose Down',
+  'docklab.containers': 'Containers',
+  'docklab.noContainers': 'No containers yet. Run an image or bring up Compose.',
+  'docklab.images': 'Images',
+  'docklab.volumes': 'Volumes',
+  'docklab.networks': 'Networks',
+  'docklab.cli': 'Docker CLI',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;
