@@ -2026,6 +2026,113 @@ code.inline-code {
   color: var(--text-secondary);
 }
 .fe-edit-btn:hover { background: var(--bg-active); color: var(--text-primary); }
+.fe-row.fe-drop-target {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+.fe-row.is-broken .fe-name { color: var(--danger); }
+.fe-broken-icon { color: var(--danger); flex-shrink: 0; }
+.fe-broken-banner {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: var(--r-xs);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger);
+  font-size: 10.5px;
+}
+.fe-clipboard-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 10.5px;
+}
+.fe-clipboard-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fe-tree-scroll:focus-visible {
+  outline: 1px solid var(--accent-border);
+  outline-offset: -1px;
+}
+.fe-insp-toggles {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.fe-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--bg-code);
+  font-size: 11px;
+}
+.fe-perm-grid {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, 30px);
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.fe-perm-head {
+  text-align: center;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.fe-perm-cell {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+.fe-perm-special {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.fe-perm-special label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.fe-subpanel-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fe-subpanel-row label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  min-width: 44px;
+}
+.fe-chown-hint {
+  font-size: 10px;
+  color: var(--amber);
+  line-height: 1.35;
+}
+.fe-meta-note {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
 .fe-edit-btn.primary { background: var(--accent); color: var(--accent-contrast); }
 
 /* ==========================================================================

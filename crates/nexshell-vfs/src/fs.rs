@@ -264,6 +264,102 @@ impl Vfs {
         Ok((current, format!("/{}", resolved_parts.join("/"))))
     }
 
+    /// Resolves a path relative to `cwd` while enforcing intermediate directory `+x` traverse permission for `user`.
+    pub fn resolve_checked(
+        &self,
+        cwd: &str,
+        path: &str,
+        follow_final: bool,
+        user: &UserContext,
+    ) -> VfsResult<(NodeId, String)> {
+        let start = normalize_path(cwd, path);
+        self.resolve_abs_checked(&start, follow_final, 0, user)
+    }
+
+    fn resolve_abs_checked(
+        &self,
+        abs_path: &str,
+        follow_final: bool,
+        depth: usize,
+        user: &UserContext,
+    ) -> VfsResult<(NodeId, String)> {
+        if user.is_root() {
+            return self.resolve_abs(abs_path, follow_final, depth);
+        }
+        if depth > MAX_SYMLINK_DEPTH {
+            return Err(VfsError::SymlinkLoop {
+                path: abs_path.to_string(),
+            });
+        }
+        let norm = normalize_absolute(abs_path);
+        if norm == "/" {
+            return Ok((self.root_id, "/".to_string()));
+        }
+
+        let parts: Vec<&str> = norm.trim_start_matches('/').split('/').collect();
+        let mut current = self.root_id;
+        let mut resolved_parts: Vec<String> = Vec::new();
+
+        for (idx, part) in parts.iter().enumerate() {
+            let is_last = idx + 1 == parts.len();
+            let node = self
+                .nodes
+                .get(&current)
+                .ok_or_else(|| VfsError::NotFound { path: norm.clone() })?;
+            let child_id = match &node.kind {
+                NodeKind::Directory { children } => {
+                    if !can_exec(
+                        user,
+                        node.meta.mode,
+                        node.meta.uid,
+                        node.meta.gid,
+                        &node.meta.group,
+                    ) {
+                        return Err(VfsError::PermissionDenied { path: norm.clone() });
+                    }
+                    *children
+                        .get(*part)
+                        .ok_or_else(|| VfsError::NotFound { path: norm.clone() })?
+                }
+                _ => {
+                    return Err(VfsError::NotADirectory {
+                        path: format!("/{}", resolved_parts.join("/")),
+                    });
+                }
+            };
+
+            let child_node = self
+                .nodes
+                .get(&child_id)
+                .ok_or_else(|| VfsError::NotFound { path: norm.clone() })?;
+
+            if let NodeKind::Symlink { target } = &child_node.kind {
+                if !is_last || follow_final {
+                    let base = if resolved_parts.is_empty() {
+                        "/".to_string()
+                    } else {
+                        format!("/{}", resolved_parts.join("/"))
+                    };
+                    let mut next = if target.starts_with('/') {
+                        target.clone()
+                    } else {
+                        normalize_path(&base, target)
+                    };
+                    if !is_last {
+                        let rest = parts[idx + 1..].join("/");
+                        next = format!("{}/{}", next.trim_end_matches('/'), rest);
+                    }
+                    return self.resolve_abs_checked(&next, follow_final, depth + 1, user);
+                }
+            }
+
+            resolved_parts.push((*part).to_string());
+            current = child_id;
+        }
+
+        Ok((current, format!("/{}", resolved_parts.join("/"))))
+    }
+
     /// Resolves parent directory while ensuring `user` has traverse permission on traversed directories.
     fn resolve_parent_checked(
         &self,
@@ -276,7 +372,7 @@ impl Vfs {
             return Err(VfsError::InvalidPath { path: abs });
         }
         let (parent_path, name) = split_parent_name(&abs);
-        let (parent_id, resolved_parent) = self.resolve_abs(&parent_path, true, 0)?;
+        let (parent_id, resolved_parent) = self.resolve_abs_checked(&parent_path, true, 0, user)?;
         let parent_node = self
             .nodes
             .get(&parent_id)
@@ -296,6 +392,38 @@ impl Vfs {
             return Err(VfsError::PermissionDenied { path: abs });
         }
         Ok((parent_id, resolved_parent, name))
+    }
+
+    fn require_sticky_delete_ok(
+        &self,
+        parent_id: NodeId,
+        child_id: NodeId,
+        path: &str,
+        user: &UserContext,
+    ) -> VfsResult<()> {
+        if user.is_root() {
+            return Ok(());
+        }
+        let parent = self
+            .nodes
+            .get(&parent_id)
+            .ok_or_else(|| VfsError::NotFound {
+                path: path.to_string(),
+            })?;
+        if parent.meta.mode.bits() & 0o1000 != 0 {
+            let child = self
+                .nodes
+                .get(&child_id)
+                .ok_or_else(|| VfsError::NotFound {
+                    path: path.to_string(),
+                })?;
+            if user.uid != parent.meta.uid && user.uid != child.meta.uid {
+                return Err(VfsError::PermissionDenied {
+                    path: path.to_string(),
+                });
+            }
+        }
+        Ok(())
     }
 
     fn require_dir_write(&self, dir_id: NodeId, path: &str, user: &UserContext) -> VfsResult<()> {
@@ -429,14 +557,28 @@ impl Vfs {
         for seg in abs.trim_start_matches('/').split('/') {
             built.push('/');
             built.push_str(seg);
-            let existing = match self.nodes.get(&current).map(|n| &n.kind) {
-                Some(NodeKind::Directory { children }) => children.get(seg).copied(),
-                _ => return Err(VfsError::NotADirectory { path: built }),
+            let existing = match self.nodes.get(&current) {
+                Some(node) => match &node.kind {
+                    NodeKind::Directory { children } => {
+                        if !can_exec(
+                            user,
+                            node.meta.mode,
+                            node.meta.uid,
+                            node.meta.gid,
+                            &node.meta.group,
+                        ) {
+                            return Err(VfsError::PermissionDenied { path: built });
+                        }
+                        children.get(seg).copied()
+                    }
+                    _ => return Err(VfsError::NotADirectory { path: built }),
+                },
+                None => return Err(VfsError::NotADirectory { path: built }),
             };
             if let Some(child_id) = existing {
                 let kind = &self.nodes[&child_id].kind;
                 if matches!(kind, NodeKind::Symlink { .. }) {
-                    let (target_id, _) = self.resolve_abs(&built, true, 0)?;
+                    let (target_id, _) = self.resolve_abs_checked(&built, true, 0, user)?;
                     if !self.nodes[&target_id].kind.is_dir() {
                         return Err(VfsError::NotADirectory { path: built });
                     }
@@ -559,7 +701,12 @@ impl Vfs {
         user: &UserContext,
     ) -> VfsResult<()> {
         let abs = normalize_path(cwd, path);
-        if let Ok((existing_id, resolved)) = self.resolve_abs(&abs, true, 0) {
+        let existing = match self.resolve_abs_checked(&abs, true, 0, user) {
+            Ok(pair) => Some(pair),
+            Err(VfsError::NotFound { .. }) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some((existing_id, resolved)) = existing {
             let now = Self::now();
             let node = self
                 .nodes
@@ -661,7 +808,12 @@ impl Vfs {
         user: &UserContext,
     ) -> VfsResult<()> {
         let abs = normalize_path(cwd, path);
-        if let Ok((existing_id, resolved)) = self.resolve_abs(&abs, true, 0) {
+        let existing = match self.resolve_abs_checked(&abs, true, 0, user) {
+            Ok(pair) => Some(pair),
+            Err(VfsError::NotFound { .. }) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some((existing_id, resolved)) = existing {
             let now = Self::now();
             let node = self
                 .nodes
@@ -742,7 +894,7 @@ impl Vfs {
 
     /// Reads raw bytes from a file or virtual device/proc/sys node.
     pub fn read_file(&self, cwd: &str, path: &str, user: &UserContext) -> VfsResult<Vec<u8>> {
-        let (id, resolved) = self.resolve(cwd, path, true)?;
+        let (id, resolved) = self.resolve_checked(cwd, path, true, user)?;
         let node = self.nodes.get(&id).ok_or_else(|| VfsError::NotFound {
             path: resolved.clone(),
         })?;
@@ -789,7 +941,12 @@ impl Vfs {
     /// Updates timestamps of an existing node or creates an empty file if missing.
     pub fn touch(&mut self, cwd: &str, path: &str, user: &UserContext) -> VfsResult<()> {
         let abs = normalize_path(cwd, path);
-        if let Ok((id, _)) = self.resolve_abs(&abs, true, 0) {
+        let existing = match self.resolve_abs_checked(&abs, true, 0, user) {
+            Ok(pair) => Some(pair),
+            Err(VfsError::NotFound { .. }) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some((id, _)) = existing {
             let now = Self::now();
             if let Some(node) = self.nodes.get_mut(&id) {
                 node.meta.modified_at = now;
@@ -813,6 +970,8 @@ impl Vfs {
                 .ok_or_else(|| VfsError::NotFound { path: abs.clone() })?,
             _ => return Err(VfsError::NotADirectory { path: abs }),
         };
+
+        self.require_sticky_delete_ok(parent_id, child_id, &abs, user)?;
 
         if self.nodes[&child_id].kind.is_dir() {
             return Err(VfsError::IsADirectory { path: abs });
@@ -843,6 +1002,8 @@ impl Vfs {
                 .ok_or_else(|| VfsError::NotFound { path: abs.clone() })?,
             _ => return Err(VfsError::NotADirectory { path: abs }),
         };
+
+        self.require_sticky_delete_ok(parent_id, child_id, &abs, user)?;
 
         match &self.nodes[&child_id].kind {
             NodeKind::Directory { children } if !children.is_empty() => {
@@ -877,6 +1038,8 @@ impl Vfs {
                 .ok_or_else(|| VfsError::NotFound { path: abs.clone() })?,
             _ => return Err(VfsError::NotADirectory { path: abs }),
         };
+
+        self.require_sticky_delete_ok(parent_id, child_id, &abs, user)?;
 
         if let Some(NodeKind::Directory { children }) =
             self.nodes.get_mut(&parent_id).map(|n| &mut n.kind)
@@ -1130,24 +1293,54 @@ impl Vfs {
             _ => return Err(VfsError::NotADirectory { path: src_abs }),
         };
 
+        self.require_sticky_delete_ok(src_parent_id, src_id, &src_abs, user)?;
+
         let dst_abs_raw = normalize_path(cwd, dst);
-        let target_abs = if let Ok((dst_id, resolved_dst)) = self.resolve_abs(&dst_abs_raw, true, 0)
-        {
-            if self.nodes[&dst_id].kind.is_dir() {
-                format!("{}/{}", resolved_dst.trim_end_matches('/'), src_name)
-            } else {
-                dst_abs_raw
+        let target_abs = match self.resolve_abs_checked(&dst_abs_raw, true, 0, user) {
+            Ok((dst_id, resolved_dst)) => {
+                if self.nodes[&dst_id].kind.is_dir() {
+                    format!("{}/{}", resolved_dst.trim_end_matches('/'), src_name)
+                } else {
+                    dst_abs_raw
+                }
             }
-        } else {
-            dst_abs_raw
+            Err(VfsError::NotFound { .. }) => dst_abs_raw,
+            Err(e) => return Err(e),
         };
 
         if src_abs == target_abs {
             return Ok(());
         }
 
+        if self.nodes[&src_id].kind.is_dir()
+            && target_abs.starts_with(&format!("{}/", src_abs.trim_end_matches('/')))
+        {
+            return Err(VfsError::InvalidOperation {
+                path: target_abs,
+                detail: format!("cannot move '{}' to a subdirectory of itself", src_abs),
+            });
+        }
+
         let (dst_parent_id, _dp, dst_name) = self.resolve_parent_checked("/", &target_abs, user)?;
         self.require_dir_write(dst_parent_id, &target_abs, user)?;
+
+        // Check existing destination entry before detaching source
+        let existing_dst_id = match self.nodes.get(&dst_parent_id).map(|n| &n.kind) {
+            Some(NodeKind::Directory { children }) => children.get(&dst_name).copied(),
+            _ => return Err(VfsError::NotADirectory { path: target_abs }),
+        };
+        if let Some(old_id) = existing_dst_id {
+            if old_id != src_id {
+                self.require_sticky_delete_ok(dst_parent_id, old_id, &target_abs, user)?;
+                if let Some(NodeKind::Directory { children }) =
+                    self.nodes.get(&old_id).map(|n| &n.kind)
+                {
+                    if !children.is_empty() {
+                        return Err(VfsError::DirectoryNotEmpty { path: target_abs });
+                    }
+                }
+            }
+        }
 
         // Detach from source parent
         if let Some(NodeKind::Directory { children }) =
@@ -1155,7 +1348,7 @@ impl Vfs {
         {
             children.remove(&src_name);
         }
-        // Attach to dest parent, removing replaced file
+        // Attach to dest parent, removing replaced empty dir or file
         let old = match self.nodes.get_mut(&dst_parent_id).map(|n| &mut n.kind) {
             Some(NodeKind::Directory { children }) => children.insert(dst_name, src_id),
             _ => return Err(VfsError::NotADirectory { path: target_abs }),
@@ -1174,7 +1367,7 @@ impl Vfs {
 
     /// Lists directory entries sorted alphabetically by name.
     pub fn list_dir(&self, cwd: &str, path: &str, user: &UserContext) -> VfsResult<Vec<DirEntry>> {
-        let (id, resolved) = self.resolve(cwd, path, true)?;
+        let (id, resolved) = self.resolve_checked(cwd, path, true, user)?;
         let node = self.nodes.get(&id).ok_or_else(|| VfsError::NotFound {
             path: resolved.clone(),
         })?;
@@ -1245,6 +1438,16 @@ impl Vfs {
         self.resolve(cwd, path, true).is_ok()
     }
 
+    /// Returns true iff `path` itself is a symlink whose target cannot be resolved.
+    pub fn is_broken_symlink(&self, cwd: &str, path: &str) -> bool {
+        matches!(
+            self.resolve(cwd, path, false)
+                .ok()
+                .and_then(|(id, _)| self.nodes.get(&id)),
+            Some(node) if matches!(node.kind, NodeKind::Symlink { .. })
+        ) && self.resolve(cwd, path, true).is_err()
+    }
+
     /// Checks whether a path resolves to a directory.
     pub fn is_dir(&self, cwd: &str, path: &str) -> bool {
         self.resolve(cwd, path, true)
@@ -1255,7 +1458,7 @@ impl Vfs {
 
     /// Checks directory execute/traverse permission for `cd`.
     pub fn can_enter_dir(&self, cwd: &str, path: &str, user: &UserContext) -> VfsResult<String> {
-        let (id, resolved) = self.resolve(cwd, path, true)?;
+        let (id, resolved) = self.resolve_checked(cwd, path, true, user)?;
         let node = self.nodes.get(&id).ok_or_else(|| VfsError::NotFound {
             path: resolved.clone(),
         })?;

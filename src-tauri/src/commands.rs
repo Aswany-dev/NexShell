@@ -201,6 +201,75 @@ pub async fn vfs_search(
 }
 
 #[tauri::command]
+pub async fn vfs_move(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    src_path: String,
+    dst_path: String,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_move(&tab_id, &src_path, &dst_path)
+}
+
+#[tauri::command]
+pub async fn vfs_copy(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    src_path: String,
+    dst_path: String,
+    recursive: bool,
+) -> Result<VfsMutationResult, String> {
+    state
+        .lock()
+        .await
+        .vfs_copy(&tab_id, &src_path, &dst_path, recursive)
+}
+
+#[tauri::command]
+pub async fn vfs_chmod(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    mode_spec: String,
+    recursive: bool,
+) -> Result<VfsMutationResult, String> {
+    state
+        .lock()
+        .await
+        .vfs_chmod(&tab_id, &path, &mode_spec, recursive)
+}
+
+#[tauri::command]
+pub async fn vfs_chown(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    path: String,
+    owner: Option<String>,
+    group: Option<String>,
+    recursive: bool,
+) -> Result<VfsMutationResult, String> {
+    state.lock().await.vfs_chown(
+        &tab_id,
+        &path,
+        owner.as_deref(),
+        group.as_deref(),
+        recursive,
+    )
+}
+
+#[tauri::command]
+pub async fn vfs_create_symlink(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    target: String,
+    link_path: String,
+) -> Result<VfsMutationResult, String> {
+    state
+        .lock()
+        .await
+        .vfs_create_symlink(&tab_id, &target, &link_path)
+}
+
+#[tauri::command]
 pub async fn get_lesson_detail(
     state: State<'_, SharedState>,
     lesson_id: String,

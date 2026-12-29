@@ -628,6 +628,7 @@ export interface VfsNodeEntry {
   size_bytes: number;
   modified_at: number;
   symlink_target: string | null;
+  is_broken_symlink?: boolean;
   child_count: number | null;
 }
 

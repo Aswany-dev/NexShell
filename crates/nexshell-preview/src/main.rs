@@ -209,6 +209,54 @@ async fn main() {
                 app.vfs_search(id, root_path, query, show_hidden)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "vfs_move" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let src = args.get("srcPath").and_then(Value::as_str).unwrap_or("");
+                let dst = args.get("dstPath").and_then(Value::as_str).unwrap_or("");
+                app.vfs_move(id, src, dst)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_copy" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let src = args.get("srcPath").and_then(Value::as_str).unwrap_or("");
+                let dst = args.get("dstPath").and_then(Value::as_str).unwrap_or("");
+                let recursive = args
+                    .get("recursive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_copy(id, src, dst, recursive)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_chmod" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let mode_spec = args.get("modeSpec").and_then(Value::as_str).unwrap_or("");
+                let recursive = args
+                    .get("recursive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_chmod(id, path, mode_spec, recursive)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_chown" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let path = args.get("path").and_then(Value::as_str).unwrap_or("");
+                let owner = args.get("owner").and_then(Value::as_str);
+                let group = args.get("group").and_then(Value::as_str);
+                let recursive = args
+                    .get("recursive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                app.vfs_chown(id, path, owner, group, recursive)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "vfs_create_symlink" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let target = args.get("target").and_then(Value::as_str).unwrap_or("");
+                let link_path = args.get("linkPath").and_then(Value::as_str).unwrap_or("");
+                app.vfs_create_symlink(id, target, link_path)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             "get_lesson_detail" => {
                 let lid = args
                     .get("lessonId")

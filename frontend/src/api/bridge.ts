@@ -89,6 +89,21 @@ export const api = {
     call<VfsMutationResult>('vfs_delete', { tabId, path, recursive }),
   vfsSearch: (tabId: string, rootPath: string, query: string, showHidden: boolean) =>
     call<VfsNodeEntry[]>('vfs_search', { tabId, rootPath, query, showHidden }),
+  vfsMove: (tabId: string, srcPath: string, dstPath: string) =>
+    call<VfsMutationResult>('vfs_move', { tabId, srcPath, dstPath }),
+  vfsCopy: (tabId: string, srcPath: string, dstPath: string, recursive: boolean) =>
+    call<VfsMutationResult>('vfs_copy', { tabId, srcPath, dstPath, recursive }),
+  vfsChmod: (tabId: string, path: string, modeSpec: string, recursive: boolean) =>
+    call<VfsMutationResult>('vfs_chmod', { tabId, path, modeSpec, recursive }),
+  vfsChown: (
+    tabId: string,
+    path: string,
+    owner: string | null,
+    group: string | null,
+    recursive: boolean,
+  ) => call<VfsMutationResult>('vfs_chown', { tabId, path, owner, group, recursive }),
+  vfsCreateSymlink: (tabId: string, target: string, linkPath: string) =>
+    call<VfsMutationResult>('vfs_create_symlink', { tabId, target, linkPath }),
   getLessonDetail: (lessonId: string) => call<Lesson>('get_lesson_detail', { lessonId }),
   startLessonExercise: (tabId: string, lessonId: string, exerciseIndex: number) =>
     call<ActiveLab>('start_lesson_exercise', { tabId, lessonId, exerciseIndex }),

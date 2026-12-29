@@ -373,6 +373,8 @@ pub struct VfsNodeEntry {
     pub size_bytes: u64,
     pub modified_at: i64,
     pub symlink_target: Option<String>,
+    #[serde(default)]
+    pub is_broken_symlink: bool,
     pub child_count: Option<usize>,
 }
 
@@ -1544,6 +1546,8 @@ impl AppState {
             NodeKind::SysVirtual(_) => ("sys", None, None),
         };
         let is_executable = !info.kind.is_dir() && (info.meta.mode.bits() & 0o111 != 0);
+        let is_broken_symlink =
+            info.kind.is_symlink() && self.shared_vfs.is_broken_symlink("/", abs_path);
         Ok(VfsNodeEntry {
             name: name.to_string(),
             path: info.path,
@@ -1561,6 +1565,7 @@ impl AppState {
             size_bytes: info.kind.size_bytes() as u64,
             modified_at: info.meta.modified_at,
             symlink_target,
+            is_broken_symlink,
             child_count,
         })
     }
@@ -1839,6 +1844,134 @@ impl AppState {
         }
 
         Ok(results)
+    }
+
+    fn resolve_target_path(&self, src_abs: &str, dst_abs: &str) -> String {
+        if self.shared_vfs.is_dir("/", dst_abs) {
+            let (_, src_name) = split_parent_name(src_abs);
+            if let Ok(info) = self.shared_vfs.stat("/", dst_abs) {
+                return format!("{}/{}", info.path.trim_end_matches('/'), src_name);
+            }
+        }
+        dst_abs.to_string()
+    }
+
+    pub fn vfs_move(
+        &mut self,
+        tab_id: &str,
+        src_path: &str,
+        dst_path: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let src_abs = self.resolve_explorer_path(tab_id, src_path)?;
+        let dst_abs = self.resolve_explorer_path(tab_id, dst_path)?;
+        let final_path = self.resolve_target_path(&src_abs, &dst_abs);
+        self.shared_vfs
+            .move_node("/", &src_abs, &dst_abs, &user)
+            .map_err(|e| e.to_string())?;
+        self.ensure_valid_tab_cwds(Some(&src_abs), Some(&final_path));
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+        Ok(VfsMutationResult {
+            path: final_path,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_copy(
+        &mut self,
+        tab_id: &str,
+        src_path: &str,
+        dst_path: &str,
+        recursive: bool,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let src_abs = self.resolve_explorer_path(tab_id, src_path)?;
+        let dst_abs = self.resolve_explorer_path(tab_id, dst_path)?;
+        let final_path = self.resolve_target_path(&src_abs, &dst_abs);
+        self.shared_vfs
+            .copy_node("/", &src_abs, &dst_abs, recursive, &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: final_path,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_chmod(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        mode_spec: &str,
+        recursive: bool,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let spec = mode_spec.trim();
+        if spec.is_empty() {
+            return Err("Permission mode cannot be empty".into());
+        }
+        self.shared_vfs
+            .chmod("/", &abs, spec, recursive, &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_chown(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        owner: Option<&str>,
+        group: Option<&str>,
+        recursive: bool,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let abs = self.resolve_explorer_path(tab_id, path)?;
+        let clean_owner = owner.map(str::trim).filter(|s| !s.is_empty());
+        let clean_group = group.map(str::trim).filter(|s| !s.is_empty());
+        if clean_owner.is_none() && clean_group.is_none() {
+            return Err("Specify an owner or group name".into());
+        }
+        self.shared_vfs
+            .chown("/", &abs, clean_owner, clean_group, recursive, &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
+    }
+
+    pub fn vfs_create_symlink(
+        &mut self,
+        tab_id: &str,
+        target: &str,
+        link_path: &str,
+    ) -> Result<VfsMutationResult, String> {
+        let user = self.tab_user(tab_id)?;
+        let clean_target = target.trim();
+        if clean_target.is_empty() {
+            return Err("Symlink target cannot be empty".into());
+        }
+        let abs = self.resolve_explorer_path(tab_id, link_path)?;
+        self.shared_vfs
+            .create_symlink("/", clean_target, &abs, &user)
+            .map_err(|e| e.to_string())?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(VfsMutationResult {
+            path: abs,
+            revision: self.vfs_revision,
+        })
     }
 
     pub fn submit_assessment(
@@ -3428,5 +3561,98 @@ add_ten "$1"
         let profile = get_profile(reloaded.settings.active_distro);
         let home = profile.home_dir(&profile.default_user);
         assert!(reloaded.shared_vfs.exists(&home, "keep-me"));
+    }
+
+    #[test]
+    fn explorer_v2_bidirectional_sync_move_copy_chmod_chown_and_symlinks() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        state.vfs_mkdir(&tab, "~/dir_a").unwrap();
+        state.vfs_mkdir(&tab, "~/dir_b").unwrap();
+        state
+            .vfs_create_file(&tab, "~/dir_a/app.sh", "#!/bin/bash\necho ok\n")
+            .unwrap();
+
+        // Copy via Explorer -> immediately readable from terminal
+        let copied = state
+            .vfs_copy(&tab, "~/dir_a/app.sh", "~/dir_b", false)
+            .unwrap();
+        assert!(copied.path.ends_with("/dir_b/app.sh"));
+        let cat_res = state
+            .execute_command(&tab, "cat ~/dir_b/app.sh", false)
+            .unwrap();
+        assert_eq!(cat_res.exec.exit_code, 0);
+        assert!(cat_res.exec.stdout.contains("echo ok"));
+
+        // Move via Explorer -> old gone, new present, tab cwd healed
+        state.execute_command(&tab, "cd ~/dir_a", false).unwrap();
+        let moved = state.vfs_move(&tab, "~/dir_a", "~/dir_c").unwrap();
+        assert!(moved.path.ends_with("/dir_c"));
+        assert!(state.tabs[&tab].cwd.ends_with("/dir_c"));
+        assert!(
+            state
+                .execute_command(&tab, "ls ~/dir_a", false)
+                .unwrap()
+                .exec
+                .exit_code
+                != 0
+        );
+
+        // Chmod via Explorer -> reflected in terminal stat / ls and vice versa
+        let ch = state
+            .vfs_chmod(&tab, "~/dir_c/app.sh", "0755", false)
+            .unwrap();
+        let st_exp = state.vfs_stat(&tab, "~/dir_c/app.sh").unwrap();
+        assert_eq!(st_exp.mode_octal, "0755");
+        assert!(st_exp.is_executable);
+
+        let rev_before = ch.revision;
+        let term_ch = state
+            .execute_command(&tab, "chmod 640 ~/dir_c/app.sh", false)
+            .unwrap();
+        assert_eq!(term_ch.exec.exit_code, 0);
+        assert!(term_ch.vfs_revision > rev_before);
+        assert_eq!(
+            state.vfs_stat(&tab, "~/dir_c/app.sh").unwrap().mode_octal,
+            "0640"
+        );
+
+        // Chown as non-root fails with realistic permission denied error
+        assert!(state
+            .vfs_chown(&tab, "~/dir_c/app.sh", Some("root"), Some("root"), false)
+            .is_err());
+
+        // Broken symlink created via Explorer shows is_broken_symlink=true until target exists
+        let missing_abs = state
+            .resolve_explorer_path(&tab, "~/dir_c/missing.txt")
+            .unwrap();
+        let link = state
+            .vfs_create_symlink(&tab, &missing_abs, "~/dangling_link")
+            .unwrap();
+        assert!(link.path.ends_with("/dangling_link"));
+        let link_stat = state.vfs_stat(&tab, "~/dangling_link").unwrap();
+        assert!(link_stat.is_symlink);
+        assert!(link_stat.is_broken_symlink);
+
+        state
+            .vfs_create_file(&tab, "~/dir_c/missing.txt", "here now")
+            .unwrap();
+        assert!(
+            !state
+                .vfs_stat(&tab, "~/dangling_link")
+                .unwrap()
+                .is_broken_symlink
+        );
+
+        // Symlink created via terminal shows cleanly in Explorer
+        let ln_res = state
+            .execute_command(&tab, &format!("ln -s {} ~/term_link", missing_abs), false)
+            .unwrap();
+        assert_eq!(ln_res.exec.exit_code, 0);
+        let term_link = state.vfs_stat(&tab, "~/term_link").unwrap();
+        assert!(term_link.is_symlink);
+        assert!(!term_link.is_broken_symlink);
     }
 }
