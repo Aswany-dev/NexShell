@@ -836,3 +836,29 @@ pub async fn docker_lab_seed_sample(
 ) -> Result<crate::state::DockerLabSnapshot, String> {
     state.lock().await.docker_lab_seed_sample(&tab_id)
 }
+
+#[tauri::command]
+pub async fn get_ssh_lab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::SshLabSnapshot, String> {
+    state.lock().await.get_ssh_lab(&tab_id)
+}
+
+#[tauri::command]
+pub async fn ssh_lab_run(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    command: String,
+) -> Result<crate::state::SshLabSnapshot, String> {
+    state.lock().await.ssh_lab_run(&tab_id, &command)
+}
+
+#[tauri::command]
+pub async fn ssh_lab_preset(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    preset: String,
+) -> Result<crate::state::SshLabSnapshot, String> {
+    state.lock().await.ssh_lab_preset(&tab_id, &preset)
+}

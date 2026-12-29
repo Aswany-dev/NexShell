@@ -239,4 +239,10 @@ export const api = {
     call<import('./types').DockerLabSnapshot>('docker_lab_run', { tabId, command }),
   dockerLabSeedSample: (tabId: string) =>
     call<import('./types').DockerLabSnapshot>('docker_lab_seed_sample', { tabId }),
+  getSshLab: (tabId: string) =>
+    call<import('./types').SshLabSnapshot>('get_ssh_lab', { tabId }),
+  sshLabRun: (tabId: string, command: string) =>
+    call<import('./types').SshLabSnapshot>('ssh_lab_run', { tabId, command }),
+  sshLabPreset: (tabId: string, preset: string) =>
+    call<import('./types').SshLabSnapshot>('ssh_lab_preset', { tabId, preset }),
 };

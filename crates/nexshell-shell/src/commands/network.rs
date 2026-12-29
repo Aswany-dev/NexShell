@@ -235,33 +235,6 @@ pub fn cmd_wget(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     }
 }
 
-/// Simulated `ssh` connecting to predefined benign lab hosts.
-pub fn cmd_ssh(session: &mut ShellSession, args: &[String]) -> CommandOutput {
-    let Some(target) = args.iter().find(|a| !a.starts_with('-')) else {
-        return CommandOutput::err("usage: ssh user@hostname [command]\nAvailable lab hosts: web-prod.local, db-internal.local\n", 255);
-    };
-    let (user, host) = match target.split_once('@') {
-        Some((u, h)) => (u, h),
-        None => (session.user.username.as_str(), target.as_str()),
-    };
-    let Some(info) = find_lab_host(host) else {
-        return CommandOutput::err(
-            format!(
-                "ssh: Could not resolve hostname {}: Name or service not known\nTip: Simulated lab hosts are web-prod.local (10.10.0.5) and db-internal.local (10.10.0.10).\n",
-                host
-            ),
-            255,
-        );
-    };
-    session
-        .processes
-        .record_net_activity("ssh", info.hostname, 1240, 640);
-    CommandOutput::ok(format!(
-        "Simulated SSH connection authenticated as '{}@{}' ({})\nBanner: {}\nNote: NexShell does not open real network SSH connections. Try 'cat /etc/hosts' to view lab hosts.\n",
-        user, info.hostname, info.ip, info.banner
-    ))
-}
-
 pub fn cmd_ping(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let mut count = 4usize;
     let mut host = None;

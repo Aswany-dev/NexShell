@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Box, FlaskConical, Network } from 'lucide-react';
+import { Box, FlaskConical, KeyRound, Network } from 'lucide-react';
 import type { DistroId } from '../../api/types';
 import { useI18n } from '../../i18n/context';
 import { DockerPlaygroundPanel } from './DockerPlaygroundPanel';
 import { NetworkLabPanel } from './NetworkLabPanel';
+import { SshLabPanel } from './SshLabPanel';
 
-export type LabTabId = 'network' | 'docker';
+export type LabTabId = 'network' | 'docker' | 'ssh';
 
 interface Props {
   tabId: string;
@@ -60,6 +61,16 @@ export const LabsHubView: React.FC<Props> = ({
             <Box size={14} />
             <span>{t('labs.tabDocker')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ssh'}
+            className={`lab-tab ${activeTab === 'ssh' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('ssh')}
+          >
+            <KeyRound size={14} />
+            <span>{t('labs.tabSsh')}</span>
+          </button>
         </div>
       </header>
 
@@ -76,6 +87,16 @@ export const LabsHubView: React.FC<Props> = ({
         )}
         {activeTab === 'docker' && (
           <DockerPlaygroundPanel
+            tabId={tabId}
+            distroId={distroId}
+            vfsRevision={vfsRevision}
+            onVfsMutated={onVfsMutated}
+            onRunInTerminal={onRunInTerminal}
+            notify={notify}
+          />
+        )}
+        {activeTab === 'ssh' && (
+          <SshLabPanel
             tabId={tabId}
             distroId={distroId}
             vfsRevision={vfsRevision}

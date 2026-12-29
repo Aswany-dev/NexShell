@@ -142,6 +142,9 @@ fn main() {
             commands::get_docker_lab,
             commands::docker_lab_run,
             commands::docker_lab_seed_sample,
+            commands::get_ssh_lab,
+            commands::ssh_lab_run,
+            commands::ssh_lab_preset,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

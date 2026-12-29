@@ -23,7 +23,7 @@ use nexshell_shell::runtime::{ProcessTable, ServiceManager};
 use nexshell_shell::{
     bundled_sample_plugins, check_plugin_compatibility, validate_plugin_manifest,
     CommandExecutionTrace, CommandStatus, DockerState, ExecResult, InstalledPlugin, NetworkState,
-    PluginManifest, RegisteredPluginCommand, ShellSession, TraceStep, PLUGIN_API_VERSION,
+    PluginManifest, RegisteredPluginCommand, ShellSession, SshState, TraceStep, PLUGIN_API_VERSION,
 };
 use nexshell_updater::{
     apply_incremental_update_with_log, compute_update_plan, load_local_manifest, ApplyReport,
@@ -358,6 +358,8 @@ pub struct EnvironmentSnapshot {
     #[serde(default)]
     pub docker: DockerState,
     #[serde(default)]
+    pub ssh: SshState,
+    #[serde(default)]
     pub tab_cwd: String,
     #[serde(default)]
     pub tab_env: BTreeMap<String, String>,
@@ -577,6 +579,7 @@ pub struct AppState {
     pub shared_processes: ProcessTable,
     pub shared_network: NetworkState,
     pub shared_docker: DockerState,
+    pub shared_ssh: SshState,
     pub vfs_revision: u64,
     pub tabs: BTreeMap<String, ShellSession>,
     pub tab_titles: BTreeMap<String, String>,
@@ -629,6 +632,7 @@ impl AppState {
             shared_processes,
             shared_network,
             shared_docker,
+            shared_ssh,
         ) = load_shared_env(&data_dir, distro);
 
         let custom_challenges =
@@ -666,6 +670,7 @@ impl AppState {
             shared_processes,
             shared_network,
             shared_docker,
+            shared_ssh,
             vfs_revision: 1,
             tabs: BTreeMap::new(),
             tab_titles: BTreeMap::new(),
@@ -746,6 +751,10 @@ impl AppState {
         data_dir.join(format!("docker_{}.json", distro.as_str()))
     }
 
+    fn ssh_path_for(data_dir: &Path, distro: DistroId) -> PathBuf {
+        data_dir.join(format!("ssh_{}.json", distro.as_str()))
+    }
+
     fn session_path(&self, distro: DistroId) -> PathBuf {
         self.data_dir
             .join(format!("session_{}.json", distro.as_str()))
@@ -781,6 +790,7 @@ impl AppState {
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
         std::mem::swap(&mut session.network, &mut self.shared_network);
         std::mem::swap(&mut session.docker, &mut self.shared_docker);
+        std::mem::swap(&mut session.ssh, &mut self.shared_ssh);
 
         let result = f(session);
 
@@ -790,6 +800,7 @@ impl AppState {
         std::mem::swap(&mut session.processes, &mut self.shared_processes);
         std::mem::swap(&mut session.network, &mut self.shared_network);
         std::mem::swap(&mut session.docker, &mut self.shared_docker);
+        std::mem::swap(&mut session.ssh, &mut self.shared_ssh);
 
         Ok(result)
     }
@@ -964,6 +975,10 @@ impl AppState {
         save_json(
             &Self::docker_path_for(&self.data_dir, distro),
             &self.shared_docker,
+        );
+        save_json(
+            &Self::ssh_path_for(&self.data_dir, distro),
+            &self.shared_ssh,
         );
     }
 
@@ -1632,13 +1647,14 @@ impl AppState {
 
         self.settings.active_distro = distro;
         self.progress.record_distro_visit(distro.as_str());
-        let (vfs, pkgs, svcs, procs, net, docker) = load_shared_env(&self.data_dir, distro);
+        let (vfs, pkgs, svcs, procs, net, docker, ssh) = load_shared_env(&self.data_dir, distro);
         self.shared_vfs = vfs;
         self.shared_packages = pkgs;
         self.shared_services = svcs;
         self.shared_processes = procs;
         self.shared_network = net;
         self.shared_docker = docker;
+        self.shared_ssh = ssh;
         self.vfs_revision += 1;
 
         self.restore_or_init_tabs(distro);
@@ -1666,6 +1682,7 @@ impl AppState {
             ProcessTable::default_for(&profile.default_user, &profile.shell_name);
         self.shared_network = NetworkState::default();
         self.shared_docker = DockerState::default();
+        self.shared_ssh = SshState::default();
         self.vfs_revision += 1;
 
         for id in self.tab_order.clone() {
@@ -2983,6 +3000,7 @@ impl AppState {
             processes: self.shared_processes.clone(),
             network: self.shared_network.clone(),
             docker: self.shared_docker.clone(),
+            ssh: self.shared_ssh.clone(),
             tab_cwd,
             tab_env,
         };
@@ -3038,6 +3056,7 @@ impl AppState {
         self.shared_processes = snap.processes;
         self.shared_network = snap.network;
         self.shared_docker = snap.docker;
+        self.shared_ssh = snap.ssh;
         if let Some(session) = self.tabs.get_mut(tab_id) {
             if !snap.tab_cwd.is_empty() && self.shared_vfs.is_dir("/", &snap.tab_cwd) {
                 session.cwd = snap.tab_cwd.clone();
@@ -3941,6 +3960,7 @@ fn load_shared_env(
     ProcessTable,
     NetworkState,
     DockerState,
+    SshState,
 ) {
     let profile = get_profile(distro);
     let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
@@ -3954,7 +3974,8 @@ fn load_shared_env(
         load_json::<NetworkState>(&AppState::net_path_for(data_dir, distro)).unwrap_or_default();
     let docker =
         load_json::<DockerState>(&AppState::docker_path_for(data_dir, distro)).unwrap_or_default();
-    (vfs, packages, services, processes, network, docker)
+    let ssh = load_json::<SshState>(&AppState::ssh_path_for(data_dir, distro)).unwrap_or_default();
+    (vfs, packages, services, processes, network, docker, ssh)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4287,6 +4308,101 @@ impl AppState {
                 "Seeded sample Dockerfile, docker-compose.yml, and index.html in {}\n",
                 lab_dir
             ),
+            last_stderr: String::new(),
+            last_exit_code: 0,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SshLabSnapshot {
+    pub ssh: SshState,
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+}
+
+impl AppState {
+    pub fn get_ssh_lab(&self, tab_id: &str) -> Result<SshLabSnapshot, String> {
+        if !self.tabs.contains_key(tab_id) {
+            return Err(format!("Tab '{}' not found", tab_id));
+        }
+        Ok(SshLabSnapshot {
+            ssh: self.shared_ssh.clone(),
+            last_stdout: String::new(),
+            last_stderr: String::new(),
+            last_exit_code: 0,
+        })
+    }
+
+    pub fn ssh_lab_run(&mut self, tab_id: &str, command: &str) -> Result<SshLabSnapshot, String> {
+        let res = self.with_live_session(tab_id, |session| session.execute(command))?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(SshLabSnapshot {
+            ssh: self.shared_ssh.clone(),
+            last_stdout: res.stdout,
+            last_stderr: res.stderr,
+            last_exit_code: res.exit_code,
+        })
+    }
+
+    pub fn ssh_lab_preset(&mut self, tab_id: &str, preset: &str) -> Result<SshLabSnapshot, String> {
+        let (home, user) = {
+            let s = self
+                .tabs
+                .get(tab_id)
+                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+            (s.home(), s.user.clone())
+        };
+        let ssh_dir = format!("{}/.ssh", home.trim_end_matches('/'));
+        let key_path = format!("{}/id_ed25519", ssh_dir);
+        let kh_path = format!("{}/known_hosts", ssh_dir);
+
+        let msg = match preset {
+            "bad_key_perms" => {
+                if !self.shared_vfs.exists("/", &key_path) {
+                    let _ = self.with_live_session(tab_id, |session| {
+                        session.execute("ssh-keygen -t ed25519")
+                    });
+                }
+                let _ = self.shared_vfs.chmod("/", &key_path, "0644", false, &user);
+                "Preset applied: ~/.ssh/id_ed25519 permissions set to 0644 (too open). Fix with chmod 600.\n"
+            }
+            "host_key_mismatch" => {
+                let _ = self
+                    .shared_vfs
+                    .mkdir_all("/", &ssh_dir, Mode::new(0o700), &user);
+                let _ = self.shared_vfs.write_file(
+                    "/",
+                    &kh_path,
+                    b"web-prod.local SHA256:STALE-OLD-FINGERPRINT-999\n",
+                    &user,
+                );
+                "Preset applied: stale fingerprint written for web-prod.local in ~/.ssh/known_hosts.\n"
+            }
+            "sshd_down" => {
+                if let Some(host) = self.shared_ssh.find_host_mut("web-prod.local") {
+                    host.sshd_running = false;
+                }
+                "Preset applied: sshd stopped on web-prod.local.\n"
+            }
+            "reset" => {
+                self.shared_ssh = SshState::default();
+                let _ = self.shared_vfs.remove_file("/", &kh_path, &user);
+                if self.shared_vfs.exists("/", &key_path) {
+                    let _ = self.shared_vfs.chmod("/", &key_path, "0600", false, &user);
+                }
+                "SSH Lab reset to default healthy state.\n"
+            }
+            other => return Err(format!("Unknown SSH preset '{}'", other)),
+        };
+
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        Ok(SshLabSnapshot {
+            ssh: self.shared_ssh.clone(),
+            last_stdout: msg.to_string(),
             last_stderr: String::new(),
             last_exit_code: 0,
         })

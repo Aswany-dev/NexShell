@@ -8,12 +8,12 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 
 | Metric | Count |
 | ------ | -----:|
-| Canonical Commands | 103 |
+| Canonical Commands | 106 |
 | Aliases | 9 |
-| Total Invocable Names | 112 |
+| Total Invocable Names | 115 |
 | Fully Implemented | 63 |
 | Partially Implemented | 6 |
-| Simulated | 34 |
+| Simulated | 37 |
 
 ### Status Legend
 
@@ -146,7 +146,7 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `systemctl` | — | Simulated | All | `systemctl ACTION [UNIT]` | — | Controls NexShell's simulated service manager (synced with `ss` and `curl localhost`). |
 | `journalctl` | — | Simulated | All | `journalctl [-u UNIT] [-n N] [-p PRIO] [-r]` | `-u, --unit UNIT`, `-n, --lines N`, `-p, --priority PRIO`, `-r, --reverse`, `--no-pager, -b` | Queries structured logs from NexShell's simulated systemd journal. |
 
-## Networking (12)
+## Networking (15)
 
 | Command | Aliases | Status | Distros | Syntax | Flags | Notes |
 | ------- | ------- | ------ | ------- | ------ | ----- | ----- |
@@ -162,6 +162,9 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `nmap` | — | Simulated | All | `nmap LAB_HOST` | — | Lab-only simulation: strictly rejects non-lab targets and sends zero packets. |
 | `traceroute` | — | Simulated | All | `traceroute HOST` | — | Traces simulated IPv4 routing hops using NetworkState without real sockets. |
 | `ufw` | — | Simulated | All | `sudo ufw ACTION [ARGS...]` | `numbered` | Modifies NexShell's simulated firewall ruleset (no host firewall changes). |
+| `ssh-keygen` | — | Simulated | All | `ssh-keygen [-t ed25519\|rsa] [-f FILE] [-C COMMENT]` | `-t`, `-f`, `-C` | Generates placeholder educational SSH keypairs inside the isolated VFS (~/.ssh). |
+| `ssh-copy-id` | — | Simulated | All | `ssh-copy-id [-i KEY] USER@HOST` | `-i` | Installs a simulated public key into a lab host's authorized_keys list. |
+| `scp` | — | Simulated | All | `scp SOURCE DEST` | — | Copies files between the isolated VFS and simulated SSH lab hosts (no real network). |
 
 ## Packages (6)
 

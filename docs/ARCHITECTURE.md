@@ -8,7 +8,7 @@
 | ----- | ------- | ----------------- |
 | `crates/nexshell-vfs` | Inode-arena virtual Linux filesystem, pure POSIX path normalization, octal/symbolic permissions, symlinks, `/dev`, `/proc`, `/sys`, binary-safe atomic JSON snapshots | Persistence snapshots only (`save_to_file` / `load_from_file`) |
 | `crates/nexshell-distro` | 5 distribution profiles (Ubuntu, Kali, Arch, Debian, Fedora) with repos, distro config files, default directories, available tools & recommended scenarios, ANSI prompt renderers, simulated package catalogs, FHS VFS bootstrapper | None |
-| `crates/nexshell-shell` | Quote-aware lexer, recursive-descent AST parser, evaluator, Bash control flow, functions (`local`/`return`), `$((...))` arithmetic, step-by-step script trace debugger, sandboxed Plugin API v1.0 (`plugins.rs`), simulated processes/services/journal/network, <!-- BEGIN:COMMAND_COUNT -->103<!-- END:COMMAND_COUNT --> canonical commands (<!-- BEGIN:COMMAND_BREAKDOWN -->103 canonical commands (9 aliases, 112 total invocable: 63 implemented, 6 partial, 34 simulated)<!-- END:COMMAND_BREAKDOWN -->) incl. real in-memory `tar` & `gzip` | None |
+| `crates/nexshell-shell` | Quote-aware lexer, recursive-descent AST parser, evaluator, Bash control flow, functions (`local`/`return`), `$((...))` arithmetic, step-by-step script trace debugger, sandboxed Plugin API v1.0 (`plugins.rs`), simulated processes/services/journal/network, <!-- BEGIN:COMMAND_COUNT -->106<!-- END:COMMAND_COUNT --> canonical commands (<!-- BEGIN:COMMAND_BREAKDOWN -->106 canonical commands (9 aliases, 115 total invocable: 63 implemented, 6 partial, 37 simulated)<!-- END:COMMAND_BREAKDOWN -->) incl. real in-memory `tar` & `gzip` | None |
 | `crates/nexshell-academy` | Lazy JSON curriculum loader (12 learning tracks, 30 lessons, 8 realistic challenge scenarios), Custom Challenge v1.0 schema & validator, declarative VFS/process/journal lab setup & tilde-aware verifier, registry-backed command docs DB, Intelligent Assistant (Learn While Typing breakdowns, context-aware autocomplete, Learn/Pro & Educational/Standard error diagnosis), practical `SkillLevel` mastery, analytics, recommendations & 19 achievements | Progress JSON persistence & optional resource pack reads |
 | `crates/nexshell-updater` | Versioned manifest v1, strict relative path validation (protects `progress.json`, `settings.json`, `session_*.json`, `snapshots/`, `plugins/`, `custom_challenges.json`, VFS/pkg snapshots), SHA-256 streaming hashing, mandatory Ed25519 signature verification, diff planner, staging/backup/rollback applier, update installation log, `nexshell-manifest-gen` release CLI | HTTPS GitHub Releases & install-dir updates |
 | `crates/nexshell-preview` | Tiny dev-only `tiny_http` bridge wrapping the exact `AppState` for headless browser verification | Localhost preview port only |
@@ -22,7 +22,7 @@ flowchart LR
     IPC --> LEX["Lexer (Quotes, Vars, Ops, Redirs)"]
     LEX --> PARSE["AST Parser (Pipelines, Chains, if/for/while)"]
     PARSE --> EVAL["Evaluator (Expansion, Globs, Streams, Loop Guard)"]
-    EVAL --> CMD["Command Registry (<!-- BEGIN:COMMAND_COUNT -->103<!-- END:COMMAND_COUNT --> Pure Rust Handlers)"]
+    EVAL --> CMD["Command Registry (<!-- BEGIN:COMMAND_COUNT -->106<!-- END:COMMAND_COUNT --> Pure Rust Handlers)"]
     CMD --> VFS["Virtual Filesystem & Sim Runtime"]
     VFS --> RES["ExecResult (stdout, stderr, exit_code, cwd)"]
     RES --> ASST["Assistant Error Diagnosis"]

@@ -6,6 +6,7 @@ pub mod network;
 pub mod perms;
 pub mod pkg;
 pub mod proc;
+pub mod ssh;
 pub mod sys;
 pub mod systemd;
 pub mod text;
@@ -246,7 +247,10 @@ fn dispatch_command_inner(
         // Simulated networking
         "curl" => network::cmd_curl(session, args),
         "wget" => network::cmd_wget(session, args),
-        "ssh" => network::cmd_ssh(session, args),
+        "ssh" => ssh::cmd_ssh(session, args),
+        "ssh-keygen" => ssh::cmd_ssh_keygen(session, args),
+        "ssh-copy-id" => ssh::cmd_ssh_copy_id(session, args),
+        "scp" => ssh::cmd_scp(session, args),
         "ping" => network::cmd_ping(session, args),
         "traceroute" => network::cmd_traceroute(session, args),
         "ip" => network::cmd_ip(session, args),

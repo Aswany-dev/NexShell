@@ -1291,3 +1291,29 @@ export interface DockerLabSnapshot {
   last_stderr: string;
   last_exit_code: number;
 }
+
+// SSH & Remote System Lab (Phase 15)
+export interface RemoteHost {
+  hostname: string;
+  ip: string;
+  user: string;
+  banner: string;
+  fingerprint: string;
+  key_only: boolean;
+  sshd_running: boolean;
+  authorized_keys: string[];
+  files: Record<string, string>;
+  services: Record<string, string>;
+}
+
+export interface SshState {
+  hosts: Record<string, RemoteHost>;
+  connection_log: string[];
+}
+
+export interface SshLabSnapshot {
+  ssh: SshState;
+  last_stdout: string;
+  last_stderr: string;
+  last_exit_code: number;
+}

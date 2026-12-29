@@ -8,6 +8,7 @@ pub mod parser;
 pub mod plugins;
 pub mod registry;
 pub mod runtime;
+pub mod ssh_sim;
 pub mod trace;
 
 pub use docker_sim::{DockerContainer, DockerImage, DockerNetwork, DockerState, DockerVolume};
@@ -22,6 +23,7 @@ pub use registry::{
     all_command_specs, all_invocable_names, command_counts, find_command_spec, is_known_command,
     ArgSpec, CommandCategory, CommandCounts, CommandSpec, CommandStatus, FlagSpec,
 };
+pub use ssh_sim::{RemoteHost, SshState};
 pub use trace::{
     CommandExecutionTrace, PipelineStageTrace, PipelineTrace, ProcessTraceEvent, RedirectTrace,
 };
@@ -93,6 +95,7 @@ pub struct ShellSession {
     pub services: ServiceManager,
     pub network: NetworkState,
     pub docker: DockerState,
+    pub ssh: SshState,
     pub user: UserContext,
     pub cwd: String,
     pub prev_cwd: String,
@@ -129,6 +132,7 @@ impl ShellSession {
         let services = ServiceManager::default_for(&profile.hostname);
         let network = NetworkState::default();
         let docker = DockerState::default();
+        let ssh = SshState::default();
 
         let mut env = BTreeMap::new();
         env.insert(
@@ -158,6 +162,7 @@ impl ShellSession {
             services,
             network,
             docker,
+            ssh,
             user,
             cwd: home.clone(),
             prev_cwd: home,

@@ -666,6 +666,17 @@ export const AR_DICT: Record<I18nKey, string> = {
   'docklab.volumes': 'وحدات التخزين',
   'docklab.networks': 'الشبكات',
   'docklab.cli': 'واجهة Docker',
+
+  // SSH & Remote System Lab (Phase 15)
+  'labs.tabSsh': 'مختبر SSH',
+  'sshlab.simBanner': 'مضيفو SSH محاكاة فقط — لا توجد أي اتصالات شبكية حقيقية أو بيانات اعتماد حقيقية.',
+  'sshlab.presetBadPerms': 'صلاحيات مفتاح خاطئة',
+  'sshlab.presetHostKey': 'تغيير مفتاح المضيف',
+  'sshlab.presetSshdDown': 'إيقاف sshd (web)',
+  'sshlab.presetReset': 'إعادة ضبط SSH',
+  'sshlab.cli': 'واجهة SSH / SCP',
+  'sshlab.log': 'سجل الاتصالات',
+  'sshlab.noLog': 'لا يوجد نشاط SSH بعد.',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

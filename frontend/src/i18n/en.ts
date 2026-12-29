@@ -664,6 +664,17 @@ export const EN_DICT = {
   'docklab.volumes': 'Volumes',
   'docklab.networks': 'Networks',
   'docklab.cli': 'Docker CLI',
+
+  // SSH & Remote System Lab (Phase 15)
+  'labs.tabSsh': 'SSH Lab',
+  'sshlab.simBanner': 'Simulated SSH lab hosts only — zero real network connections or credentials are used.',
+  'sshlab.presetBadPerms': 'Bad Key Perms',
+  'sshlab.presetHostKey': 'Host Key Mismatch',
+  'sshlab.presetSshdDown': 'Stop sshd (web)',
+  'sshlab.presetReset': 'Reset SSH Lab',
+  'sshlab.cli': 'SSH / SCP CLI',
+  'sshlab.log': 'Connection Audit Log',
+  'sshlab.noLog': 'No SSH activity yet.',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;
