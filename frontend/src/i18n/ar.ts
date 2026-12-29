@@ -410,6 +410,33 @@ export const AR_DICT: Record<I18nKey, string> = {
   'fe.chmodNotice': 'تم تحديث الصلاحيات ({mode}) لـ {path}',
   'fe.chownNotice': 'تم تحديث الملكية لـ {path}',
   'fe.pathCopied': 'تم نسخ المسار: {path}',
+
+  // Adaptive Learning (Phase 4)
+  'adapt.coachTitle': 'مدرّب التعلّم التكيّفي',
+  'adapt.tierSupportive': 'داعم',
+  'adapt.tierBalanced': 'متوازن',
+  'adapt.tierStretch': 'متقدّم',
+  'adapt.confidence': 'الثقة',
+  'adapt.pace': 'الوتيرة المقترحة',
+  'adapt.scaffolding': 'مستوى التوجيه',
+  'adapt.studyTime': 'وقت المختبر',
+  'adapt.minutes': '{min} د',
+  'adapt.struggleTitle': 'نقاط التركيز والتعزيز',
+  'adapt.struggleSub': 'إرشادات تدريبية مبسّطة مبنية على أخطاء الأوامر الفعلية وتلاشي التذكّر.',
+  'adapt.mistakePatterns': 'أنماط الأخطاء',
+  'adapt.urgencyHigh': 'راجع قريباً',
+  'adapt.urgencyMed': 'يتلاشى',
+  'adapt.reinforcement': 'تعزيز',
+  'adapt.practiceCmd': 'تدرّب',
+  'adapt.revisitLesson': 'مراجعة الدرس',
+  'adapt.cat.permission_denied': 'الصلاحيات',
+  'adapt.cat.path_not_found': 'المسارات',
+  'adapt.cat.invalid_flag': 'الخيارات',
+  'adapt.cat.typo_or_unknown': 'إملاء / PATH',
+  'adapt.cat.syntax_or_quoting': 'الصياغة والاقتباس',
+  'adapt.cat.directory_mismatch': 'ملف مقابل مجلد',
+  'adapt.cat.service_or_process': 'الخدمات والعمليات',
+  'adapt.cat.other': 'عام',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

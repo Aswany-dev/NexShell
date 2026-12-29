@@ -602,6 +602,15 @@ export const AcademyView: React.FC<Props> = ({
                 setMode('path');
                 setActiveLessonId(recommendedLessonId);
               }}
+              onOpenLesson={(lid) => {
+                setMode('path');
+                setActiveLessonId(lid);
+              }}
+              onTryCommand={(cmd) => {
+                void onExecute(focusedTab.id, cmd);
+              }}
+              onStartTroubleshooting={onStartTroubleshooting}
+              onLaunchScenario={onStartScenario}
             />
           </TabsContent>
         </div>

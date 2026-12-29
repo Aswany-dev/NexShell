@@ -94,6 +94,7 @@ fn main() {
             commands::verify_review_mini_task,
             commands::postpone_review,
             commands::get_retention_dashboard,
+            commands::get_adaptive_profile,
             commands::get_progress_report,
             commands::export_progress,
             commands::import_progress,

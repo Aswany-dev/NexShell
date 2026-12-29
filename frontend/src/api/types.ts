@@ -714,6 +714,46 @@ export interface ProgressReport {
   all_achievements: AchievementDef[];
   distros_visited: string[];
   retention?: RetentionDashboard;
+  adaptive_profile?: AdaptiveProfile;
+}
+
+export type AdaptiveTier = 'supportive' | 'balanced' | 'stretch';
+
+export interface StruggleSpot {
+  concept_id?: string | null;
+  command: string;
+  category: string;
+  error_count: number;
+  accuracy_pct: number;
+  urgency_score: number;
+  plain_explanation: string;
+  reinforcement_tip: string;
+  lesson_id?: string | null;
+  practice_command: string;
+}
+
+export interface AdaptiveRecommendation {
+  kind: 'review' | 'command' | 'lesson' | 'challenge' | 'troubleshoot' | 'playground' | string;
+  title: string;
+  reason: string;
+  action_label: string;
+  target_id: string;
+  priority_score: number;
+  difficulty: string;
+  is_reinforcement: boolean;
+}
+
+export interface AdaptiveProfile {
+  tier: AdaptiveTier;
+  confidence_pct: number;
+  recommended_difficulty: string;
+  scaffolding_level: string;
+  learning_minutes: number;
+  top_mistake_category?: string | null;
+  mistake_breakdown: Record<string, number>;
+  struggle_spots: StruggleSpot[];
+  recommendations: AdaptiveRecommendation[];
+  coaching_banner: string;
 }
 
 export type ReviewQuestionType =
@@ -780,6 +820,7 @@ export interface ConceptDashboardRow {
   incorrect_reviews: number;
   due_now: boolean;
   needs_practice: boolean;
+  urgency_score?: number;
   next_review_label: string;
   last_reviewed_at: string | null;
 }

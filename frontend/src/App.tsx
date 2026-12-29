@@ -1567,6 +1567,7 @@ export default function App() {
                             setAcademyMode('review');
                             setView('academy');
                           }}
+                          onOpenTroubleshooting={(sid) => void handleStartTroubleshooting(sid)}
                         />
                       </Suspense>
                     )}

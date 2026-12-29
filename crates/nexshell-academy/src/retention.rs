@@ -203,6 +203,27 @@ impl ConceptProgress {
         }
         "Scheduled".into()
     }
+
+    /// Computes a deterministic 0.0–1.0 forgetting-curve urgency score for adaptive scheduling.
+    pub fn forgetting_urgency(&self, now: DateTime<Utc>) -> f32 {
+        let anchor_str = self
+            .last_reviewed_at
+            .as_deref()
+            .unwrap_or(&self.first_learned_at);
+        let elapsed_days = DateTime::parse_from_rfc3339(anchor_str)
+            .map(|dt| ((now - dt.with_timezone(&Utc)).num_seconds().max(0) as f32) / 86_400.0)
+            .unwrap_or(0.0);
+        let stability = ((self.interval_days.max(1) as f32) * (self.ease_factor / 2.1)).max(0.5);
+        let mut urgency = 1.0 - (-elapsed_days / stability).exp();
+        if self.needs_practice {
+            urgency += 0.35;
+        }
+        if self.due_on_next_lesson {
+            urgency += 0.15;
+        }
+        urgency += 0.1 * (self.consecutive_incorrect.min(3) as f32);
+        urgency.clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -307,6 +328,8 @@ pub struct ConceptDashboardRow {
     pub needs_practice: bool,
     pub next_review_label: String,
     pub last_reviewed_at: Option<String>,
+    #[serde(default)]
+    pub urgency_score: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2123,15 +2146,21 @@ impl RetentionState {
                     needs_practice: cp.needs_practice,
                     next_review_label: cp.next_review_label(now),
                     last_reviewed_at: cp.last_reviewed_at.clone(),
+                    urgency_score: cp.forgetting_urgency(now),
                 }
             })
             .collect();
 
-        // Sort: needs_practice first, then due_now, then lowest mastery, then command name
+        // Sort: needs_practice first, then due_now, then highest forgetting urgency, then command name
         rows.sort_by(|a, b| {
             b.needs_practice
                 .cmp(&a.needs_practice)
                 .then_with(|| b.due_now.cmp(&a.due_now))
+                .then_with(|| {
+                    b.urgency_score
+                        .partial_cmp(&a.urgency_score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
                 .then_with(|| a.command.cmp(&b.command))
         });
 

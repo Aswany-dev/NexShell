@@ -1,3 +1,4 @@
+pub mod adaptive;
 pub mod assistant;
 pub mod command_db;
 pub mod loader;
@@ -6,6 +7,10 @@ pub mod retention;
 pub mod schema;
 pub mod verifier;
 
+pub use adaptive::{
+    build_adaptive_profile, classify_mistake, AdaptiveProfile, AdaptiveRecommendation,
+    AdaptiveTier, MistakeRecord, StruggleSpot, MAX_RECENT_MISTAKES,
+};
 pub use assistant::{
     analyze_input, analyze_with_context, diagnose_error, AnalysisContext, AssistantMode,
     CompletionItem, ContextualHint, ErrorDiagnosis, ErrorMode, HighlightedToken, InputAnalysis,

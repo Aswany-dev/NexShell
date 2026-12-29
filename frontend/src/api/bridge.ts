@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   ActiveLab,
   ActiveReviewPrompt,
+  AdaptiveProfile,
   ApplyReport,
   AppSettings,
   AssessmentSubmission,
@@ -142,6 +143,7 @@ export const api = {
   postponeReview: (conceptId: string, currentLessonId: string | null = null) =>
     call<RetentionDashboard>('postpone_review', { conceptId, currentLessonId }),
   getRetentionDashboard: () => call<RetentionDashboard>('get_retention_dashboard'),
+  getAdaptiveProfile: () => call<AdaptiveProfile>('get_adaptive_profile'),
   getProgressReport: () => call<ProgressReport>('get_progress_report'),
   exportProgress: () => call<string>('export_progress'),
   importProgress: (rawJson: string) => call<ProgressSummary>('import_progress', { rawJson }),

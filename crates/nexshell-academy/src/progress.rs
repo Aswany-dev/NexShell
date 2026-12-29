@@ -350,6 +350,18 @@ pub struct UserProgress {
         deserialize_with = "crate::retention::deserialize_retention_graceful"
     )]
     pub retention: crate::retention::RetentionState,
+    #[serde(default)]
+    pub mistake_counts: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub recent_mistakes: Vec<crate::adaptive::MistakeRecord>,
+    #[serde(default)]
+    pub learning_seconds: u64,
+    #[serde(default = "default_adaptive_score")]
+    pub adaptive_difficulty_score: f32,
+}
+
+fn default_adaptive_score() -> f32 {
+    0.5
 }
 
 impl Default for UserProgress {
@@ -376,6 +388,10 @@ impl Default for UserProgress {
             total_hints_used: 0,
             scripts_executed: 0,
             retention: crate::retention::RetentionState::default(),
+            mistake_counts: BTreeMap::new(),
+            recent_mistakes: Vec::new(),
+            learning_seconds: 0,
+            adaptive_difficulty_score: default_adaptive_score(),
         }
     }
 }
@@ -636,8 +652,57 @@ impl UserProgress {
         unlocked
     }
 
+    fn nudge_adaptive_score(&mut self, delta: f32) {
+        self.adaptive_difficulty_score = (self.adaptive_difficulty_score + delta).clamp(0.10, 0.95);
+    }
+
+    /// Records a categorized terminal mistake, gently softens adaptive difficulty (never removing XP),
+    /// and closes the feedback loop by flagging learned `RetentionState` concepts for review on repeat errors.
+    pub fn record_terminal_mistake(
+        &mut self,
+        command: &str,
+        category: &str,
+        headline: &str,
+        lesson_id: Option<&str>,
+    ) {
+        let cmd = command.trim();
+        *self.mistake_counts.entry(category.to_string()).or_insert(0) += 1;
+        self.recent_mistakes.push(crate::adaptive::MistakeRecord {
+            timestamp: Utc::now().to_rfc3339(),
+            category: category.to_string(),
+            command: cmd.to_string(),
+            headline: headline.to_string(),
+            lesson_id: lesson_id.map(str::to_string),
+        });
+        if self.recent_mistakes.len() > crate::adaptive::MAX_RECENT_MISTAKES {
+            let drain = self.recent_mistakes.len() - crate::adaptive::MAX_RECENT_MISTAKES;
+            self.recent_mistakes.drain(0..drain);
+        }
+        self.nudge_adaptive_score(-0.04);
+
+        // Closed-loop feedback into spaced repetition when learner repeatedly struggles with a command
+        let struggling = self
+            .command_mastery
+            .get(cmd)
+            .is_some_and(|s| s.errors >= 2 || s.needs_practice());
+        if struggling {
+            if let Some(cdef) = crate::retention::find_concept_by_command(cmd) {
+                if let Some(cp) = self.retention.concepts.get_mut(cdef.concept_id) {
+                    cp.needs_practice = true;
+                    cp.due_on_next_lesson = true;
+                }
+            }
+        }
+    }
+
+    /// Adds active learning time in seconds (clamped to <= 3600 per event).
+    pub fn record_learning_time(&mut self, secs: u64) {
+        self.learning_seconds = self.learning_seconds.saturating_add(secs.min(3600));
+    }
+
     pub fn record_hint_used(&mut self, commands: &[String]) {
         self.total_hints_used += 1;
+        self.nudge_adaptive_score(-0.02);
         for cmd in commands {
             let entry = self.command_mastery.entry(cmd.clone()).or_default();
             entry.hints_used += 1;
@@ -646,6 +711,7 @@ impl UserProgress {
 
     pub fn record_script_run(&mut self) -> Vec<UnlockedAchievement> {
         self.scripts_executed += 1;
+        self.nudge_adaptive_score(0.03);
         self.evaluate_achievements(false)
     }
 
@@ -670,6 +736,7 @@ impl UserProgress {
     ) -> (bool, Vec<UnlockedAchievement>) {
         let (is_new, ach) = self.mark_exercise_done(id, xp);
         if is_new {
+            self.nudge_adaptive_score(0.04);
             for cmd in commands_covered {
                 let entry = self.command_mastery.entry(cmd.clone()).or_default();
                 entry.exercises_passed += 1;
@@ -699,6 +766,7 @@ impl UserProgress {
     ) -> (bool, Vec<UnlockedAchievement>) {
         let (is_new, mut ach) = self.mark_challenge_done(id, xp);
         if is_new {
+            self.nudge_adaptive_score(if hints_used == 0 { 0.07 } else { 0.04 });
             for cmd in commands_covered {
                 let entry = self.command_mastery.entry(cmd.clone()).or_default();
                 entry.challenges_passed += 1;
@@ -736,6 +804,7 @@ impl UserProgress {
         let no_hint_bonus = if hints_used == 0 { 25 } else { 0 };
         let total_xp = base_xp.saturating_add(no_hint_bonus);
         self.completed_challenges.insert(id.to_string());
+        self.nudge_adaptive_score(if hints_used == 0 { 0.07 } else { 0.04 });
         for cmd in commands_covered {
             let entry = self.command_mastery.entry(cmd.clone()).or_default();
             entry.challenges_passed += 1;
@@ -761,6 +830,7 @@ impl UserProgress {
     ) -> (bool, Vec<UnlockedAchievement>) {
         self.completed_lessons.insert(lesson_id.to_string());
         if self.passed_assessments.insert(lesson_id.to_string()) {
+            self.nudge_adaptive_score(0.05);
             (true, self.award_xp(xp, None))
         } else {
             (false, Vec::new())
@@ -787,6 +857,11 @@ impl UserProgress {
         let outcome = self
             .retention
             .record_review(question, correct, hesitant, Utc::now());
+        if correct && !hesitant {
+            self.nudge_adaptive_score(0.04);
+        } else if !correct {
+            self.nudge_adaptive_score(-0.05);
+        }
         let unlocked = if outcome.xp_earned > 0 {
             self.award_xp(outcome.xp_earned, None)
         } else {

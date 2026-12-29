@@ -428,6 +428,13 @@ pub async fn get_retention_dashboard(
 }
 
 #[tauri::command]
+pub async fn get_adaptive_profile(
+    state: State<'_, SharedState>,
+) -> Result<nexshell_academy::AdaptiveProfile, String> {
+    Ok(state.lock().await.get_adaptive_profile())
+}
+
+#[tauri::command]
 pub async fn get_progress_report(state: State<'_, SharedState>) -> Result<ProgressReport, String> {
     Ok(state.lock().await.progress_report())
 }

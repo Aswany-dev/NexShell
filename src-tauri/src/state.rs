@@ -5,14 +5,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::Utc;
 use nexshell_academy::{
-    achievement_catalog, all_commands, analyze_with_context, apply_setup, diagnose_error,
-    find_command, find_question, validate_custom_challenge, verify_checks,
-    verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AnalysisContext, AssistantMode,
-    ChallengeAttempt, ChallengeScenario, CommandDoc, CustomChallengeExport, ErrorDiagnosis,
-    ErrorMode, InputAnalysis, LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog,
-    LevelIndex, MasteryTier, ProgressSummary, RetentionDashboard, ReviewOutcome,
-    ReviewQuestionType, SkillLevel, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
-    UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
+    achievement_catalog, all_commands, analyze_with_context, apply_setup, build_adaptive_profile,
+    classify_mistake, diagnose_error, find_command, find_question, validate_custom_challenge,
+    verify_checks, verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AdaptiveProfile,
+    AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc,
+    CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis, LearningRecommendation,
+    LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier, ProgressSummary,
+    RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel, TerminalMode,
+    TroubleshootingScenarioCard, UnlockedAchievement, UserProgress, VerificationReport,
+    CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
@@ -466,6 +467,7 @@ pub struct ProgressReport {
     pub all_achievements: Vec<AchievementDef>,
     pub distros_visited: Vec<String>,
     pub retention: RetentionDashboard,
+    pub adaptive_profile: AdaptiveProfile,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1044,6 +1046,7 @@ impl AppState {
                     .active_lab_started_at
                     .map(|t| now_unix_secs().saturating_sub(t).max(0) as u64)
                     .unwrap_or(0);
+                self.progress.record_learning_time(duration_secs.max(15));
                 if lab.is_troubleshooting {
                     let (is_new, _earned, ach) = self.progress.record_troubleshooting_complete(
                         &lab.item_id,
@@ -1099,6 +1102,21 @@ impl AppState {
         let mut unlocked =
             self.progress
                 .record_command(command, &exec.parsed_commands, exec.exit_code);
+        if exec.exit_code != 0 {
+            let cat = classify_mistake(&exec.stderr, diagnosis.as_ref());
+            let primary_cmd = exec
+                .parsed_commands
+                .first()
+                .map(String::as_str)
+                .unwrap_or_else(|| command.split_whitespace().next().unwrap_or(""));
+            let headline = diagnosis
+                .as_ref()
+                .map(|d| d.headline.as_str())
+                .unwrap_or("");
+            let active_lesson_id = active_lab.as_ref().map(|l| l.lesson_id.as_str());
+            self.progress
+                .record_terminal_mistake(primary_cmd, cat, headline, active_lesson_id);
+        }
         unlocked.extend(unlocked_extra);
 
         self.persist_shared_env();
@@ -2154,11 +2172,32 @@ impl AppState {
         self.progress.retention.dashboard(Utc::now())
     }
 
+    pub fn get_adaptive_profile(&mut self) -> AdaptiveProfile {
+        let tracks = self.catalog.tracks().unwrap_or_default();
+        let scenarios = self.catalog.scenarios().unwrap_or_default();
+        let troubleshooting = self.catalog.troubleshooting_scenarios().unwrap_or_default();
+        build_adaptive_profile(
+            &self.progress,
+            &tracks,
+            &scenarios,
+            &troubleshooting,
+            Utc::now(),
+        )
+    }
+
     pub fn progress_report(&mut self) -> ProgressReport {
         let tracks = self.catalog.tracks().unwrap_or_default();
         let scenarios = self.catalog.scenarios().unwrap_or_default();
+        let troubleshooting = self.catalog.troubleshooting_scenarios().unwrap_or_default();
         let total_lessons = self.catalog.all_lessons().map(|l| l.len()).unwrap_or(30);
         let total_scenarios = scenarios.len();
+        let adaptive_profile = build_adaptive_profile(
+            &self.progress,
+            &tracks,
+            &scenarios,
+            &troubleshooting,
+            Utc::now(),
+        );
 
         let mut mastery: Vec<MasteryRow> = self
             .progress
@@ -2247,6 +2286,7 @@ impl AppState {
             all_achievements: achievement_catalog().to_vec(),
             distros_visited: self.progress.distros_visited.iter().cloned().collect(),
             retention: self.get_retention_dashboard(),
+            adaptive_profile,
         }
     }
 

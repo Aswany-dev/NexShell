@@ -408,6 +408,33 @@ export const EN_DICT = {
   'fe.chmodNotice': 'Updated permissions ({mode}) on {path}',
   'fe.chownNotice': 'Updated ownership on {path}',
   'fe.pathCopied': 'Copied path: {path}',
+
+  // Adaptive Learning (Phase 4)
+  'adapt.coachTitle': 'Adaptive Learning Coach',
+  'adapt.tierSupportive': 'Supportive',
+  'adapt.tierBalanced': 'Balanced',
+  'adapt.tierStretch': 'Stretch',
+  'adapt.confidence': 'Confidence',
+  'adapt.pace': 'Recommended Pace',
+  'adapt.scaffolding': 'Scaffolding',
+  'adapt.studyTime': 'Lab Time',
+  'adapt.minutes': '{min}m',
+  'adapt.struggleTitle': 'Focus Areas & Reinforcement',
+  'adapt.struggleSub': 'Gentle practice pointers based on real command errors and retention decay.',
+  'adapt.mistakePatterns': 'Mistake Patterns',
+  'adapt.urgencyHigh': 'Review soon',
+  'adapt.urgencyMed': 'Fading',
+  'adapt.reinforcement': 'Reinforcement',
+  'adapt.practiceCmd': 'Practice',
+  'adapt.revisitLesson': 'Revisit Lesson',
+  'adapt.cat.permission_denied': 'Permissions',
+  'adapt.cat.path_not_found': 'Paths',
+  'adapt.cat.invalid_flag': 'Flags',
+  'adapt.cat.typo_or_unknown': 'Typos / PATH',
+  'adapt.cat.syntax_or_quoting': 'Syntax / Quotes',
+  'adapt.cat.directory_mismatch': 'File vs Dir',
+  'adapt.cat.service_or_process': 'Services / PIDs',
+  'adapt.cat.other': 'General',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

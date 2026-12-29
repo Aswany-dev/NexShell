@@ -379,6 +379,9 @@ async fn main() {
             "get_retention_dashboard" => {
                 serde_json::to_value(app.get_retention_dashboard()).map_err(|e| e.to_string())
             }
+            "get_adaptive_profile" => {
+                serde_json::to_value(app.get_adaptive_profile()).map_err(|e| e.to_string())
+            }
             "get_progress_report" => {
                 serde_json::to_value(app.progress_report()).map_err(|e| e.to_string())
             }

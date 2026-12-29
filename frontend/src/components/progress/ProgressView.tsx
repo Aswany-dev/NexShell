@@ -42,6 +42,7 @@ interface Props {
   onTryCommand: (cmd: string) => void;
   onOpenPlayground: () => void;
   onOpenRetentionReview?: () => void;
+  onOpenTroubleshooting?: (scenarioId: string) => void;
 }
 
 function formatDuration(secs: number | null): string {
@@ -64,6 +65,19 @@ function difficultyBadgeTone(diff: string): 'accent' | 'warning' | 'danger' | 'n
   if (d === 'intermediate') return 'warning';
   if (d === 'advanced' || d === 'professional') return 'danger';
   return 'neutral';
+}
+
+function mistakeLabel(cat: string): string {
+  switch (cat) {
+    case 'permission_denied': return 'Permissions';
+    case 'path_not_found': return 'Paths';
+    case 'invalid_flag': return 'Flags';
+    case 'typo_or_unknown': return 'Typos / PATH';
+    case 'syntax_or_quoting': return 'Syntax / Quotes';
+    case 'directory_mismatch': return 'File vs Dir';
+    case 'service_or_process': return 'Services / PIDs';
+    default: return 'General';
+  }
 }
 
 function AchievementIcon({ icon }: { icon: string }) {
@@ -118,6 +132,7 @@ export const ProgressView: React.FC<Props> = ({
   onTryCommand,
   onOpenPlayground,
   onOpenRetentionReview,
+  onOpenTroubleshooting,
 }) => {
   if (!report) {
     return (
@@ -140,10 +155,22 @@ export const ProgressView: React.FC<Props> = ({
     ...last14.map((d) => report.daily_log[d.key] || 0),
   );
 
+  const adaptive = report.adaptive_profile;
+  const mistakeEntries = adaptive
+    ? Object.entries(adaptive.mistake_breakdown).sort((a, b) => b[1] - a[1])
+    : [];
+  const maxMistakes = mistakeEntries.reduce((acc, [, count]) => Math.max(acc, count), 1);
+
   const handleRecommendation = (kind: string, targetId: string) => {
     if (kind === 'lesson') onOpenLesson(targetId);
     else if (kind === 'challenge') onLaunchScenario(targetId);
-    else if (kind === 'playground') onOpenPlayground();
+    else if (kind === 'troubleshoot') {
+      if (onOpenTroubleshooting) onOpenTroubleshooting(targetId);
+      else onLaunchScenario(targetId);
+    } else if (kind === 'review') {
+      if (onOpenRetentionReview) onOpenRetentionReview();
+      else onOpenLesson('l1-intro');
+    } else if (kind === 'playground') onOpenPlayground();
     else onTryCommand(targetId);
   };
 
@@ -274,19 +301,37 @@ export const ProgressView: React.FC<Props> = ({
           </section>
         )}
 
-        {/* Recommended Next Steps */}
-        {report.recommendations.length > 0 && (
+        {/* Recommended Next Steps (Adaptive when available) */}
+        {((adaptive?.recommendations.length ?? 0) > 0 || report.recommendations.length > 0) && (
           <section>
             <div className="analytics-section-head">
               <h2 className="analytics-section-title">
                 <Sparkles size={14} style={{ color: 'var(--accent)' }} /> Recommended Next Steps
               </h2>
+              {adaptive && (
+                <Badge tone={adaptive.tier === 'supportive' ? 'warning' : adaptive.tier === 'stretch' ? 'accent' : 'info'}>
+                  {adaptive.tier === 'supportive'
+                    ? 'Supportive'
+                    : adaptive.tier === 'stretch'
+                      ? 'Stretch'
+                      : 'Balanced'}{' '}
+                  · {adaptive.confidence_pct}% conf
+                </Badge>
+              )}
             </div>
             <div className="rec-list">
-              {report.recommendations.map((rec, idx) => (
+              {(adaptive && adaptive.recommendations.length > 0
+                ? adaptive.recommendations
+                : report.recommendations.map((r) => ({ ...r, is_reinforcement: false }))
+              ).map((rec, idx) => (
                 <div key={`${rec.kind}-${rec.target_id}-${idx}`} className="rec-item">
                   <div>
-                    <Badge tone={rec.kind === 'command' ? 'warning' : 'neutral'}>{rec.kind}</Badge>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <Badge tone={rec.kind === 'command' || rec.kind === 'troubleshoot' ? 'warning' : 'neutral'}>
+                        {rec.kind}
+                      </Badge>
+                      {rec.is_reinforcement && <Badge tone="info">Reinforcement</Badge>}
+                    </div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 8 }}>{rec.title}</div>
                     <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
                       <RichText text={rec.reason} />
@@ -300,6 +345,38 @@ export const ProgressView: React.FC<Props> = ({
                   >
                     {rec.action_label} <ArrowRight size={12} />
                   </Button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Mistake Patterns Breakdown */}
+        {mistakeEntries.length > 0 && (
+          <section className="panel-card">
+            <div className="analytics-section-head">
+              <h2 className="analytics-section-title">
+                <AlertTriangle size={14} style={{ color: 'var(--amber)' }} /> Mistake Patterns
+              </h2>
+              {adaptive && adaptive.learning_minutes > 0 && (
+                <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  {adaptive.learning_minutes}m lab time
+                </span>
+              )}
+            </div>
+            <div className="adapt-mistake-bars">
+              {mistakeEntries.map(([cat, count]) => (
+                <div key={cat} className="adapt-mistake-row">
+                  <span style={{ color: 'var(--text-secondary)' }}>{mistakeLabel(cat)}</span>
+                  <div className="adapt-mistake-track">
+                    <div
+                      className="adapt-mistake-fill"
+                      style={{ width: `${Math.max(8, Math.round((count / maxMistakes) * 100))}%` }}
+                    />
+                  </div>
+                  <span className="mono" style={{ textAlign: 'end', color: 'var(--text-primary)' }}>
+                    {count}
+                  </span>
                 </div>
               ))}
             </div>
