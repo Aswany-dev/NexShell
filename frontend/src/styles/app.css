@@ -7569,8 +7569,18 @@ code.inline-code {
   font-size: 12px;
 }
 
-
-
-
-
-
+/* Phase 18: Production Incident Response */
+.inc-alert-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-inline-start: 3px solid var(--danger);
+  background: var(--danger-soft, rgba(248, 113, 113, 0.08));
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.inc-alert-box.is-sev2 {
+  border-inline-start-color: var(--amber);
+  background: rgba(245, 158, 11, 0.09);
+}

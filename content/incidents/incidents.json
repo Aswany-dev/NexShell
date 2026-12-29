@@ -1,0 +1,321 @@
+[
+  {
+    "id": "inc-disk-full",
+    "code": "INC-101",
+    "title": "Production Server Out of Disk Space",
+    "severity": "SEV-1",
+    "category": "storage",
+    "difficulty": "Intermediate",
+    "estimated_min": 10,
+    "xp": 240,
+    "alert_summary": "ALERT: Root volume at 100% capacity — writes failing with ENOSPC on app-node-01.",
+    "symptoms": "Workers stopped flushing health reports because `/var/log/app/worker.log` consumed all remaining simulated disk quota. Writes to `/tmp/` fail with `No space left on device`. Critical config under `/etc/nexapp/` must remain intact.",
+    "prompt": "Diagnose disk usage with `df -h` and `du`, remove or truncate the runaway log `/var/log/app/worker.log` without deleting `/var/lib/app/state.db`, verify free space is restored, and write `RECOVERED` to `/tmp/disk_recovered.ok`.",
+    "expected_output": "`/var/log/app/worker.log` removed or emptied, `/var/lib/app/state.db` preserved, at least 4 KB free space, and `/tmp/disk_recovered.ok` contains `RECOVERED`.",
+    "commands_covered": ["df", "du", "ls", "rm", "echo"],
+    "hints": [
+      "Run `df -h` to confirm the simulated root filesystem is at 100%, then check `/var/log/app` with `du -sh /var/log/app/*`.",
+      "Remove `/var/log/app/worker.log` using `rm /var/log/app/worker.log` (do NOT touch `/var/lib/app/state.db`).",
+      "Once space is reclaimed, run `echo RECOVERED > /tmp/disk_recovered.ok`."
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/var/log/app", "mode": "755" },
+      { "kind": "mkdir", "path": "/var/lib/app", "mode": "755" },
+      { "kind": "write_file", "path": "/var/lib/app/state.db", "content": "CRITICAL_APP_STATE=OK\n", "mode": "644" },
+      { "kind": "remove_path", "path": "/tmp/disk_recovered.ok" },
+      {
+        "kind": "write_file",
+        "path": "/var/log/app/worker.log",
+        "content": "2026-12-29T10:00:01Z WARN worker[912] retrying queue payload 00000000000000000000000000000000000\n2026-12-29T10:00:02Z WARN worker[912] retrying queue payload 00000000000000000000000000000000001\n2026-12-29T10:00:03Z WARN worker[912] retrying queue payload 00000000000000000000000000000000002\n2026-12-29T10:00:04Z WARN worker[912] retrying queue payload 00000000000000000000000000000000003\n2026-12-29T10:00:05Z WARN worker[912] retrying queue payload 00000000000000000000000000000000004\n2026-12-29T10:00:06Z WARN worker[912] retrying queue payload 00000000000000000000000000000000005\n2026-12-29T10:00:07Z WARN worker[912] retrying queue payload 00000000000000000000000000000000006\n2026-12-29T10:00:08Z WARN worker[912] retrying queue payload 00000000000000000000000000000000007\n2026-12-29T10:00:09Z WARN worker[912] retrying queue payload 00000000000000000000000000000000008\n2026-12-29T10:00:10Z WARN worker[912] retrying queue payload 00000000000000000000000000000000009\n2026-12-29T10:00:11Z WARN worker[912] retrying queue payload 00000000000000000000000000000000010\n2026-12-29T10:00:12Z WARN worker[912] retrying queue payload 00000000000000000000000000000000011\n2026-12-29T10:00:13Z WARN worker[912] retrying queue payload 00000000000000000000000000000000012\n2026-12-29T10:00:14Z WARN worker[912] retrying queue payload 00000000000000000000000000000000013\n2026-12-29T10:00:15Z WARN worker[912] retrying queue payload 00000000000000000000000000000000014\n2026-12-29T10:00:16Z WARN worker[912] retrying queue payload 00000000000000000000000000000000015\n2026-12-29T10:00:17Z WARN worker[912] retrying queue payload 00000000000000000000000000000000016\n2026-12-29T10:00:18Z WARN worker[912] retrying queue payload 00000000000000000000000000000000017\n2026-12-29T10:00:19Z WARN worker[912] retrying queue payload 00000000000000000000000000000000018\n2026-12-29T10:00:20Z WARN worker[912] retrying queue payload 00000000000000000000000000000000019\n2026-12-29T10:00:21Z WARN worker[912] retrying queue payload 00000000000000000000000000000000020\n2026-12-29T10:00:22Z WARN worker[912] retrying queue payload 00000000000000000000000000000000021\n2026-12-29T10:00:23Z WARN worker[912] retrying queue payload 00000000000000000000000000000000022\n2026-12-29T10:00:24Z WARN worker[912] retrying queue payload 00000000000000000000000000000000023\n2026-12-29T10:00:25Z WARN worker[912] retrying queue payload 00000000000000000000000000000000024\n2026-12-29T10:00:26Z WARN worker[912] retrying queue payload 00000000000000000000000000000000025\n2026-12-29T10:00:27Z WARN worker[912] retrying queue payload 00000000000000000000000000000000026\n2026-12-29T10:00:28Z WARN worker[912] retrying queue payload 00000000000000000000000000000000027\n2026-12-29T10:00:29Z WARN worker[912] retrying queue payload 00000000000000000000000000000000028\n2026-12-29T10:00:30Z WARN worker[912] retrying queue payload 00000000000000000000000000000000029\n2026-12-29T10:00:31Z WARN worker[912] retrying queue payload 00000000000000000000000000000000030\n2026-12-29T10:00:32Z WARN worker[912] retrying queue payload 00000000000000000000000000000000031\n2026-12-29T10:00:33Z WARN worker[912] retrying queue payload 00000000000000000000000000000000032\n2026-12-29T10:00:34Z WARN worker[912] retrying queue payload 00000000000000000000000000000000033\n2026-12-29T10:00:35Z WARN worker[912] retrying queue payload 00000000000000000000000000000000034\n2026-12-29T10:00:36Z WARN worker[912] retrying queue payload 00000000000000000000000000000000035\n2026-12-29T10:00:37Z WARN worker[912] retrying queue payload 00000000000000000000000000000000036\n2026-12-29T10:00:38Z WARN worker[912] retrying queue payload 00000000000000000000000000000000037\n2026-12-29T10:00:39Z WARN worker[912] retrying queue payload 00000000000000000000000000000000038\n2026-12-29T10:00:40Z WARN worker[912] retrying queue payload 00000000000000000000000000000000039\n2026-12-29T10:00:41Z WARN worker[912] retrying queue payload 00000000000000000000000000000000040\n2026-12-29T10:00:42Z WARN worker[912] retrying queue payload 00000000000000000000000000000000041\n2026-12-29T10:00:43Z WARN worker[912] retrying queue payload 00000000000000000000000000000000042\n2026-12-29T10:00:44Z WARN worker[912] retrying queue payload 00000000000000000000000000000000043\n2026-12-29T10:00:45Z WARN worker[912] retrying queue payload 00000000000000000000000000000000044\n2026-12-29T10:00:46Z WARN worker[912] retrying queue payload 00000000000000000000000000000000045\n2026-12-29T10:00:47Z WARN worker[912] retrying queue payload 00000000000000000000000000000000046\n2026-12-29T10:00:48Z WARN worker[912] retrying queue payload 00000000000000000000000000000000047\n2026-12-29T10:00:49Z WARN worker[912] retrying queue payload 00000000000000000000000000000000048\n2026-12-29T10:00:50Z WARN worker[912] retrying queue payload 00000000000000000000000000000000049\n2026-12-29T10:00:51Z WARN worker[912] retrying queue payload 00000000000000000000000000000000050\n2026-12-29T10:00:52Z WARN worker[912] retrying queue payload 00000000000000000000000000000000051\n2026-12-29T10:00:53Z WARN worker[912] retrying queue payload 00000000000000000000000000000000052\n2026-12-29T10:00:54Z WARN worker[912] retrying queue payload 00000000000000000000000000000000053\n2026-12-29T10:00:55Z WARN worker[912] retrying queue payload 00000000000000000000000000000000054\n2026-12-29T10:00:56Z WARN worker[912] retrying queue payload 00000000000000000000000000000000055\n2026-12-29T10:00:57Z WARN worker[912] retrying queue payload 00000000000000000000000000000000056\n2026-12-29T10:00:58Z WARN worker[912] retrying queue payload 00000000000000000000000000000000057\n2026-12-29T10:00:59Z WARN worker[912] retrying queue payload 00000000000000000000000000000000058\n2026-12-29T10:01:00Z WARN worker[912] retrying queue payload 00000000000000000000000000000000059\n",
+        "mode": "644"
+      },
+      { "kind": "set_disk_capacity", "extra_headroom_bytes": 0 }
+    ],
+    "checks": [
+      { "kind": "file_exists", "value": "/var/lib/app/state.db" },
+      { "kind": "disk_free_above", "min_bytes": 4096 },
+      { "kind": "file_contains", "path": "/tmp/disk_recovered.ok", "value": "RECOVERED" }
+    ],
+    "solution_commands": [
+      "df -h",
+      "du -sh /var/log/app/*",
+      "rm /var/log/app/worker.log",
+      "echo RECOVERED > /tmp/disk_recovered.ok"
+    ],
+    "what_went_wrong": "An unrotated retry loop flooded `/var/log/app/worker.log` until the simulated filesystem hit 100% capacity, triggering `ENOSPC` on subsequent writes.",
+    "how_diagnosed": "`df -h` revealed 100% utilization on `/`, and `du -sh /var/log/app/*` pinpointed `worker.log` as the runaway consumer while distinguishing it from `/var/lib/app/state.db`.",
+    "what_fixed_it": "Removing `/var/log/app/worker.log` immediately reclaimed blocks above the 4 KB recovery threshold while preserving application state, allowing `/tmp/disk_recovered.ok` to be written.",
+    "how_to_prevent": "Enforce `logrotate` size/time limits, rate-limit retry logging, and alert at 80% warning and 90% critical disk thresholds."
+  },
+  {
+    "id": "inc-service-crash",
+    "code": "INC-102",
+    "title": "Critical Web Service Refuses to Start",
+    "severity": "SEV-1",
+    "category": "services",
+    "difficulty": "Intermediate",
+    "estimated_min": 8,
+    "xp": 250,
+    "alert_summary": "ALERT: nginx.service entered failed state after config deployment on edge-01.",
+    "symptoms": "HTTP health probes fail because `nginx.service` failed with `exit-code` after a broken directive was pushed into `/etc/nginx/nginx.conf`.",
+    "prompt": "Check `systemctl status nginx` and `journalctl -u nginx`, replace the broken `/etc/nginx/nginx.conf` (removing `# BROKEN_CONFIG` and restoring `worker_processes`), and start `nginx.service`.",
+    "expected_output": "`/etc/nginx/nginx.conf` contains `worker_processes` without `BROKEN_CONFIG`, and `nginx.service` is active (running).",
+    "commands_covered": ["systemctl", "journalctl", "cat", "printf"],
+    "hints": [
+      "Run `systemctl status nginx` and `journalctl -u nginx` to inspect the failure reason.",
+      "Read `/etc/nginx/nginx.conf` with `cat /etc/nginx/nginx.conf` and notice the invalid `# BROKEN_CONFIG` line.",
+      "Overwrite it cleanly: `printf 'worker_processes auto;\\nevents {}\\nhttp { server { listen 80; } }\\n' | sudo tee /etc/nginx/nginx.conf` and run `sudo systemctl start nginx`."
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/etc/nginx", "mode": "755" },
+      {
+        "kind": "write_file",
+        "path": "/etc/nginx/nginx.conf",
+        "content": "# BROKEN_CONFIG: unknown directive listen_invalid_token\nserver { listen 80 }\n",
+        "mode": "644",
+        "owner": "root",
+        "group": "root"
+      },
+      { "kind": "set_service_failed", "service": "nginx.service", "reason": "exit-code" },
+      {
+        "kind": "add_journal_log",
+        "unit": "nginx.service",
+        "priority": "err",
+        "message": "nginx: [emerg] unknown directive in /etc/nginx/nginx.conf (# BROKEN_CONFIG)"
+      }
+    ],
+    "checks": [
+      { "kind": "file_not_contains", "path": "/etc/nginx/nginx.conf", "value": "BROKEN_CONFIG" },
+      { "kind": "file_contains", "path": "/etc/nginx/nginx.conf", "value": "worker_processes" },
+      { "kind": "service_active", "value": "nginx.service" }
+    ],
+    "solution_commands": [
+      "systemctl status nginx",
+      "journalctl -u nginx",
+      "printf 'worker_processes auto;\\nevents {}\\nhttp { server { listen 80; } }\\n' | sudo tee /etc/nginx/nginx.conf",
+      "sudo systemctl start nginx"
+    ],
+    "what_went_wrong": "A malformed deployment pushed an invalid configuration containing `# BROKEN_CONFIG` and missing top-level `worker_processes`/`events` blocks to `/etc/nginx/nginx.conf`, causing `nginx.service` to exit immediately.",
+    "how_diagnosed": "`systemctl status nginx` confirmed the unit was in `failed` state, and `journalctl -u nginx` surfaced the syntax error pointing directly to `/etc/nginx/nginx.conf`.",
+    "what_fixed_it": "Replacing `/etc/nginx/nginx.conf` with a valid minimal configuration and starting `nginx.service` cleared the failure and brought the HTTP daemon back online.",
+    "how_to_prevent": "Validate configs with `nginx -t` in CI/CD before reloading production services and enable automated config rollback on failed health checks."
+  },
+  {
+    "id": "inc-dir-access-denied",
+    "code": "INC-103",
+    "title": "Team Directory Access Lockout",
+    "severity": "SEV-2",
+    "category": "permissions",
+    "difficulty": "Beginner",
+    "estimated_min": 6,
+    "xp": 180,
+    "alert_summary": "ALERT: Engineers locked out of shared reporting path /srv/team/reports.",
+    "symptoms": "Automated report writers receive `Permission denied` when accessing or writing inside `/srv/team/reports`.",
+    "prompt": "Inspect `/srv/team/reports`, update its ownership and permissions so your user can access and write to it (`755`, `775`, `750`, or `770`), and create `/srv/team/reports/verified.txt` containing `VERIFIED`.",
+    "expected_output": "`/srv/team/reports` has an accessible mode (`755`, `775`, `750`, or `770`) and `/srv/team/reports/verified.txt` contains `VERIFIED`.",
+    "commands_covered": ["ls", "chown", "chmod", "echo"],
+    "hints": [
+      "Run `ls -ld /srv/team/reports` to check the owner, group, and octal/rwx bits.",
+      "Grant access: `sudo chown $USER:$USER /srv/team/reports && sudo chmod 755 /srv/team/reports`.",
+      "Confirm writes work: `echo VERIFIED > /srv/team/reports/verified.txt`."
+    ],
+    "setup_vfs": [
+      { "kind": "mkdir", "path": "/srv/team", "mode": "755", "owner": "root", "group": "root" },
+      { "kind": "mkdir", "path": "/srv/team/reports", "mode": "700", "owner": "root", "group": "root" },
+      { "kind": "remove_path", "path": "/srv/team/reports/verified.txt" }
+    ],
+    "checks": [
+      { "kind": "file_mode_one_of", "path": "/srv/team/reports", "values": ["755", "775", "750", "770"] },
+      { "kind": "file_contains", "path": "/srv/team/reports/verified.txt", "value": "VERIFIED" }
+    ],
+    "solution_commands": [
+      "ls -ld /srv/team/reports",
+      "sudo chown $USER:$USER /srv/team/reports",
+      "sudo chmod 755 /srv/team/reports",
+      "echo VERIFIED > /srv/team/reports/verified.txt"
+    ],
+    "what_went_wrong": "`/srv/team/reports` was created as `root:root` with restrictive mode `0700`, blocking non-root users from traversing or writing files inside the directory.",
+    "how_diagnosed": "`ls -ld /srv/team/reports` showed `drwx------ root root`, immediately explaining the `Permission denied` errors on entry and write attempts.",
+    "what_fixed_it": "Transferring ownership to the operator account and applying mode `0755` (or team mode `0770`/`0775`) restored traversal and write permissions, verified by writing `verified.txt`.",
+    "how_to_prevent": "Provision shared directories declaratively with dedicated group ownership, `0770`/`2770` setgid modes, and automated permission drift checks."
+  },
+  {
+    "id": "inc-cpu-runaway",
+    "code": "INC-104",
+    "title": "Runaway CPU Worker Exhausting Node",
+    "severity": "SEV-1",
+    "category": "processes",
+    "difficulty": "Intermediate",
+    "estimated_min": 7,
+    "xp": 230,
+    "alert_summary": "ALERT: CPU saturation > 98% detected from rogue background process worker-burn.",
+    "symptoms": "Interactive latency spiked after a stray stress process (`/usr/local/bin/worker-burn --threads=8`) remained active under `root`.",
+    "prompt": "Inspect active processes using `ps` (or `top`), terminate the runaway `worker-burn` process, and confirm it is no longer running.",
+    "expected_output": "Investigated with `ps`/`top`/`htop` and no process matching `worker-burn` remains active.",
+    "commands_covered": ["ps", "top", "kill", "pkill"],
+    "hints": [
+      "Run `ps aux` to locate the PID and owner of `worker-burn`.",
+      "Because it runs as `root`, terminate it using `sudo pkill worker-burn` (or `sudo kill -9 <PID>`)."
+    ],
+    "setup_vfs": [
+      { "kind": "spawn_process", "user": "root", "command": "/usr/local/bin/worker-burn --threads=8" },
+      {
+        "kind": "add_journal_log",
+        "unit": "kernel",
+        "priority": "warning",
+        "message": "High CPU pressure detected: process /usr/local/bin/worker-burn --threads=8"
+      }
+    ],
+    "checks": [
+      {
+        "kind": "any_of",
+        "label": "Inspected running processes with `ps`, `top`, or `htop`",
+        "rules": [
+          { "kind": "command_ever_used", "value": "ps" },
+          { "kind": "command_ever_used", "value": "top" },
+          { "kind": "command_ever_used", "value": "htop" }
+        ]
+      },
+      { "kind": "process_absent", "value": "worker-burn" }
+    ],
+    "solution_commands": [
+      "ps aux",
+      "sudo pkill worker-burn"
+    ],
+    "what_went_wrong": "An unthrottled debug worker (`/usr/local/bin/worker-burn --threads=8`) kept spinning as `root` with no CPU quota or automatic shutdown.",
+    "how_diagnosed": "`ps aux` exposed the rogue `worker-burn` command line and elevated ownership, corroborated by the System Monitor and journal warning.",
+    "what_fixed_it": "Terminating `worker-burn` with `sudo pkill worker-burn` (or `kill` by PID) immediately removed the busy process and freed simulated CPU capacity.",
+    "how_to_prevent": "Enforce systemd `CPUQuota=` / cgroup limits and require timeouts on diagnostic or load-testing utilities."
+  },
+  {
+    "id": "inc-dns-outage",
+    "code": "INC-105",
+    "title": "Internal DNS Resolution Blackout",
+    "severity": "SEV-1",
+    "category": "network",
+    "difficulty": "Advanced",
+    "estimated_min": 9,
+    "xp": 260,
+    "alert_summary": "ALERT: DNS resolution failed — clients cannot resolve api.nexshell.local.",
+    "symptoms": "All configured simulated DNS servers were wiped, causing `dig`, `nslookup`, and `ping api.nexshell.local` to fail with `Temporary failure in name resolution`. Journal notes show the expected API address is `10.10.0.20`.",
+    "prompt": "Check `journalctl -u api-client.service` and test resolution of `api.nexshell.local`, add the emergency host mapping `10.10.0.20 api.nexshell.local` to `/etc/hosts`, and verify reachability with `ping -c 1 api.nexshell.local`.",
+    "expected_output": "`/etc/hosts` maps `10.10.0.20` to `api.nexshell.local` and latest ping/lookup output shows `10.10.0.20`.",
+    "commands_covered": ["dig", "journalctl", "cat", "tee", "ping"],
+    "hints": [
+      "Test DNS failure with `dig api.nexshell.local`, and read `journalctl -u api-client.service` to confirm the target IP (`10.10.0.20`).",
+      "Because `/etc/hosts` takes precedence over DNS, add the static record: `echo '10.10.0.20 api.nexshell.local' | sudo tee -a /etc/hosts`.",
+      "Verify with `ping -c 1 api.nexshell.local`."
+    ],
+    "setup_vfs": [
+      { "kind": "clear_dns_servers" },
+      {
+        "kind": "add_journal_log",
+        "unit": "api-client.service",
+        "priority": "err",
+        "message": "lookup api.nexshell.local failed (no DNS servers); last known IP was 10.10.0.20"
+      }
+    ],
+    "checks": [
+      { "kind": "file_contains", "path": "/etc/hosts", "value": "10.10.0.20" },
+      { "kind": "file_contains", "path": "/etc/hosts", "value": "api.nexshell.local" },
+      { "kind": "stdout_contains", "value": "10.10.0.20" }
+    ],
+    "solution_commands": [
+      "dig api.nexshell.local",
+      "echo '10.10.0.20 api.nexshell.local' | sudo tee -a /etc/hosts",
+      "ping -c 1 api.nexshell.local"
+    ],
+    "what_went_wrong": "All simulated upstream DNS servers were cleared from the host network configuration, breaking hostname lookups for `api.nexshell.local` across every network client.",
+    "how_diagnosed": "`dig api.nexshell.local` returned no DNS servers configured, while `journalctl -u api-client.service` confirmed the service's known IP (`10.10.0.20`).",
+    "what_fixed_it": "Adding `10.10.0.20 api.nexshell.local` to `/etc/hosts` bypassed the empty DNS configuration via NSS local file resolution, allowing `ping -c 1 api.nexshell.local` to succeed.",
+    "how_to_prevent": "Configure redundant DNS resolvers, monitor resolver reachability, and treat `/etc/hosts` overrides strictly as temporary incident mitigations."
+  },
+  {
+    "id": "inc-pkg-dependency",
+    "code": "INC-106",
+    "title": "Broken Release Script Dependency",
+    "severity": "SEV-2",
+    "category": "packages",
+    "difficulty": "Intermediate",
+    "estimated_min": 7,
+    "xp": 220,
+    "alert_summary": "ALERT: Release parser /opt/release/parse.sh failed — missing package jq.",
+    "symptoms": "The release pipeline aborted because `/opt/release/parse.sh` requires the `jq` binary installed under `/usr/bin/jq`.",
+    "prompt": "Identify this distro's package manager (`apt`, `pacman`, or `dnf`), install `jq`, and run `/opt/release/parse.sh` so `/tmp/release_parsed.ok` contains `PARSED_OK`.",
+    "expected_output": "Package `jq` is installed and `/tmp/release_parsed.ok` contains `PARSED_OK`.",
+    "commands_covered": ["cat", "apt", "pacman", "dnf", "bash"],
+    "hints": [
+      "Check `/etc/os-release` if unsure which package manager applies to your current distro.",
+      "Install `jq` (`sudo apt install -y jq`, `sudo pacman -S jq`, or `sudo dnf install -y jq`).",
+      "Run `/opt/release/parse.sh` to generate `/tmp/release_parsed.ok`."
+    ],
+    "setup_vfs": [
+      { "kind": "remove_package", "package": "jq" },
+      { "kind": "mkdir", "path": "/opt/release", "mode": "755" },
+      {
+        "kind": "write_file",
+        "path": "/opt/release/parse.sh",
+        "content": "#!/bin/bash\nif [ -f /usr/bin/jq ]; then\n  echo PARSED_OK > /tmp/release_parsed.ok\n  echo Release metadata parsed.\nelse\n  echo \"ERROR: missing dependency jq\"\n  exit 1\nfi\n",
+        "mode": "755"
+      },
+      { "kind": "remove_path", "path": "/tmp/release_parsed.ok" }
+    ],
+    "checks": [
+      { "kind": "package_installed", "value": "jq" },
+      { "kind": "file_contains", "path": "/tmp/release_parsed.ok", "value": "PARSED_OK" }
+    ],
+    "solution_commands": [
+      "cat /etc/os-release",
+      "sudo apt install -y jq",
+      "/opt/release/parse.sh"
+    ],
+    "what_went_wrong": "A minimal host rebuild removed `jq` from the simulated package database and `/usr/bin/jq`, causing the release parser script to fail its pre-flight dependency check.",
+    "how_diagnosed": "Running `/opt/release/parse.sh` returned `ERROR: missing dependency jq`, and checking `/etc/os-release` identified the native package manager needed to restore it.",
+    "what_fixed_it": "Installing `jq` via the distro package manager restored both the package record and `/usr/bin/jq`, allowing `/opt/release/parse.sh` to emit `/tmp/release_parsed.ok`.",
+    "how_to_prevent": "Pin runtime OS package dependencies in container images, VM templates, or lockfiles verified before every release."
+  },
+  {
+    "id": "inc-env-script-fail",
+    "code": "INC-107",
+    "title": "Deployment Script Fails on Missing Environment",
+    "severity": "SEV-2",
+    "category": "environment",
+    "difficulty": "Beginner",
+    "estimated_min": 6,
+    "xp": 200,
+    "alert_summary": "ALERT: /opt/deploy/run.sh exited 1 — DEPLOY_ENV is unset.",
+    "symptoms": "Automated deployment stopped before applying configuration because the required `DEPLOY_ENV` environment variable is missing.",
+    "prompt": "Inspect `/opt/deploy/run.sh`, export `DEPLOY_ENV=production`, and execute `/opt/deploy/run.sh` to write `DEPLOY_OK:production` into `/tmp/deploy_ok.txt`.",
+    "expected_output": "`$DEPLOY_ENV` equals `production` and `/tmp/deploy_ok.txt` contains `DEPLOY_OK:production`.",
+    "commands_covered": ["cat", "env", "export", "bash"],
+    "hints": [
+      "Read `/opt/deploy/run.sh` to see which environment variable and value it expects.",
+      "Export it in the current shell with `export DEPLOY_ENV=production`.",
+      "Run `/opt/deploy/run.sh` and confirm `/tmp/deploy_ok.txt` contains `DEPLOY_OK:production`."
+    ],
+    "setup_vfs": [
+      { "kind": "unset_env", "key": "DEPLOY_ENV" },
+      { "kind": "mkdir", "path": "/opt/deploy", "mode": "755" },
+      {
+        "kind": "write_file",
+        "path": "/opt/deploy/run.sh",
+        "content": "#!/bin/bash\nif [ \"$DEPLOY_ENV\" = \"production\" ]; then\n  echo \"DEPLOY_OK:$DEPLOY_ENV\" > /tmp/deploy_ok.txt\n  echo Deployment succeeded.\nelse\n  echo \"ERROR: DEPLOY_ENV must be set to production\"\n  exit 1\nfi\n",
+        "mode": "755"
+      },
+      { "kind": "remove_path", "path": "/tmp/deploy_ok.txt" }
+    ],
+    "checks": [
+      { "kind": "env_equals", "key": "DEPLOY_ENV", "value": "production" },
+      { "kind": "file_contains", "path": "/tmp/deploy_ok.txt", "value": "DEPLOY_OK:production" }
+    ],
+    "solution_commands": [
+      "cat /opt/deploy/run.sh",
+      "export DEPLOY_ENV=production",
+      "/opt/deploy/run.sh"
+    ],
+    "what_went_wrong": "The shell environment lacked `DEPLOY_ENV=production`, triggering the deployment script's fail-fast safety guard before any rollout step executed.",
+    "how_diagnosed": "Reading `/opt/deploy/run.sh` and checking `env` showed that `DEPLOY_ENV` was unset while the script strictly required `production`.",
+    "what_fixed_it": "Exporting `DEPLOY_ENV=production` propagated the variable into the script's child execution environment, enabling `/opt/deploy/run.sh` to write `/tmp/deploy_ok.txt`.",
+    "how_to_prevent": "Validate required env variables in systemd `EnvironmentFile=` units or CI secret groups, and provide clear startup error messages."
+  }
+]

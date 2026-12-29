@@ -322,6 +322,17 @@ export const EN_DICT = {
   'ts.completeTitle': 'System Repaired!',
   'ts.completedHint': 'Review the root cause analysis below, or restore your pre-lab snapshot.',
 
+  // Production Incident Scenarios (Phase 18)
+  'inc.tab': 'Incidents',
+  'inc.subtitle': 'Respond to SEV-1 and SEV-2 production outages, diagnose root causes, and review structured 4-part postmortems.',
+  'inc.respond': 'Respond to Incident',
+  'inc.solved': 'Resolved',
+  'inc.whatWentWrong': 'What Went Wrong',
+  'inc.howDiagnosed': 'How It Was Diagnosed',
+  'inc.whatFixedIt': 'What Fixed It',
+  'inc.howToPrevent': 'How to Prevent It',
+  'inc.allSeverities': 'All Severities',
+
   // Command Visualizer (Phase 2)
   'vis.title': 'Command Visualizer',
   'vis.recentCmds': 'Recent traced commands',

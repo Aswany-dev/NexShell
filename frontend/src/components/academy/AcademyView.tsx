@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   Route,
+  ShieldAlert,
   Trash2,
   Trophy,
   Wrench,
@@ -25,6 +26,7 @@ import type {
   CursorStyle,
   DistroProfile,
   ErrorMode,
+  IncidentScenarioCard,
   LearningTrackIndex,
   Lesson,
   LevelIndex,
@@ -54,6 +56,7 @@ export type AcademyMode =
   | 'tracks'
   | 'challenges'
   | 'troubleshoot'
+  | 'incidents'
   | 'missions'
   | 'skills'
   | 'review';
@@ -90,6 +93,7 @@ interface Props {
   onStartChallenge: (lessonId: string, stayInStudio?: boolean) => Promise<void>;
   onStartScenario: (scenarioId: string) => void;
   onStartTroubleshooting?: (scenarioId: string) => void;
+  onStartIncident?: (incidentId: string) => void;
   onStartDailyMission?: (missionId: string) => void;
   onExecute: (tabId: string, cmd: string) => Promise<{ verification: VerificationReport | null } | void>;
   onClearTab: (tabId: string) => void;
@@ -143,6 +147,7 @@ export const AcademyView: React.FC<Props> = ({
   onStartChallenge,
   onStartScenario,
   onStartTroubleshooting,
+  onStartIncident,
   onStartDailyMission,
   onExecute,
   onClearTab,
@@ -164,11 +169,28 @@ export const AcademyView: React.FC<Props> = ({
   const [diffFilter, setDiffFilter] = useState<string>('All');
   const [tsDiffFilter, setTsDiffFilter] = useState<string>('All');
   const [tsCatFilter, setTsCatFilter] = useState<string>('all');
+  const [incidents, setIncidents] = useState<IncidentScenarioCard[]>([]);
+  const [incSevFilter, setIncSevFilter] = useState<string>('All');
   const [creatorState, setCreatorState] = useState<{
     open: boolean;
     mode: 'create' | 'edit' | 'import';
     editing: ChallengeScenario | null;
   }>({ open: false, mode: 'create', editing: null });
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .listIncidents()
+      .then((list) => {
+        if (alive) setIncidents(list);
+      })
+      .catch(() => {
+        if (alive) setIncidents([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [progress.xp, mode]);
 
   // Sync incoming deep-link lesson id
   useEffect(() => {
@@ -339,6 +361,9 @@ export const AcademyView: React.FC<Props> = ({
             </TabsTrigger>
             <TabsTrigger value="troubleshoot">
               <Wrench size={13} /> {t('ts.tab')} ({troubleshootingScenarios.length})
+            </TabsTrigger>
+            <TabsTrigger value="incidents">
+              <ShieldAlert size={13} /> {t('inc.tab')} ({incidents.length})
             </TabsTrigger>
             <TabsTrigger value="missions">
               <CalendarCheck size={13} /> {t('mission.tab')}
@@ -607,6 +632,73 @@ export const AcademyView: React.FC<Props> = ({
                         onClick={() => onStartTroubleshooting?.(sc.id)}
                       >
                         <Wrench size={12} /> {sc.solved ? t('acad.replay') : t('ts.investigate')}
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="incidents">
+            <div style={{ marginBottom: 14 }}>
+              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                {t('inc.subtitle')}
+              </p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {['All', 'SEV-1', 'SEV-2'].map((sev) => (
+                  <Button
+                    key={sev}
+                    size="xs"
+                    variant={incSevFilter === sev ? 'primary' : 'secondary'}
+                    onClick={() => setIncSevFilter(sev)}
+                  >
+                    {sev === 'All' ? t('inc.allSeverities') : sev}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="challenge-grid">
+              {incidents
+                .filter((inc) => incSevFilter === 'All' || inc.severity === incSevFilter)
+                .map((inc) => (
+                  <article key={inc.id} className={`panel-card challenge-card ${inc.solved ? 'completed' : ''}`}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <Badge tone={inc.severity === 'SEV-1' ? 'danger' : 'warning'}>{inc.severity}</Badge>
+                        <Badge>{inc.code}</Badge>
+                        <Badge tone={difficultyTone(inc.difficulty)}>{translateDifficulty(inc.difficulty)}</Badge>
+                        <Badge tone="accent">+{inc.xp} XP</Badge>
+                      </div>
+                      {inc.solved && (
+                        <Badge tone="accent">
+                          <CheckCircle2 size={11} /> {t('inc.solved')}
+                        </Badge>
+                      )}
+                    </div>
+                    <h2 style={{ fontSize: 14.5, fontWeight: 650 }}>{inc.title}</h2>
+                    <div className={`inc-alert-box ${inc.severity === 'SEV-2' ? 'is-sev2' : ''}`}>
+                      {inc.alert_summary}
+                    </div>
+                    <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      <RichText text={inc.symptoms} />
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }} dir="ltr">
+                      {inc.commands_covered.map((cmd) => (
+                        <code key={cmd} className="inline-code" style={{ fontSize: 10.5 }}>
+                          {cmd}
+                        </code>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        ~{inc.estimated_min} min · {inc.hint_count} hints
+                      </span>
+                      <Button
+                        variant="primary"
+                        size="xs"
+                        onClick={() => onStartIncident?.(inc.id)}
+                      >
+                        <ShieldAlert size={12} /> {inc.solved ? t('acad.replay') : t('inc.respond')}
                       </Button>
                     </div>
                   </article>

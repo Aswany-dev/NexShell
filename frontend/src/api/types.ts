@@ -379,8 +379,25 @@ export interface TroubleshootingScenarioCard {
   solved: boolean;
 }
 
+export interface IncidentScenarioCard {
+  id: string;
+  code: string;
+  title: string;
+  severity: string;
+  category: string;
+  difficulty: string;
+  estimated_min: number;
+  xp: number;
+  alert_summary: string;
+  symptoms: string;
+  commands_covered: string[];
+  hint_count: number;
+  solved: boolean;
+}
+
 export interface TroubleshootingDebrief {
   root_cause: string;
+  how_diagnosed?: string;
   why_solution_works: string;
   prevention_tip: string;
   solution_commands: string[];
@@ -408,6 +425,7 @@ export interface ActiveLab {
   solution_explanation: string;
   solution_commands: string[];
   root_cause?: string;
+  how_diagnosed?: string;
   why_solution_works?: string;
   prevention_tip?: string;
   pre_lab_snapshot_id?: string | null;

@@ -213,17 +213,27 @@ export const LessonDock: React.FC<Props> = ({
             {lab.root_cause && (
               <div style={{ marginBottom: 8 }}>
                 <div className="dock-section-title" style={{ color: 'var(--amber)' }}>
-                  {t('ts.rootCause')}
+                  {lab.lesson_id === 'incident' ? t('inc.whatWentWrong') : t('ts.rootCause')}
                 </div>
                 <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
                   <RichText text={lab.root_cause} />
                 </p>
               </div>
             )}
+            {lab.how_diagnosed && (
+              <div style={{ marginBottom: 8 }}>
+                <div className="dock-section-title" style={{ color: 'var(--blue, var(--cyan))' }}>
+                  {t('inc.howDiagnosed')}
+                </div>
+                <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                  <RichText text={lab.how_diagnosed} />
+                </p>
+              </div>
+            )}
             {lab.why_solution_works && (
               <div style={{ marginBottom: 8 }}>
                 <div className="dock-section-title" style={{ color: 'var(--accent)' }}>
-                  {t('ts.whyWorks')}
+                  {lab.lesson_id === 'incident' ? t('inc.whatFixedIt') : t('ts.whyWorks')}
                 </div>
                 <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
                   <RichText text={lab.why_solution_works} />

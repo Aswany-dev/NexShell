@@ -754,6 +754,15 @@ async fn main() {
                 app.get_kernel_explorer(tid)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "list_incidents" => {
+                serde_json::to_value(app.list_incidents()).map_err(|e| e.to_string())
+            }
+            "start_incident" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let iid = args.get("incidentId").and_then(Value::as_str).unwrap_or("");
+                app.start_incident(tid, iid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

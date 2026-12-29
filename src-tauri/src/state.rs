@@ -7,13 +7,13 @@ use chrono::Utc;
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, build_adaptive_profile,
     classify_mistake, daily_missions_for_date, diagnose_error, evaluate_skill_tree, find_command,
-    find_daily_mission, find_question, validate_custom_challenge, verify_checks,
-    verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AdaptiveProfile,
+    find_daily_mission, find_incident, find_question, incident_cards, validate_custom_challenge,
+    verify_checks, verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AdaptiveProfile,
     AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc,
-    CustomChallengeExport, DailyMissionsSnapshot, ErrorDiagnosis, ErrorMode, InputAnalysis,
-    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
-    ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
-    SkillTreeSnapshot, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
+    CustomChallengeExport, DailyMissionsSnapshot, ErrorDiagnosis, ErrorMode, IncidentScenarioCard,
+    InputAnalysis, LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex,
+    MasteryTier, ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType,
+    SkillLevel, SkillTreeSnapshot, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
     UserProgress, UserTitleInfo, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
@@ -279,6 +279,8 @@ pub struct TabSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TroubleshootingDebrief {
     pub root_cause: String,
+    #[serde(default)]
+    pub how_diagnosed: String,
     pub why_solution_works: String,
     #[serde(default)]
     pub prevention_tip: String,
@@ -321,6 +323,8 @@ pub struct ActiveLab {
     pub solution_commands: Vec<String>,
     #[serde(default)]
     pub root_cause: String,
+    #[serde(default)]
+    pub how_diagnosed: String,
     #[serde(default)]
     pub why_solution_works: String,
     #[serde(default)]
@@ -1503,20 +1507,28 @@ impl AppState {
                         unlocked_extra = ach;
                     }
                 } else if lab.is_troubleshooting {
-                    let (is_new, _earned, ach) = self.progress.record_troubleshooting_complete(
-                        &lab.item_id,
-                        &lab.title,
-                        &lab.difficulty,
-                        duration_secs,
-                        self.active_lab_hints_used,
-                        lab.xp,
-                        &lab.commands_covered,
-                    );
-                    lab_done_now = is_new;
-                    unlocked_extra = ach;
+                    if lab.lesson_id == "incident" {
+                        let (earned, ach) =
+                            self.progress.record_incident_complete(&lab.item_id, lab.xp);
+                        lab_done_now = earned > 0;
+                        unlocked_extra = ach;
+                    } else {
+                        let (is_new, _earned, ach) = self.progress.record_troubleshooting_complete(
+                            &lab.item_id,
+                            &lab.title,
+                            &lab.difficulty,
+                            duration_secs,
+                            self.active_lab_hints_used,
+                            lab.xp,
+                            &lab.commands_covered,
+                        );
+                        lab_done_now = is_new;
+                        unlocked_extra = ach;
+                    }
                     if let Some(debrief) = self.active_lab_hidden_debrief.clone() {
                         if let Some(active) = self.active_lab.as_mut() {
                             active.root_cause = debrief.root_cause.clone();
+                            active.how_diagnosed = debrief.how_diagnosed.clone();
                             active.why_solution_works = debrief.why_solution_works.clone();
                             active.prevention_tip = debrief.prevention_tip.clone();
                             active.solution_commands = debrief.solution_commands.clone();
@@ -1762,6 +1774,7 @@ impl AppState {
                         solution_commands: ex.solution_commands.clone(),
                         root_cause: String::new(),
                         why_solution_works: String::new(),
+                        how_diagnosed: String::new(),
                         prevention_tip: String::new(),
                         pre_lab_snapshot_id: None,
                         hints_revealed: 0,
@@ -1794,6 +1807,7 @@ impl AppState {
                     solution_commands: lesson.challenge.solution_commands.clone(),
                     root_cause: String::new(),
                     why_solution_works: String::new(),
+                    how_diagnosed: String::new(),
                     prevention_tip: String::new(),
                     pre_lab_snapshot_id: None,
                     hints_revealed: 0,
@@ -1853,6 +1867,7 @@ impl AppState {
             solution_commands: sc.solution_commands.clone(),
             root_cause: String::new(),
             why_solution_works: String::new(),
+            how_diagnosed: String::new(),
             prevention_tip: String::new(),
             pre_lab_snapshot_id: None,
             hints_revealed: 0,
@@ -1912,6 +1927,7 @@ impl AppState {
             solution_commands: mission.solution_commands.clone(),
             root_cause: String::new(),
             why_solution_works: String::new(),
+            how_diagnosed: String::new(),
             prevention_tip: String::new(),
             pre_lab_snapshot_id: None,
             hints_revealed: 0,
@@ -2003,12 +2019,14 @@ impl AppState {
             solution_commands: Vec::new(),
             root_cause: String::new(),
             why_solution_works: String::new(),
+            how_diagnosed: String::new(),
             prevention_tip: String::new(),
             pre_lab_snapshot_id: snapshot_id,
             hints_revealed: 0,
         };
         let hidden = TroubleshootingDebrief {
             root_cause: sc.root_cause.clone(),
+            how_diagnosed: String::new(),
             why_solution_works: sc.why_solution_works.clone(),
             prevention_tip: sc.prevention_tip.clone(),
             solution_commands: sc.solution_commands.clone(),
@@ -2033,6 +2051,92 @@ impl AppState {
         Ok(lab)
     }
 
+    pub fn list_incidents(&self) -> Vec<IncidentScenarioCard> {
+        incident_cards(&self.progress)
+    }
+
+    fn start_incident_with_snapshot(
+        &mut self,
+        tab_id: &str,
+        incident_id: &str,
+        existing_snapshot_id: Option<String>,
+    ) -> Result<ActiveLab, String> {
+        let inc = find_incident(incident_id)
+            .ok_or_else(|| format!("Unknown incident '{}'.", incident_id))?;
+        let snapshot_id = match existing_snapshot_id {
+            Some(id) => Some(id),
+            None => self
+                .create_snapshot(
+                    tab_id,
+                    &format!("Pre-incident: {}", inc.code),
+                    "Automatic safety snapshot captured before responding to a production incident.",
+                    true,
+                    Some(format!("incident:{}", inc.id)),
+                )
+                .ok()
+                .map(|m| m.id),
+        };
+
+        let lab = ActiveLab {
+            lesson_id: "incident".into(),
+            lesson_title: format!("{} · {}", inc.code, inc.severity),
+            item_id: inc.id.clone(),
+            is_challenge: true,
+            is_scenario: true,
+            is_troubleshooting: true,
+            is_daily_mission: false,
+            target_secs: None,
+            concept_brief: String::new(),
+            category: inc.category.clone(),
+            difficulty: inc.difficulty.clone(),
+            scenario_context: Some(format!("{} — {}", inc.alert_summary, inc.symptoms)),
+            title: inc.title.clone(),
+            prompt: inc.prompt.clone(),
+            expected_output: inc.expected_output.clone(),
+            hints: inc.hints.clone(),
+            xp: inc.xp,
+            commands_covered: inc.commands_covered.clone(),
+            // Never leak postmortem or solution commands before verification passes!
+            solution_explanation: String::new(),
+            solution_commands: Vec::new(),
+            root_cause: String::new(),
+            how_diagnosed: String::new(),
+            why_solution_works: String::new(),
+            prevention_tip: String::new(),
+            pre_lab_snapshot_id: snapshot_id,
+            hints_revealed: 0,
+        };
+        let hidden = TroubleshootingDebrief {
+            root_cause: inc.what_went_wrong.clone(),
+            how_diagnosed: inc.how_diagnosed.clone(),
+            why_solution_works: inc.what_fixed_it.clone(),
+            prevention_tip: inc.how_to_prevent.clone(),
+            solution_commands: inc.solution_commands.clone(),
+        };
+        let setup = inc.setup_vfs.clone();
+        let checks = inc.checks.clone();
+
+        self.shared_vfs.set_max_bytes(None);
+        self.with_live_session(tab_id, |session| {
+            apply_setup(session, &setup);
+        })?;
+        self.vfs_revision += 1;
+        self.persist_shared_env();
+        self.persist_session_layout();
+
+        self.active_lab = Some(lab.clone());
+        self.active_lab_checks = checks;
+        self.active_lab_started_at = Some(now_unix_secs());
+        self.active_lab_hints_used = 0;
+        self.active_lab_commands.clear();
+        self.active_lab_hidden_debrief = Some(hidden);
+        Ok(lab)
+    }
+
+    pub fn start_incident(&mut self, tab_id: &str, incident_id: &str) -> Result<ActiveLab, String> {
+        self.start_incident_with_snapshot(tab_id, incident_id, None)
+    }
+
     pub fn start_troubleshooting_scenario(
         &mut self,
         tab_id: &str,
@@ -2042,16 +2146,22 @@ impl AppState {
     }
 
     pub fn reset_troubleshooting_scenario(&mut self, tab_id: &str) -> Result<ActiveLab, String> {
-        let (scenario_id, snap_id) = match self.active_lab.as_ref() {
-            Some(lab) if lab.is_troubleshooting => {
-                (lab.item_id.clone(), lab.pre_lab_snapshot_id.clone())
-            }
+        let (scenario_id, snap_id, is_incident) = match self.active_lab.as_ref() {
+            Some(lab) if lab.is_troubleshooting => (
+                lab.item_id.clone(),
+                lab.pre_lab_snapshot_id.clone(),
+                lab.lesson_id == "incident",
+            ),
             _ => return Err("No active troubleshooting scenario to reset.".into()),
         };
         if let Some(ref sid) = snap_id {
             let _ = self.restore_snapshot(tab_id, sid);
         }
-        self.start_troubleshooting_with_snapshot(tab_id, &scenario_id, snap_id)
+        if is_incident {
+            self.start_incident_with_snapshot(tab_id, &scenario_id, snap_id)
+        } else {
+            self.start_troubleshooting_with_snapshot(tab_id, &scenario_id, snap_id)
+        }
     }
 
     pub fn exit_troubleshooting_scenario(

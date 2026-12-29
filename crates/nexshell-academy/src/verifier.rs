@@ -182,6 +182,9 @@ pub fn apply_setup(session: &mut ShellSession, actions: &[VfsSetupAction]) {
                     });
                 }
             }
+            VfsSetupAction::ClearDnsServers => {
+                session.network.dns_servers.clear();
+            }
         }
     }
 }

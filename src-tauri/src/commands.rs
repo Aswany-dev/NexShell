@@ -930,3 +930,19 @@ pub async fn get_kernel_explorer(
 ) -> Result<crate::state::KernelExplorerSnapshot, String> {
     state.lock().await.get_kernel_explorer(&tab_id)
 }
+
+#[tauri::command]
+pub async fn list_incidents(
+    state: State<'_, SharedState>,
+) -> Result<Vec<nexshell_academy::IncidentScenarioCard>, String> {
+    Ok(state.lock().await.list_incidents())
+}
+
+#[tauri::command]
+pub async fn start_incident(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    incident_id: String,
+) -> Result<ActiveLab, String> {
+    state.lock().await.start_incident(&tab_id, &incident_id)
+}

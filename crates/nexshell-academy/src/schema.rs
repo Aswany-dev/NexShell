@@ -253,6 +253,7 @@ pub enum VfsSetupAction {
         priority: String,
         message: String,
     },
+    ClearDnsServers,
 }
 
 /// Declarative verification check evaluated against live VFS state and execution output.

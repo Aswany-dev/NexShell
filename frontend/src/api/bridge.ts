@@ -128,6 +128,10 @@ export const api = {
     call<import('./types').TroubleshootingScenarioCard[]>('list_troubleshooting_scenarios'),
   startTroubleshootingScenario: (tabId: string, scenarioId: string) =>
     call<ActiveLab>('start_troubleshooting_scenario', { tabId, scenarioId }),
+  listIncidents: () =>
+    call<import('./types').IncidentScenarioCard[]>('list_incidents'),
+  startIncident: (tabId: string, incidentId: string) =>
+    call<ActiveLab>('start_incident', { tabId, incidentId }),
   resetTroubleshootingScenario: (tabId: string) =>
     call<ActiveLab>('reset_troubleshooting_scenario', { tabId }),
   exitTroubleshootingScenario: (tabId: string, restoreSnapshot: boolean) =>

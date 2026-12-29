@@ -513,6 +513,8 @@ pub struct UserProgress {
     pub packages_managed: u32,
     #[serde(default)]
     pub completed_script_exercises: BTreeSet<String>,
+    #[serde(default)]
+    pub completed_incidents: BTreeSet<String>,
 }
 
 fn default_adaptive_score() -> f32 {
@@ -551,6 +553,7 @@ impl Default for UserProgress {
             selected_title: None,
             packages_managed: 0,
             completed_script_exercises: BTreeSet::new(),
+            completed_incidents: BTreeSet::new(),
         }
     }
 }
@@ -1064,6 +1067,22 @@ impl UserProgress {
         (true, total_xp, ach)
     }
 
+    /// Records completion of a production incident scenario idempotently.
+    pub fn record_incident_complete(
+        &mut self,
+        id: &str,
+        xp: u32,
+    ) -> (u32, Vec<UnlockedAchievement>) {
+        if !self.completed_incidents.insert(id.to_string()) {
+            return (0, Vec::new());
+        }
+        self.completed_challenges.insert(id.to_string());
+        self.nudge_adaptive_score(0.06);
+        let mut ach = self.award_xp(xp, None);
+        ach.extend(self.evaluate_achievements(false));
+        (xp, ach)
+    }
+
     /// Records completion of a Daily Linux Mission on `date_str` (YYYY-MM-DD).
     /// Returns `(is_first_today, xp_earned, beat_speed_target, unlocked_achievements)`.
     pub fn record_daily_mission_complete(
@@ -1238,6 +1257,7 @@ impl UserProgress {
                         .iter()
                         .filter(|c| c.id.starts_with("ch-"))
                         .count()
+                        + self.completed_incidents.len()
                         >= 3
                 }
                 "no_hint_hero" => self
@@ -1265,7 +1285,9 @@ impl UserProgress {
                         "ssh", "ifconfig",
                     ]) >= 3
                 }
-                "linux_troubleshooter" => self.completed_troubleshooting.len() >= 3,
+                "linux_troubleshooter" => {
+                    self.completed_troubleshooting.len() + self.completed_incidents.len() >= 3
+                }
                 "sys_administrator" => {
                     self.command_mastery
                         .get("sudo")

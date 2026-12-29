@@ -1,6 +1,7 @@
 pub mod adaptive;
 pub mod assistant;
 pub mod command_db;
+pub mod incidents;
 pub mod loader;
 pub mod missions;
 pub mod progress;
@@ -21,6 +22,9 @@ pub use assistant::{
 };
 pub use command_db::{
     all_commands, all_commands_ref, find_command, find_command_ref, CommandDoc, FlagDoc,
+};
+pub use incidents::{
+    find_incident, incident_cards, incident_catalog, IncidentScenarioCard, IncidentScenarioDef,
 };
 pub use loader::LessonCatalog;
 pub use missions::{

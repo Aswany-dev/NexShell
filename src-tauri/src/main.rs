@@ -151,6 +151,8 @@ fn main() {
             commands::git_lab_create_pr,
             commands::git_lab_merge_pr,
             commands::get_kernel_explorer,
+            commands::list_incidents,
+            commands::start_incident,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

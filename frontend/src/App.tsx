@@ -933,6 +933,7 @@ export default function App() {
             ? {
                 ...prev,
                 root_cause: d.root_cause,
+                how_diagnosed: d.how_diagnosed,
                 why_solution_works: d.why_solution_works,
                 prevention_tip: d.prevention_tip,
                 solution_commands: d.solution_commands,
@@ -1212,6 +1213,16 @@ export default function App() {
 
   const handleStartTroubleshooting = async (scenarioId: string) => {
     const lab = await api.startTroubleshootingScenario(focusedTabId, scenarioId);
+    setActiveLab(lab);
+    setLabCommandsRun([]);
+    setVerification(null);
+    setLabCompletedNow(false);
+    setVfsRevision((r) => r + 1);
+    setView('terminal');
+  };
+
+  const handleStartIncident = async (incidentId: string) => {
+    const lab = await api.startIncident(focusedTabId, incidentId);
     setActiveLab(lab);
     setLabCommandsRun([]);
     setVerification(null);
@@ -1654,6 +1665,7 @@ export default function App() {
                         }
                         onStartScenario={(sid) => void handleStartScenario(sid)}
                         onStartTroubleshooting={(sid) => void handleStartTroubleshooting(sid)}
+                        onStartIncident={(iid) => void handleStartIncident(iid)}
                         onStartDailyMission={(mid) => void handleStartDailyMission(mid)}
                         onExecute={handleExecute}
                         onClearTab={(id) => setHistories((h) => ({ ...h, [id]: [] }))}

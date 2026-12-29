@@ -324,6 +324,17 @@ export const AR_DICT: Record<I18nKey, string> = {
   'ts.completeTitle': 'تم إصلاح النظام!',
   'ts.completedHint': 'راجع تحليل السبب الجذري أدناه أو استعد لقطة ما قبل المختبر.',
 
+  // Production Incident Scenarios (Phase 18)
+  'inc.tab': 'الحوادث',
+  'inc.subtitle': 'استجب لانقطاعات الإنتاج من المستوى SEV-1 وSEV-2، وشخّص الأسباب الجذرية، وراجع تقارير ما بعد الحادث الرباعية.',
+  'inc.respond': 'الاستجابة للحادث',
+  'inc.solved': 'تم الحل',
+  'inc.whatWentWrong': 'ماذا حدث',
+  'inc.howDiagnosed': 'كيف تم التشخيص',
+  'inc.whatFixedIt': 'ما الذي أصلح المشكلة',
+  'inc.howToPrevent': 'كيفية الوقاية مستقبلاً',
+  'inc.allSeverities': 'كل المستويات',
+
   // Command Visualizer (Phase 2)
   'vis.title': 'مُصوِّر الأوامر',
   'vis.recentCmds': 'الأوامر المتتبَّعة الأخيرة',
