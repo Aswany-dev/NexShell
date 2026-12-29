@@ -8,12 +8,12 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 
 | Metric | Count |
 | ------ | -----:|
-| Canonical Commands | 98 |
+| Canonical Commands | 100 |
 | Aliases | 9 |
-| Total Invocable Names | 107 |
+| Total Invocable Names | 109 |
 | Fully Implemented | 63 |
 | Partially Implemented | 6 |
-| Simulated | 29 |
+| Simulated | 31 |
 
 ### Status Legend
 
@@ -115,13 +115,15 @@ All commands execute strictly inside NexShell's pure-Rust simulation engine and 
 | `bash` | `sh`, `zsh` | Implemented | All | `bash [-c CMD \| SCRIPT [ARGS...]]` | `-c CMD` | Executes VFS scripts or -c strings purely inside NexShell with recursion guards. |
 | `source` | `.` | Implemented | All | `source SCRIPT [ARGS...] \| . SCRIPT [ARGS...]` | — | Runs commands from a VFS file in the current session environment. |
 
-## Processes (8)
+## Processes (10)
 
 | Command | Aliases | Status | Distros | Syntax | Flags | Notes |
 | ------- | ------- | ------ | ------- | ------ | ----- | ----- |
 | `ps` | — | Simulated | All | `ps [aux \| -ef \| -e \| -f \| -A]` | `aux`, `-ef`, `-e, -A` | Reads NexShell's simulated process table (updated by kill/pkill and background jobs). |
 | `kill` | — | Simulated | All | `kill [-9 \| -15 \| -TERM \| -KILL \| -HUP \| -l] PID...` | `-9, -KILL`, `-15, -TERM`, `-1, -HUP`, `-l` | Removes target PID from the simulated process table and logs to journalctl. |
 | `pkill` | — | Simulated | All | `pkill PATTERN` | — | Removes non-init simulated processes matching a case-insensitive command substring. |
+| `nice` | — | Simulated | All | `nice [-n ADJUSTMENT] [COMMAND [ARG]...]` | `-n` | Runs a simulated command with an adjusted scheduling priority (-20 to 19); negative values require root. |
+| `renice` | — | Simulated | All | `renice [-n] PRIORITY [-p] PID...` | `-n`, `-p` | Modifies simulated process niceness in ProcessTable; negative values and other users' PIDs require root. |
 | `top` | `htop` | Simulated | All | `top` | — | Prints a non-interactive snapshot of simulated CPU, memory, and processes. |
 | `free` | — | Simulated | All | `free [-h \| -m]` | `-h`, `-m` | Displays static simulated RAM and swap figures. |
 | `df` | — | Simulated | All | `df [-h] [-T]` | `-h`, `-T` | Combines live VFS disk usage with a simulated 48G root partition layout. |

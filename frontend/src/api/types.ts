@@ -816,6 +816,68 @@ export interface SkillTreeSnapshot {
   edges: SkillEdge[];
 }
 
+export interface SimProcess {
+  pid: number;
+  ppid: number;
+  user: string;
+  cpu: number;
+  mem: number;
+  vsz_kb: number;
+  rss_kb: number;
+  tty: string;
+  stat: string;
+  start: string;
+  time: string;
+  command: string;
+  nice: number;
+  service_unit?: string | null;
+}
+
+export interface NetActivityRecord {
+  timestamp: string;
+  tool: string;
+  target: string;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+export interface NetStats {
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_packets: number;
+  tx_packets: number;
+  recent: NetActivityRecord[];
+}
+
+export interface SystemMonitorSnapshot {
+  hostname: string;
+  active_user: string;
+  is_root: boolean;
+  uptime_secs: number;
+  cpu_total_pct: number;
+  cpu_user_pct: number;
+  cpu_sys_pct: number;
+  cpu_idle_pct: number;
+  load_avg: [number, number, number];
+  mem_total_mb: number;
+  mem_used_mb: number;
+  mem_cached_mb: number;
+  mem_free_mb: number;
+  swap_total_mb: number;
+  swap_used_mb: number;
+  disk_total_bytes: number;
+  disk_used_bytes: number;
+  disk_avail_bytes: number;
+  disk_used_pct: number;
+  disk_has_quota: boolean;
+  active_services: number;
+  failed_services: number;
+  total_services: number;
+  net_stats: NetStats;
+  processes: SimProcess[];
+  vfs_revision: number;
+}
+
 export type ReviewQuestionType =
   | 'multiple_choice'
   | 'command_identification'

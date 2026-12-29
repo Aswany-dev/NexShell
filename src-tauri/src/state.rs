@@ -2859,6 +2859,243 @@ impl AppState {
         .await
         .map_err(|e| e.to_string())
     }
+
+    // --- System Monitor API (Phase 6 — deterministic telemetry over shared simulation state) ---
+
+    pub fn get_system_monitor(&self, tab_id: &str) -> Result<SystemMonitorSnapshot, String> {
+        let session = self
+            .tabs
+            .get(tab_id)
+            .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+        let hostname = session.profile.hostname.clone();
+        let active_user = session.user.username.clone();
+        let is_root = session.user.is_root();
+
+        let mut processes = self.shared_processes.processes.clone();
+        processes.sort_by(|a, b| {
+            b.cpu
+                .partial_cmp(&a.cpu)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.pid.cmp(&b.pid))
+        });
+
+        let cpu_total_pct = processes.iter().map(|p| p.cpu).sum::<f32>().min(100.0);
+        let cpu_user_pct = (cpu_total_pct * 0.78).min(100.0);
+        let cpu_sys_pct = (cpu_total_pct - cpu_user_pct).max(0.0);
+        let cpu_idle_pct = (100.0 - cpu_total_pct).max(0.0);
+
+        let running_count = processes.iter().filter(|p| p.stat.starts_with('R')).count();
+        let base_load = (cpu_total_pct / 25.0) + (running_count as f32 * 0.12);
+        let load_avg = [
+            ((base_load * 100.0).round() / 100.0),
+            (((base_load * 0.85 + 0.08) * 100.0).round() / 100.0),
+            (((base_load * 0.70 + 0.11) * 100.0).round() / 100.0),
+        ];
+
+        let mem_total_mb = 8000.0_f32;
+        let proc_rss_mb: f32 = processes.iter().map(|p| p.rss_kb as f32 / 1024.0).sum();
+        let mem_used_mb = (proc_rss_mb + 1280.0).min(mem_total_mb);
+        let mem_cached_mb = 1332.0_f32.min((mem_total_mb - mem_used_mb).max(0.0));
+        let mem_free_mb = (mem_total_mb - mem_used_mb - mem_cached_mb).max(0.0);
+        let swap_total_mb = 2048.0_f32;
+        let swap_used_mb = if mem_used_mb > 6400.0 {
+            (mem_used_mb - 6400.0).min(swap_total_mb)
+        } else {
+            0.0
+        };
+
+        let raw_vfs_used = self.shared_vfs.disk_usage("/", "/").unwrap_or(0);
+        let (disk_total_bytes, disk_used_bytes, disk_has_quota) =
+            if let Some(cap) = self.shared_vfs.max_bytes() {
+                (cap, raw_vfs_used.min(cap), true)
+            } else {
+                let total = 50_331_648_u64 * 1024;
+                let used = raw_vfs_used.saturating_add(4_200_000 * 1024).min(total);
+                (total, used, false)
+            };
+        let disk_avail_bytes = disk_total_bytes.saturating_sub(disk_used_bytes);
+        let disk_used_pct = if disk_total_bytes == 0 {
+            100.0
+        } else {
+            ((disk_used_bytes as f64 / disk_total_bytes as f64) * 100.0).min(100.0) as f32
+        };
+
+        let active_services = self
+            .shared_services
+            .units
+            .values()
+            .filter(|u| u.active)
+            .count();
+        let failed_services = self
+            .shared_services
+            .units
+            .values()
+            .filter(|u| u.failed)
+            .count();
+        let total_services = self.shared_services.units.len();
+
+        let uptime_secs = ((now_unix_secs() - self.shared_vfs.created_at).max(60) as u64) + 5220;
+
+        Ok(SystemMonitorSnapshot {
+            hostname,
+            active_user,
+            is_root,
+            uptime_secs,
+            cpu_total_pct,
+            cpu_user_pct,
+            cpu_sys_pct,
+            cpu_idle_pct,
+            load_avg,
+            mem_total_mb,
+            mem_used_mb,
+            mem_cached_mb,
+            mem_free_mb,
+            swap_total_mb,
+            swap_used_mb,
+            disk_total_bytes,
+            disk_used_bytes,
+            disk_avail_bytes,
+            disk_used_pct,
+            disk_has_quota,
+            active_services,
+            failed_services,
+            total_services,
+            net_stats: self.shared_processes.net_stats.clone(),
+            processes,
+            vfs_revision: self.vfs_revision,
+        })
+    }
+
+    pub fn monitor_kill_process(
+        &mut self,
+        tab_id: &str,
+        pid: u32,
+        signal: &str,
+    ) -> Result<SystemMonitorSnapshot, String> {
+        let sig_norm = match signal.to_ascii_uppercase().as_str() {
+            "SIGKILL" | "KILL" | "9" => "SIGKILL",
+            "SIGHUP" | "HUP" | "1" => "SIGHUP",
+            _ => "SIGTERM",
+        };
+        let (exit_code, stderr) = self.with_live_session(tab_id, |session| {
+            let arg = if sig_norm == "SIGKILL" { "-9" } else { "-15" };
+            let out = nexshell_shell::commands::proc::cmd_kill(
+                session,
+                &[arg.to_string(), pid.to_string()],
+            );
+            (out.exit_code, out.stderr)
+        })?;
+        if exit_code != 0 {
+            return Err(stderr.trim().to_string());
+        }
+        self.persist_shared_env();
+        self.get_system_monitor(tab_id)
+    }
+
+    pub fn monitor_renice_process(
+        &mut self,
+        tab_id: &str,
+        pid: u32,
+        nice: i8,
+    ) -> Result<SystemMonitorSnapshot, String> {
+        let (caller, is_root) = {
+            let session = self
+                .tabs
+                .get(tab_id)
+                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+            (session.user.username.clone(), session.user.is_root())
+        };
+        self.shared_processes
+            .renice_pid(pid, nice, &caller, is_root)?;
+        self.persist_shared_env();
+        self.get_system_monitor(tab_id)
+    }
+
+    pub fn monitor_spawn_workload(
+        &mut self,
+        tab_id: &str,
+        kind: &str,
+    ) -> Result<SystemMonitorSnapshot, String> {
+        let (caller, hostname) = {
+            let session = self
+                .tabs
+                .get(tab_id)
+                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+            (
+                session.user.username.clone(),
+                session.profile.hostname.clone(),
+            )
+        };
+        match kind {
+            "cpu" => {
+                let pid = self.shared_processes.spawn_detailed(
+                    &caller,
+                    "stress --cpu 1 --timeout 60s",
+                    1102,
+                    38.5,
+                    1.1,
+                    88_000,
+                    0,
+                    "pts/0",
+                    "R",
+                    None,
+                );
+                self.shared_services.log(
+                    &hostname,
+                    "systemd-journald.service",
+                    "info",
+                    &format!("Started simulated CPU workload (PID {}).", pid),
+                );
+            }
+            "mem" => {
+                let pid = self.shared_processes.spawn_detailed(
+                    &caller,
+                    "python3 /opt/apps/mem_cache.py",
+                    1102,
+                    6.4,
+                    6.2,
+                    512_000,
+                    0,
+                    "pts/0",
+                    "S",
+                    None,
+                );
+                self.shared_services.log(
+                    &hostname,
+                    "systemd-journald.service",
+                    "info",
+                    &format!("Started simulated memory worker (PID {}).", pid),
+                );
+            }
+            "io" => {
+                let payload = vec![b'X'; 512 * 1024];
+                let user = self
+                    .tabs
+                    .get(tab_id)
+                    .map(|s| s.user.clone())
+                    .unwrap_or_else(|| UserContext::regular(&caller, 1000, 1000, &[]));
+                let target = format!("/tmp/nexshell_io_bench_{}.dat", self.vfs_revision);
+                self.shared_vfs
+                    .write_file("/", &target, &payload, &user)
+                    .map_err(|e| format!("{}", e))?;
+                self.vfs_revision += 1;
+                self.shared_services.log(
+                    &hostname,
+                    "systemd-journald.service",
+                    "info",
+                    &format!("Wrote 512 KiB simulated I/O file {}", target),
+                );
+            }
+            "net" => {
+                self.with_live_session(tab_id, |session| {
+                    session.execute("ping -c 3 web-prod.local");
+                })?;
+            }
+            other => return Err(format!("Unknown workload kind '{}'", other)),
+        }
+        self.persist_shared_env();
+        self.get_system_monitor(tab_id)
+    }
 }
 
 fn is_valid_snapshot_id(id: &str) -> bool {
@@ -2967,6 +3204,36 @@ fn load_shared_env(
     let services = ServiceManager::default_for(&profile.hostname);
     let processes = ProcessTable::default_for(&profile.default_user, &profile.shell_name);
     (vfs, packages, services, processes)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemMonitorSnapshot {
+    pub hostname: String,
+    pub active_user: String,
+    pub is_root: bool,
+    pub uptime_secs: u64,
+    pub cpu_total_pct: f32,
+    pub cpu_user_pct: f32,
+    pub cpu_sys_pct: f32,
+    pub cpu_idle_pct: f32,
+    pub load_avg: [f32; 3],
+    pub mem_total_mb: f32,
+    pub mem_used_mb: f32,
+    pub mem_cached_mb: f32,
+    pub mem_free_mb: f32,
+    pub swap_total_mb: f32,
+    pub swap_used_mb: f32,
+    pub disk_total_bytes: u64,
+    pub disk_used_bytes: u64,
+    pub disk_avail_bytes: u64,
+    pub disk_used_pct: f32,
+    pub disk_has_quota: bool,
+    pub active_services: usize,
+    pub failed_services: usize,
+    pub total_services: usize,
+    pub net_stats: nexshell_shell::runtime::NetStats,
+    pub processes: Vec<nexshell_shell::runtime::SimProcess>,
+    pub vfs_revision: u64,
 }
 
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
@@ -3698,5 +3965,40 @@ add_ten "$1"
         let term_link = state.vfs_stat(&tab, "~/term_link").unwrap();
         assert!(term_link.is_symlink);
         assert!(!term_link.is_broken_symlink);
+    }
+
+    #[test]
+    fn system_monitor_shares_live_state_and_enforces_renice_rules() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        let base = state.get_system_monitor(&tab).unwrap();
+        let after_cpu = state.monitor_spawn_workload(&tab, "cpu").unwrap();
+        assert!(after_cpu.cpu_total_pct > base.cpu_total_pct + 30.0);
+        let ps_out = state.execute_command(&tab, "ps aux", false).unwrap();
+        assert!(ps_out.exec.stdout.contains("stress --cpu 1"));
+
+        let after_io = state.monitor_spawn_workload(&tab, "io").unwrap();
+        assert!(after_io.disk_used_bytes > after_cpu.disk_used_bytes);
+        assert!(after_io.vfs_revision > after_cpu.vfs_revision);
+
+        let after_net = state.monitor_spawn_workload(&tab, "net").unwrap();
+        assert!(after_net.net_stats.rx_bytes > after_io.net_stats.rx_bytes);
+        assert!(!after_net.net_stats.recent.is_empty());
+
+        assert!(state.monitor_renice_process(&tab, 1388, -5).is_err());
+        let after_nice = state.monitor_renice_process(&tab, 1388, 10).unwrap();
+        let worker = after_nice.processes.iter().find(|p| p.pid == 1388).unwrap();
+        assert_eq!(worker.nice, 10);
+
+        let nginx_pid = state.shared_services.units["nginx.service"]
+            .main_pid
+            .expect("nginx active");
+        let after_kill = state
+            .monitor_kill_process(&tab, nginx_pid, "SIGKILL")
+            .unwrap();
+        assert!(after_kill.failed_services >= 1);
+        assert!(state.shared_services.units["nginx.service"].failed);
     }
 }

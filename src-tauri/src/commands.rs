@@ -610,3 +610,46 @@ pub async fn check_for_updates(
 pub async fn apply_available_update(state: State<'_, SharedState>) -> Result<ApplyReport, String> {
     state.lock().await.apply_available_update().await
 }
+
+#[tauri::command]
+pub async fn get_system_monitor(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::SystemMonitorSnapshot, String> {
+    state.lock().await.get_system_monitor(&tab_id)
+}
+
+#[tauri::command]
+pub async fn monitor_kill_process(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    pid: u32,
+    signal: String,
+) -> Result<crate::state::SystemMonitorSnapshot, String> {
+    state
+        .lock()
+        .await
+        .monitor_kill_process(&tab_id, pid, &signal)
+}
+
+#[tauri::command]
+pub async fn monitor_renice_process(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    pid: u32,
+    nice: i8,
+) -> Result<crate::state::SystemMonitorSnapshot, String> {
+    state
+        .lock()
+        .await
+        .monitor_renice_process(&tab_id, pid, nice)
+}
+
+#[tauri::command]
+pub async fn monitor_spawn_workload(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    kind: String,
+) -> Result<crate::state::SystemMonitorSnapshot, String> {
+    state.lock().await.monitor_spawn_workload(&tab_id, &kind)
+}

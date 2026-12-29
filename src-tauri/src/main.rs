@@ -117,6 +117,10 @@ fn main() {
             commands::update_settings,
             commands::check_for_updates,
             commands::apply_available_update,
+            commands::get_system_monitor,
+            commands::monitor_kill_process,
+            commands::monitor_renice_process,
+            commands::monitor_spawn_workload,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

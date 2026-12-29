@@ -48,6 +48,48 @@ pub fn cmd_ps(session: &ShellSession, args: &[String]) -> CommandOutput {
     CommandOutput::ok(out)
 }
 
+pub fn sync_killed_service(
+    session: &mut ShellSession,
+    proc_info: &crate::runtime::SimProcess,
+    signal: &str,
+) {
+    let Some(unit_name) = proc_info.service_unit.clone() else {
+        return;
+    };
+    let is_main = session
+        .services
+        .units
+        .get(&unit_name)
+        .is_some_and(|u| u.main_pid == Some(proc_info.pid));
+    let any_remaining = session
+        .processes
+        .processes
+        .iter()
+        .any(|p| p.service_unit.as_deref() == Some(unit_name.as_str()));
+
+    if is_main {
+        session.processes.remove_service_processes(&unit_name);
+    }
+    if is_main || !any_remaining {
+        if let Some(u) = session.services.units.get_mut(&unit_name) {
+            u.active = false;
+            u.failed = true;
+            u.failed_reason = Some(format!("signal ({})", signal));
+            u.main_pid = None;
+            u.memory_mb = 0.0;
+        }
+        session.services.log(
+            &session.profile.hostname,
+            &unit_name,
+            "warning",
+            &format!(
+                "systemd[1]: {}: Main process PID {} exited via {}.",
+                unit_name, proc_info.pid, signal
+            ),
+        );
+    }
+}
+
 pub fn cmd_kill(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     if args.is_empty() {
         return CommandOutput::err(
@@ -87,6 +129,7 @@ pub fn cmd_kill(session: &mut ShellSession, args: &[String]) -> CommandOutput {
                         "info",
                         &msg,
                     );
+                    sync_killed_service(session, &proc_info, signal);
                 }
                 Err(e) => {
                     err.push_str(&format!("{}\n", e));
@@ -106,16 +149,38 @@ pub fn cmd_kill(session: &mut ShellSession, args: &[String]) -> CommandOutput {
 }
 
 pub fn cmd_pkill(session: &mut ShellSession, args: &[String]) -> CommandOutput {
-    let Some(pattern) = args.iter().find(|a| !a.starts_with('-')) else {
+    let mut signal = "SIGTERM";
+    let mut pattern: Option<&str> = None;
+    for a in args {
+        if let Some(sig) = a.strip_prefix('-') {
+            signal = match sig {
+                "9" | "KILL" | "SIGKILL" => "SIGKILL",
+                "15" | "TERM" | "SIGTERM" => "SIGTERM",
+                "1" | "HUP" | "SIGHUP" => "SIGHUP",
+                _ => signal,
+            };
+        } else {
+            pattern = Some(a.as_str());
+        }
+    }
+    let Some(pattern) = pattern else {
         return CommandOutput::err("pkill: no matching criteria specified\n", 2);
     };
     let pat = pattern.to_lowercase();
-    let before = session.processes.processes.len();
-    session
-        .processes
-        .processes
-        .retain(|p| p.pid == 1 || !p.command.to_lowercase().contains(&pat));
-    if session.processes.processes.len() < before {
+    let mut killed = Vec::new();
+    let mut kept = Vec::with_capacity(session.processes.processes.len());
+    for p in session.processes.processes.drain(..) {
+        if p.pid != 1 && p.command.to_lowercase().contains(&pat) {
+            killed.push(p);
+        } else {
+            kept.push(p);
+        }
+    }
+    session.processes.processes = kept;
+    if !killed.is_empty() {
+        for p in &killed {
+            sync_killed_service(session, p, signal);
+        }
         CommandOutput::ok_empty()
     } else {
         CommandOutput::err("", 1)
@@ -123,19 +188,190 @@ pub fn cmd_pkill(session: &mut ShellSession, args: &[String]) -> CommandOutput {
 }
 
 pub fn cmd_top(session: &ShellSession) -> CommandOutput {
+    let total_cpu: f32 = session
+        .processes
+        .processes
+        .iter()
+        .map(|p| p.cpu)
+        .sum::<f32>()
+        .min(100.0);
+    let user_cpu = (total_cpu * 0.78).min(100.0);
+    let sys_cpu = (total_cpu - user_cpu).max(0.0);
+    let idle_cpu = (100.0 - total_cpu).max(0.0);
+    let total_rss_mb: f32 = session
+        .processes
+        .processes
+        .iter()
+        .map(|p| p.rss_kb as f32 / 1024.0)
+        .sum();
+    let mem_used_mb = (total_rss_mb + 1280.0).min(8000.0);
+    let mem_cache_mb = 1332.0_f32;
+    let mem_free_mb = (8000.0 - mem_used_mb - mem_cache_mb).max(0.0);
+    let running = session
+        .processes
+        .processes
+        .iter()
+        .filter(|p| p.stat.starts_with('R'))
+        .count()
+        .max(1);
+    let sleeping = session.processes.processes.len().saturating_sub(running);
+
     let mut out = format!(
-        "top - NexShell Simulated System Monitor ({})\nTasks: {} total,   1 running, {} sleeping\n%Cpu(s):  2.4 us,  0.8 sy, 96.8 id\nMiB Mem :   8000.0 total,   5188.0 free,   1480.0 used,   1332.0 buff/cache\n\n  PID USER      %CPU %MEM     TIME+ COMMAND\n",
+        "top - NexShell Simulated System Monitor ({})\nTasks: {} total, {:>3} running, {} sleeping\n%Cpu(s): {:>4.1} us, {:>4.1} sy, {:>4.1} id\nMiB Mem :   8000.0 total, {:>8.1} free, {:>8.1} used, {:>8.1} buff/cache\n\n  PID USER      NI  %CPU %MEM     TIME+ COMMAND\n",
         session.profile.hostname,
         session.processes.processes.len(),
-        session.processes.processes.len().saturating_sub(1)
+        running,
+        sleeping,
+        user_cpu,
+        sys_cpu,
+        idle_cpu,
+        mem_free_mb,
+        mem_used_mb,
+        mem_cache_mb
     );
     for p in &session.processes.processes {
         out.push_str(&format!(
-            "{:>5} {:<8} {:>5.1} {:>4.1} {:>9} {}\n",
-            p.pid, p.user, p.cpu, p.mem, p.time, p.command
+            "{:>5} {:<8} {:>3} {:>5.1} {:>4.1} {:>9} {}\n",
+            p.pid, p.user, p.nice, p.cpu, p.mem, p.time, p.command
         ));
     }
     CommandOutput::ok(out)
+}
+
+pub fn cmd_nice(
+    session: &mut ShellSession,
+    args: &[String],
+    stdin: &str,
+    depth: usize,
+) -> CommandOutput {
+    if args.is_empty() {
+        return CommandOutput::ok("0\n");
+    }
+    let mut adj: i8 = 10;
+    let mut idx = 0;
+    if args[0] == "-n" || args[0] == "--adjustment" {
+        let Some(val) = args.get(1) else {
+            return CommandOutput::err("nice: option requires an argument -- 'n'\n", 125);
+        };
+        adj = match val.parse::<i8>() {
+            Ok(n) => n.clamp(-20, 19),
+            Err(_) => {
+                return CommandOutput::err(format!("nice: invalid adjustment '{}'\n", val), 125)
+            }
+        };
+        idx = 2;
+    } else if let Some(rest) = args[0].strip_prefix("--adjustment=") {
+        adj = match rest.parse::<i8>() {
+            Ok(n) => n.clamp(-20, 19),
+            Err(_) => {
+                return CommandOutput::err(format!("nice: invalid adjustment '{}'\n", rest), 125)
+            }
+        };
+        idx = 1;
+    } else if args[0].starts_with('-') && args[0].len() > 1 {
+        if let Ok(n) = args[0][1..].parse::<i8>() {
+            adj = n.clamp(-20, 19);
+            idx = 1;
+        }
+    }
+    if idx >= args.len() {
+        return CommandOutput::ok(format!("{}\n", adj));
+    }
+    if adj < 0 && !session.user.is_root() {
+        return CommandOutput::err(
+            "nice: cannot set niceness: Permission denied (root required for negative nice)\n",
+            125,
+        );
+    }
+    let cmd_name = args[idx].clone();
+    let cmd_args = args[idx + 1..].to_vec();
+    let before_next = session.processes.next_pid;
+    let out = crate::commands::dispatch_command(session, &cmd_name, &cmd_args, stdin, depth + 1);
+    for p in &mut session.processes.processes {
+        if p.pid >= before_next {
+            p.nice = adj;
+        }
+    }
+    out
+}
+
+pub fn cmd_renice(session: &mut ShellSession, args: &[String]) -> CommandOutput {
+    if args.is_empty() {
+        return CommandOutput::err("renice: usage: renice [-n] priority [-p] pid ...\n", 1);
+    }
+    let mut i = 0;
+    let mut priority: Option<i8> = None;
+    let mut pids = Vec::new();
+    while i < args.len() {
+        match args[i].as_str() {
+            "-n" => {
+                let Some(v) = args.get(i + 1) else {
+                    return CommandOutput::err("renice: option requires an argument -- 'n'\n", 1);
+                };
+                match v.parse::<i8>() {
+                    Ok(n) => priority = Some(n),
+                    Err(_) => {
+                        return CommandOutput::err(
+                            format!("renice: invalid integer argument: '{}'\n", v),
+                            1,
+                        );
+                    }
+                }
+                i += 2;
+            }
+            "-p" => {
+                i += 1;
+            }
+            other if priority.is_none() => {
+                match other.parse::<i8>() {
+                    Ok(n) => priority = Some(n),
+                    Err(_) => {
+                        return CommandOutput::err(
+                            format!("renice: invalid integer argument: '{}'\n", other),
+                            1,
+                        );
+                    }
+                }
+                i += 1;
+            }
+            other => {
+                pids.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+    let Some(prio) = priority else {
+        return CommandOutput::err("renice: missing priority\n", 1);
+    };
+    if pids.is_empty() {
+        return CommandOutput::err("renice: not enough arguments\n", 1);
+    }
+    let mut out = String::new();
+    let mut err = String::new();
+    let mut code = 0;
+    let caller = session.user.username.clone();
+    let is_root = session.user.is_root();
+    for ps in pids {
+        match ps.parse::<u32>() {
+            Ok(pid) => match session.processes.renice_pid(pid, prio, &caller, is_root) {
+                Ok((old, new)) => {
+                    out.push_str(&format!(
+                        "{} (process ID) old priority {}, new priority {}\n",
+                        pid, old, new
+                    ));
+                }
+                Err(e) => {
+                    err.push_str(&format!("{}\n", e));
+                    code = 1;
+                }
+            },
+            Err(_) => {
+                err.push_str(&format!("renice: invalid PID '{}'\n", ps));
+                code = 1;
+            }
+        }
+    }
+    CommandOutput::mixed(out, err, code)
 }
 
 pub fn cmd_free(args: &[String]) -> CommandOutput {

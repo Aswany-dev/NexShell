@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import {
+  Activity,
   ArrowRight,
   BookOpen,
   Cpu,
@@ -43,8 +44,8 @@ interface Props {
 
 interface LauncherTile {
   id: string;
-  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileSettings';
-  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileSettingsDesc';
+  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileMonitor' | 'imm.tileSettings';
+  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileMonitorDesc' | 'imm.tileSettingsDesc';
   shortcut: string;
   icon: React.FC<{ size?: number; strokeWidth?: number }>;
   tone: 'accent' | 'cyan' | 'amber' | 'neutral';
@@ -151,6 +152,16 @@ export const ImmersiveLauncher: React.FC<Props> = ({
       tone: 'cyan',
       meta: activeDistro.name,
       action: () => onOpenView('distros'),
+    },
+    {
+      id: 'monitor',
+      titleKey: 'imm.tileMonitor',
+      descKey: 'imm.tileMonitorDesc',
+      shortcut: 'Ctrl+8',
+      icon: Activity,
+      tone: 'accent',
+      meta: 'Live Sim',
+      action: () => onOpenView('monitor'),
     },
     {
       id: 'settings',

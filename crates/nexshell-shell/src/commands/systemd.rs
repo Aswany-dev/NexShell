@@ -68,22 +68,26 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
             CommandOutput::mixed(state.0, "", state.1)
         }
         "start" | "restart" => {
-            let Some(u) = session.services.units.get_mut(&unit_name) else {
+            if !session.services.units.contains_key(&unit_name) {
                 return CommandOutput::err(
                     format!("Failed to {} {}: Unit not found.\n", action, unit_name),
                     5,
                 );
+            }
+            let (main_pid, mem_mb) = spawn_service_procs(session, &unit_name);
+            let desc = {
+                let u = session
+                    .services
+                    .units
+                    .get_mut(&unit_name)
+                    .expect("unit exists");
+                u.active = true;
+                u.failed = false;
+                u.failed_reason = None;
+                u.main_pid = Some(main_pid);
+                u.memory_mb = mem_mb;
+                u.description.clone()
             };
-            u.active = true;
-            u.failed = false;
-            u.failed_reason = None;
-            if u.main_pid.is_none() {
-                u.main_pid = Some(1400);
-            }
-            if u.memory_mb < 1.0 {
-                u.memory_mb = 18.4;
-            }
-            let desc = u.description.clone();
             session.services.log(
                 &hostname,
                 &unit_name,
@@ -113,6 +117,7 @@ pub fn cmd_systemctl(session: &mut ShellSession, args: &[String]) -> CommandOutp
             u.failed_reason = None;
             u.main_pid = None;
             u.memory_mb = 0.0;
+            session.processes.remove_service_processes(&unit_name);
             session.services.log(
                 &hostname,
                 &unit_name,
@@ -240,4 +245,128 @@ pub fn cmd_journalctl(session: &ShellSession, args: &[String]) -> CommandOutput 
         }
     }
     CommandOutput::ok(out)
+}
+
+pub fn spawn_service_procs(session: &mut ShellSession, unit_name: &str) -> (u32, f32) {
+    session.processes.remove_service_processes(unit_name);
+    match unit_name {
+        "nginx.service" => {
+            let master = session.processes.spawn_detailed(
+                "root",
+                "nginx: master process /usr/sbin/nginx",
+                1,
+                0.2,
+                0.2,
+                14800,
+                0,
+                "?",
+                "Ss",
+                Some(unit_name),
+            );
+            let _worker = session.processes.spawn_detailed(
+                "www-data",
+                "nginx: worker process",
+                master,
+                0.4,
+                0.4,
+                28400,
+                0,
+                "?",
+                "S",
+                Some(unit_name),
+            );
+            (master, 27.8)
+        }
+        "ssh.service" => {
+            let pid = session.processes.spawn_detailed(
+                "root",
+                "sshd: /usr/sbin/sshd -D [listener]",
+                1,
+                0.0,
+                0.1,
+                9120,
+                0,
+                "?",
+                "Ss",
+                Some(unit_name),
+            );
+            (pid, 8.9)
+        }
+        "cron.service" => {
+            let pid = session.processes.spawn_detailed(
+                "root",
+                "/usr/sbin/cron -f",
+                1,
+                0.0,
+                0.1,
+                4120,
+                0,
+                "?",
+                "Ss",
+                Some(unit_name),
+            );
+            (pid, 4.0)
+        }
+        "systemd-journald.service" => {
+            let pid = session.processes.spawn_detailed(
+                "root",
+                "/lib/systemd/systemd-journald",
+                1,
+                0.0,
+                0.3,
+                24120,
+                0,
+                "?",
+                "Ss",
+                Some(unit_name),
+            );
+            (pid, 23.5)
+        }
+        "postgresql.service" => {
+            let pid = session.processes.spawn_detailed(
+                "postgres",
+                "/usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql/16/main",
+                1,
+                0.6,
+                1.2,
+                98304,
+                0,
+                "?",
+                "Ss",
+                Some(unit_name),
+            );
+            (pid, 96.0)
+        }
+        "docker.service" => {
+            let pid = session.processes.spawn_detailed(
+                "root",
+                "/usr/bin/dockerd -H fd://",
+                1,
+                0.5,
+                0.9,
+                73728,
+                0,
+                "?",
+                "Ssl",
+                Some(unit_name),
+            );
+            (pid, 72.0)
+        }
+        other => {
+            let base = other.trim_end_matches(".service");
+            let pid = session.processes.spawn_detailed(
+                "root",
+                &format!("/usr/sbin/{}", base),
+                1,
+                0.1,
+                0.2,
+                18840,
+                0,
+                "?",
+                "Ss",
+                Some(other),
+            );
+            (pid, 18.4)
+        }
+    }
 }

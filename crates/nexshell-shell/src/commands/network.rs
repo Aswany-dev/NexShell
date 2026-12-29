@@ -85,12 +85,19 @@ pub fn cmd_curl(session: &mut ShellSession, args: &[String]) -> CommandOutput {
         {
             return CommandOutput::err(format!("curl: {}\n", e), 23);
         }
+        session
+            .processes
+            .record_net_activity("curl", &target_url, body.len() as u64 + 180, 128);
         return CommandOutput::ok(format!(
             "Saved simulated response ({} bytes) to {}\n",
             body.len(),
             f
         ));
     }
+
+    session
+        .processes
+        .record_net_activity("curl", &target_url, body.len() as u64 + 180, 128);
 
     if head_only {
         CommandOutput::ok(headers)
@@ -152,6 +159,9 @@ pub fn cmd_wget(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     {
         return CommandOutput::err(format!("wget: {}\n", e), 1);
     }
+    session
+        .processes
+        .record_net_activity("wget", &u, payload.len() as u64 + 240, 140);
     if quiet {
         CommandOutput::ok_empty()
     } else {
@@ -163,7 +173,7 @@ pub fn cmd_wget(session: &mut ShellSession, args: &[String]) -> CommandOutput {
 }
 
 /// Simulated `ssh` connecting to predefined benign lab hosts.
-pub fn cmd_ssh(session: &ShellSession, args: &[String]) -> CommandOutput {
+pub fn cmd_ssh(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let Some(target) = args.iter().find(|a| !a.starts_with('-')) else {
         return CommandOutput::err("usage: ssh user@hostname [command]\nAvailable lab hosts: web-prod.local, db-internal.local\n", 255);
     };
@@ -180,13 +190,16 @@ pub fn cmd_ssh(session: &ShellSession, args: &[String]) -> CommandOutput {
             255,
         );
     };
+    session
+        .processes
+        .record_net_activity("ssh", info.hostname, 1240, 640);
     CommandOutput::ok(format!(
         "Simulated SSH connection authenticated as '{}@{}' ({})\nBanner: {}\nNote: NexShell does not open real network SSH connections. Try 'cat /etc/hosts' to view lab hosts.\n",
         user, info.hostname, info.ip, info.banner
     ))
 }
 
-pub fn cmd_ping(args: &[String]) -> CommandOutput {
+pub fn cmd_ping(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let mut count = 4usize;
     let mut host = None;
     let mut i = 0;
@@ -227,6 +240,10 @@ pub fn cmd_ping(args: &[String]) -> CommandOutput {
         "\n--- {} ping statistics ---\n{} packets transmitted, {} received, 0% packet loss, simulated RTT avg 0.51 ms\n",
         target, count, count
     ));
+    let bytes = (count as u64) * 84;
+    session
+        .processes
+        .record_net_activity("ping", target, bytes, bytes);
     CommandOutput::ok(out)
 }
 
@@ -285,7 +302,7 @@ pub fn cmd_ss(session: &ShellSession, _args: &[String]) -> CommandOutput {
     CommandOutput::ok(out)
 }
 
-pub fn cmd_dig(args: &[String]) -> CommandOutput {
+pub fn cmd_dig(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let domain = args
         .iter()
         .find(|a| !a.starts_with('-'))
@@ -294,17 +311,21 @@ pub fn cmd_dig(args: &[String]) -> CommandOutput {
     let ip = find_lab_host(domain)
         .map(|h| h.ip)
         .unwrap_or("93.184.216.34");
+    session.processes.record_net_activity("dig", domain, 96, 64);
     CommandOutput::ok(format!(
         "; <<>> NexShell simulated dig <<>> {}\n;; ANSWER SECTION:\n{}.\t\t300\tIN\tA\t{}\n;; Query time: 2 msec (simulated)\n",
         domain, domain, ip
     ))
 }
 
-pub fn cmd_nslookup(args: &[String]) -> CommandOutput {
+pub fn cmd_nslookup(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let domain = args.first().map(String::as_str).unwrap_or("web-prod.local");
     let ip = find_lab_host(domain)
         .map(|h| h.ip)
         .unwrap_or("93.184.216.34");
+    session
+        .processes
+        .record_net_activity("nslookup", domain, 88, 60);
     CommandOutput::ok(format!(
         "Server:\t\t10.10.0.1 (simulated)\nAddress:\t10.10.0.1#53\n\nName:\t{}\nAddress: {}\n",
         domain, ip
@@ -312,7 +333,7 @@ pub fn cmd_nslookup(args: &[String]) -> CommandOutput {
 }
 
 /// Strictly benign educational port-inspector over predefined local lab hosts only.
-pub fn cmd_nmap(args: &[String]) -> CommandOutput {
+pub fn cmd_nmap(session: &mut ShellSession, args: &[String]) -> CommandOutput {
     let Some(target) = args.iter().find(|a| !a.starts_with('-')) else {
         let hosts: Vec<&str> = lab_hosts().iter().map(|h| h.hostname).collect();
         return CommandOutput::err(
@@ -345,5 +366,8 @@ pub fn cmd_nmap(args: &[String]) -> CommandOutput {
         ));
     }
     out.push_str("Nmap done: 1 simulated lab host scanned.\n");
+    session
+        .processes
+        .record_net_activity("nmap", host.hostname, 512, 320);
     CommandOutput::ok(out)
 }

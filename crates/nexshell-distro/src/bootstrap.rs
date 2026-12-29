@@ -416,6 +416,8 @@ pub fn build_initial_vfs(profile: &DistroProfile) -> Vfs {
         "chown",
         "ps",
         "kill",
+        "nice",
+        "renice",
         "df",
         "du",
         "tar",

@@ -21,6 +21,7 @@ import type {
   ReviewSubmissionResult,
   SkillTreeSnapshot,
   SnapshotMeta,
+  SystemMonitorSnapshot,
   TabSnapshot,
   UpdateCheckResponse,
   VfsDirListing,
@@ -180,4 +181,12 @@ export const api = {
     call<WindowFullscreenReport>('set_immersive_fullscreen', { enabled }),
   getWindowFullscreenState: () =>
     call<WindowFullscreenReport>('get_window_fullscreen_state'),
+  getSystemMonitor: (tabId: string) =>
+    call<SystemMonitorSnapshot>('get_system_monitor', { tabId }),
+  monitorKillProcess: (tabId: string, pid: number, signal: string) =>
+    call<SystemMonitorSnapshot>('monitor_kill_process', { tabId, pid, signal }),
+  monitorReniceProcess: (tabId: string, pid: number, nice: number) =>
+    call<SystemMonitorSnapshot>('monitor_renice_process', { tabId, pid, nice }),
+  monitorSpawnWorkload: (tabId: string, kind: string) =>
+    call<SystemMonitorSnapshot>('monitor_spawn_workload', { tabId, kind }),
 };

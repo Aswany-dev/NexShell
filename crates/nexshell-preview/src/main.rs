@@ -532,6 +532,34 @@ async fn main() {
                     "message": null
                 }))
             }
+            "get_system_monitor" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_system_monitor(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "monitor_kill_process" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let pid = args.get("pid").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let signal = args
+                    .get("signal")
+                    .and_then(Value::as_str)
+                    .unwrap_or("SIGTERM");
+                app.monitor_kill_process(tid, pid, signal)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "monitor_renice_process" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let pid = args.get("pid").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let nice = args.get("nice").and_then(Value::as_i64).unwrap_or(0) as i8;
+                app.monitor_renice_process(tid, pid, nice)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "monitor_spawn_workload" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let kind = args.get("kind").and_then(Value::as_str).unwrap_or("cpu");
+                app.monitor_spawn_workload(tid, kind)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

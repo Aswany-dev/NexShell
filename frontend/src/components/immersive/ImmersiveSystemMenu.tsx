@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  Activity,
   BookOpen,
   FileCode2,
   Globe,
@@ -59,6 +60,7 @@ const MENU_VIEWS: {
   { id: 'terminal', labelKey: 'imm.navTerminal', shortcut: 'Ctrl+1', icon: Terminal },
   { id: 'academy', labelKey: 'imm.navAcademy', shortcut: 'Ctrl+2', icon: GraduationCap },
   { id: 'playground', labelKey: 'imm.navScripts', shortcut: 'Ctrl+7', icon: FileCode2 },
+  { id: 'monitor', labelKey: 'nav.monitor', shortcut: 'Ctrl+8', icon: Activity },
   { id: 'commands', labelKey: 'imm.navManual', shortcut: 'Ctrl+3', icon: BookOpen },
   { id: 'progress', labelKey: 'imm.tileProgress', shortcut: 'Ctrl+4', icon: Trophy },
   { id: 'distros', labelKey: 'imm.tileDistros', shortcut: 'Ctrl+5', icon: Layers },

@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import {
+  Activity,
   BookOpen,
   FileCode2,
   GraduationCap,
@@ -24,7 +25,8 @@ export type NavView =
   | 'progress'
   | 'distros'
   | 'settings'
-  | 'playground';
+  | 'playground'
+  | 'monitor';
 
 interface Props {
   active: NavView;
@@ -45,6 +47,7 @@ const PRIMARY_ITEMS: NavItemDef[] = [
   { id: 'terminal', labelKey: 'nav.terminal', shortcut: 'Ctrl+1', icon: Terminal },
   { id: 'academy', labelKey: 'nav.academy', shortcut: 'Ctrl+2', icon: GraduationCap },
   { id: 'playground', labelKey: 'nav.playground', shortcut: 'Ctrl+7', icon: FileCode2 },
+  { id: 'monitor', labelKey: 'nav.monitor', shortcut: 'Ctrl+8', icon: Activity },
 ];
 
 const REFERENCE_ITEMS: NavItemDef[] = [

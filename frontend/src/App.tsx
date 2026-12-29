@@ -70,6 +70,11 @@ const BashPlaygroundView = lazy(() =>
     default: m.BashPlaygroundView,
   })),
 );
+const SystemMonitorView = lazy(() =>
+  import('./components/monitor/SystemMonitorView').then((m) => ({
+    default: m.SystemMonitorView,
+  })),
+);
 const UpdateModal = lazy(() =>
   import('./components/updater/UpdateModal').then((m) => ({ default: m.UpdateModal })),
 );
@@ -577,6 +582,7 @@ export default function App() {
           '5': 'distros',
           '6': 'settings',
           '7': 'playground',
+          '8': 'monitor',
         };
         if (map[e.key]) {
           e.preventDefault();
@@ -1592,6 +1598,21 @@ export default function App() {
                             void refreshProgress();
                           }}
                           onOpenInTerminal={(cmd) => {
+                            setPrefillCommand(cmd);
+                            setView('terminal');
+                          }}
+                          notify={notify}
+                        />
+                      </Suspense>
+                    )}
+
+                    {view === 'monitor' && focusedTab && (
+                      <Suspense fallback={suspenseFallback}>
+                        <SystemMonitorView
+                          tabId={focusedTab.id}
+                          vfsRevision={vfsRevision}
+                          onVfsMutated={(rev) => setVfsRevision(rev)}
+                          onTryCommand={(cmd) => {
                             setPrefillCommand(cmd);
                             setView('terminal');
                           }}

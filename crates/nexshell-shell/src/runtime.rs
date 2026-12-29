@@ -18,18 +18,44 @@ pub struct SimProcess {
     pub start: String,
     pub time: String,
     pub command: String,
+    #[serde(default)]
+    pub nice: i8,
+    #[serde(default)]
+    pub service_unit: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetActivityRecord {
+    pub timestamp: String,
+    pub tool: String,
+    pub target: String,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NetStats {
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    pub rx_packets: u64,
+    pub tx_packets: u64,
+    #[serde(default)]
+    pub recent: Vec<NetActivityRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessTable {
     pub next_pid: u32,
     pub processes: Vec<SimProcess>,
+    #[serde(default)]
+    pub net_stats: NetStats,
 }
 
 impl ProcessTable {
     pub fn default_for(user: &str, shell: &str) -> Self {
         Self {
             next_pid: 1450,
+            net_stats: NetStats::default(),
             processes: vec![
                 SimProcess {
                     pid: 1,
@@ -44,6 +70,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:03".into(),
                     command: "/sbin/init splash".into(),
+                    nice: 0,
+                    service_unit: None,
                 },
                 SimProcess {
                     pid: 245,
@@ -58,6 +86,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:01".into(),
                     command: "/lib/systemd/systemd-journald".into(),
+                    nice: 0,
+                    service_unit: Some("systemd-journald.service".into()),
                 },
                 SimProcess {
                     pid: 412,
@@ -72,6 +102,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:00".into(),
                     command: "sshd: /usr/sbin/sshd -D [listener]".into(),
+                    nice: 0,
+                    service_unit: Some("ssh.service".into()),
                 },
                 SimProcess {
                     pid: 518,
@@ -86,6 +118,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:00".into(),
                     command: "nginx: master process /usr/sbin/nginx".into(),
+                    nice: 0,
+                    service_unit: Some("nginx.service".into()),
                 },
                 SimProcess {
                     pid: 519,
@@ -100,6 +134,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:02".into(),
                     command: "nginx: worker process".into(),
+                    nice: 0,
+                    service_unit: Some("nginx.service".into()),
                 },
                 SimProcess {
                     pid: 620,
@@ -114,6 +150,8 @@ impl ProcessTable {
                     start: "09:00".into(),
                     time: "0:00".into(),
                     command: "/usr/sbin/cron -f".into(),
+                    nice: 0,
+                    service_unit: Some("cron.service".into()),
                 },
                 SimProcess {
                     pid: 1102,
@@ -128,6 +166,8 @@ impl ProcessTable {
                     start: "09:10".into(),
                     time: "0:01".into(),
                     command: format!("-{}", shell),
+                    nice: 0,
+                    service_unit: None,
                 },
                 SimProcess {
                     pid: 1388,
@@ -142,6 +182,8 @@ impl ProcessTable {
                     start: "09:15".into(),
                     time: "0:04".into(),
                     command: "python3 /opt/apps/worker.py".into(),
+                    nice: 0,
+                    service_unit: None,
                 },
             ],
         }
@@ -150,6 +192,23 @@ impl ProcessTable {
     pub const MAX_PROCESSES: usize = 256;
 
     pub fn spawn(&mut self, user: &str, command: &str) -> u32 {
+        self.spawn_detailed(user, command, 1102, 0.5, 0.3, 12000, 0, "pts/0", "S", None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_detailed(
+        &mut self,
+        user: &str,
+        command: &str,
+        ppid: u32,
+        cpu: f32,
+        mem: f32,
+        rss_kb: u32,
+        nice: i8,
+        tty: &str,
+        stat: &str,
+        service_unit: Option<&str>,
+    ) -> u32 {
         if self.processes.len() >= Self::MAX_PROCESSES {
             if let Some(pos) = self.processes.iter().position(|p| p.pid >= 1450) {
                 self.processes.remove(pos);
@@ -159,21 +218,108 @@ impl ProcessTable {
         }
         let pid = self.next_pid;
         self.next_pid += 1;
+        let clamped_nice = nice.clamp(-20, 19);
+        let eff_stat = if clamped_nice < 0 && !stat.contains('<') {
+            format!("{}<", stat)
+        } else if clamped_nice > 0 && !stat.contains('N') {
+            format!("{}N", stat)
+        } else {
+            stat.to_string()
+        };
         self.processes.push(SimProcess {
             pid,
-            ppid: 1102,
+            ppid,
             user: user.into(),
-            cpu: 0.5,
-            mem: 0.3,
-            vsz_kb: 32000,
-            rss_kb: 12000,
-            tty: "pts/0".into(),
-            stat: "S".into(),
+            cpu,
+            mem,
+            vsz_kb: rss_kb.saturating_mul(2).max(16384),
+            rss_kb,
+            tty: tty.into(),
+            stat: eff_stat,
             start: Utc::now().format("%H:%M").to_string(),
             time: "0:00".into(),
             command: command.into(),
+            nice: clamped_nice,
+            service_unit: service_unit.map(str::to_string),
         });
         pid
+    }
+
+    pub fn remove_service_processes(&mut self, unit: &str) -> Vec<SimProcess> {
+        let mut removed = Vec::new();
+        let mut kept = Vec::with_capacity(self.processes.len());
+        for p in self.processes.drain(..) {
+            if p.service_unit.as_deref() == Some(unit) {
+                removed.push(p);
+            } else {
+                kept.push(p);
+            }
+        }
+        self.processes = kept;
+        removed
+    }
+
+    pub fn renice_pid(
+        &mut self,
+        pid: u32,
+        nice: i8,
+        caller_user: &str,
+        is_root: bool,
+    ) -> Result<(i8, i8), String> {
+        let target_nice = nice.clamp(-20, 19);
+        if target_nice < 0 && !is_root {
+            return Err(format!(
+                "renice: failed to set priority for {} (process ID): Permission denied (root required for negative nice)",
+                pid
+            ));
+        }
+        let Some(p) = self.processes.iter_mut().find(|p| p.pid == pid) else {
+            return Err(format!(
+                "renice: failed to get priority for {} (process ID): No such process",
+                pid
+            ));
+        };
+        if !is_root && p.user != caller_user {
+            return Err(format!(
+                "renice: failed to set priority for {} (process ID): Operation not permitted",
+                pid
+            ));
+        }
+        let old = p.nice;
+        p.nice = target_nice;
+        let base_stat: String = p.stat.chars().filter(|c| *c != '<' && *c != 'N').collect();
+        p.stat = if target_nice < 0 {
+            format!("{}<", base_stat)
+        } else if target_nice > 0 {
+            format!("{}N", base_stat)
+        } else {
+            base_stat
+        };
+        Ok((old, target_nice))
+    }
+
+    pub fn record_net_activity(&mut self, tool: &str, target: &str, rx_bytes: u64, tx_bytes: u64) {
+        self.net_stats.rx_bytes = self.net_stats.rx_bytes.saturating_add(rx_bytes);
+        self.net_stats.tx_bytes = self.net_stats.tx_bytes.saturating_add(tx_bytes);
+        self.net_stats.rx_packets = self
+            .net_stats
+            .rx_packets
+            .saturating_add((rx_bytes / 512).max(1));
+        self.net_stats.tx_packets = self
+            .net_stats
+            .tx_packets
+            .saturating_add((tx_bytes / 512).max(1));
+        self.net_stats.recent.push(NetActivityRecord {
+            timestamp: Utc::now().format("%H:%M:%S").to_string(),
+            tool: tool.to_string(),
+            target: target.to_string(),
+            rx_bytes,
+            tx_bytes,
+        });
+        if self.net_stats.recent.len() > 30 {
+            let drain = self.net_stats.recent.len() - 30;
+            self.net_stats.recent.drain(0..drain);
+        }
     }
 
     pub fn kill_pid(&mut self, pid: u32) -> Result<SimProcess, String> {

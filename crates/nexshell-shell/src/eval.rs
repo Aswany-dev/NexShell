@@ -340,8 +340,35 @@ pub fn eval_list(
         }
 
         if item.op == ListOp::Background {
-            let cmd_label = "background job".to_string();
-            let pid = session.processes.spawn(&session.user.username, &cmd_label);
+            let (bg_cmd, bg_args) = item
+                .pipeline
+                .commands
+                .first()
+                .map(preview_ast_command)
+                .unwrap_or_else(|| ("background job".to_string(), Vec::new()));
+            let cmd_label = if bg_args.is_empty() {
+                bg_cmd.clone()
+            } else {
+                format!("{} {}", bg_cmd, bg_args.join(" "))
+            };
+            let (cpu, mem, rss_kb, stat) = match bg_cmd.as_str() {
+                "yes" | "stress" | "dd" | "sha256sum" | "gzip" => (38.5, 1.4, 112_000, "R"),
+                "python3" | "node" | "bash" | "sh" => (14.2, 1.2, 96_000, "R"),
+                "sleep" => (0.1, 0.1, 4_200, "S"),
+                _ => (1.5, 0.4, 18_000, "S"),
+            };
+            let pid = session.processes.spawn_detailed(
+                &session.user.username,
+                &cmd_label,
+                1102,
+                cpu,
+                mem,
+                rss_kb,
+                0,
+                "pts/0",
+                stat,
+                None,
+            );
             let msg = format!("[1] {}\n", pid);
             let _ = push_capped(&mut out_all, &msg);
             last_code = 0;
@@ -351,12 +378,6 @@ pub fn eval_list(
                 && session.exec_trace_enabled
                 && session.exec_trace_pipelines.len() < MAX_EXEC_TRACE_PIPELINES
             {
-                let (bg_cmd, bg_args) = item
-                    .pipeline
-                    .commands
-                    .first()
-                    .map(preview_ast_command)
-                    .unwrap_or_else(|| (cmd_label.clone(), Vec::new()));
                 let ppid = session
                     .processes
                     .processes
