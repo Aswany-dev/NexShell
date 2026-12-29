@@ -23,6 +23,7 @@ import type {
   SnapshotMeta,
   SystemMonitorSnapshot,
   TabSnapshot,
+  TerminalWorkspaceDef,
   UpdateCheckResponse,
   VfsDirListing,
   VfsFilePreview,
@@ -63,10 +64,19 @@ async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise
 export const api = {
   getBootstrapState: () => call<BootstrapState>('get_bootstrap_state'),
   createTab: () => call<TabSnapshot>('create_tab'),
+  duplicateTab: (tabId: string) => call<TabSnapshot>('duplicate_tab', { tabId }),
   closeTab: (tabId: string) => call<TabSnapshot[]>('close_tab', { tabId }),
   renameTab: (tabId: string, title: string) => call<TabSnapshot>('rename_tab', { tabId, title }),
   saveWorkspaceLayout: (layout: WorkspaceLayout) =>
     call<WorkspaceLayout>('save_workspace_layout', { layout }),
+  createWorkspace: (name: string | null = null) =>
+    call<BootstrapState>('create_workspace', { name }),
+  switchWorkspace: (workspaceId: string) =>
+    call<BootstrapState>('switch_workspace', { workspaceId }),
+  renameWorkspace: (workspaceId: string, name: string) =>
+    call<TerminalWorkspaceDef[]>('rename_workspace', { workspaceId, name }),
+  deleteWorkspace: (workspaceId: string) =>
+    call<BootstrapState>('delete_workspace', { workspaceId }),
   executeCommand: (tabId: string, command: string, captureTrace = false) =>
     call<ExecuteResponse>('execute_command', { tabId, command, captureTrace }),
   analyzeInput: (tabId: string, line: string, cursor: number) =>

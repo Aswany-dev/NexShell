@@ -94,6 +94,11 @@ async fn main() {
                 app.rename_tab(id, title)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "duplicate_tab" => {
+                let id = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.duplicate_tab(id)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             "save_workspace_layout" => {
                 let parsed: Result<state::WorkspaceLayout, _> = args
                     .get("layout")
@@ -102,6 +107,36 @@ async fn main() {
                     .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
                 parsed
                     .map(|l| app.save_workspace_layout(l))
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "create_workspace" => {
+                let name = args.get("name").and_then(Value::as_str);
+                app.create_workspace(name)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "switch_workspace" => {
+                let wid = args
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ws-1");
+                app.switch_workspace(wid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "rename_workspace" => {
+                let wid = args
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ws-1");
+                let name = args.get("name").and_then(Value::as_str).unwrap_or("");
+                app.rename_workspace(wid, name)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "delete_workspace" => {
+                let wid = args
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ws-1");
+                app.delete_workspace(wid)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
             "execute_command" => {

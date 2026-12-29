@@ -187,6 +187,16 @@ pub enum SplitMode {
     Horizontal,
 }
 
+fn default_split_ratio() -> f32 {
+    0.5
+}
+
+fn default_next_workspace_num() -> usize {
+    2
+}
+
+const MAX_WORKSPACE_NAME_LEN: usize = 32;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceLayout {
     pub active_tab_id: String,
@@ -194,6 +204,8 @@ pub struct WorkspaceLayout {
     pub split_mode: SplitMode,
     #[serde(default)]
     pub secondary_tab_id: Option<String>,
+    #[serde(default = "default_split_ratio")]
+    pub split_ratio: f32,
     #[serde(default)]
     pub explorer_open: bool,
 }
@@ -204,9 +216,26 @@ impl Default for WorkspaceLayout {
             active_tab_id: "tab-1".into(),
             split_mode: SplitMode::None,
             secondary_tab_id: None,
+            split_ratio: default_split_ratio(),
             explorer_open: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TerminalWorkspaceDef {
+    pub id: String,
+    pub name: String,
+    pub tab_ids: Vec<String>,
+    pub active_tab_id: String,
+    #[serde(default)]
+    pub split_mode: SplitMode,
+    #[serde(default)]
+    pub secondary_tab_id: Option<String>,
+    #[serde(default = "default_split_ratio")]
+    pub split_ratio: f32,
+    #[serde(default)]
+    pub explorer_open: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,6 +251,12 @@ struct PersistedSession {
     next_tab_num: usize,
     layout: WorkspaceLayout,
     tabs: Vec<PersistedTab>,
+    #[serde(default)]
+    workspaces: Vec<TerminalWorkspaceDef>,
+    #[serde(default)]
+    active_workspace_id: Option<String>,
+    #[serde(default = "default_next_workspace_num")]
+    next_workspace_num: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -324,6 +359,10 @@ pub struct BootstrapState {
     pub progress: ProgressSummary,
     pub tabs: Vec<TabSnapshot>,
     pub workspace_layout: WorkspaceLayout,
+    #[serde(default)]
+    pub workspaces: Vec<TerminalWorkspaceDef>,
+    #[serde(default)]
+    pub active_workspace_id: String,
     pub vfs_revision: u64,
     pub levels: Vec<LevelIndex>,
     pub tracks: Vec<LearningTrackIndex>,
@@ -527,6 +566,9 @@ pub struct AppState {
     pub tab_order: Vec<String>,
     pub next_tab_num: usize,
     pub workspace_layout: WorkspaceLayout,
+    pub workspaces: Vec<TerminalWorkspaceDef>,
+    pub active_workspace_id: String,
+    pub next_workspace_num: usize,
     pub active_lab: Option<ActiveLab>,
     pub active_lab_checks: Vec<nexshell_academy::CheckRule>,
     pub active_lab_started_at: Option<i64>,
@@ -605,6 +647,9 @@ impl AppState {
             tab_order: Vec::new(),
             next_tab_num: 1,
             workspace_layout: WorkspaceLayout::default(),
+            workspaces: Vec::new(),
+            active_workspace_id: "ws-1".into(),
+            next_workspace_num: 2,
             active_lab: None,
             active_lab_checks: Vec::new(),
             active_lab_started_at: None,
@@ -716,6 +761,9 @@ impl AppState {
         self.tabs.clear();
         self.tab_titles.clear();
         self.tab_order.clear();
+        self.workspaces.clear();
+        self.active_workspace_id = "ws-1".into();
+        self.next_workspace_num = 2;
         self.next_tab_num = 1;
 
         let profile = get_profile(distro);
@@ -748,6 +796,7 @@ impl AppState {
                 }
                 self.next_tab_num = saved.next_tab_num.max(max_num + 1);
                 let mut layout = saved.layout;
+                layout.split_ratio = layout.split_ratio.clamp(0.25, 0.75);
                 if !self.tabs.contains_key(&layout.active_tab_id) {
                     layout.active_tab_id = self.tab_order[0].clone();
                 }
@@ -759,18 +808,107 @@ impl AppState {
                 } else {
                     layout.split_mode = SplitMode::None;
                 }
+
+                // Restore workspaces or migrate legacy single-workspace session cleanly
+                let mut restored_ws: Vec<TerminalWorkspaceDef> = Vec::new();
+                let mut assigned = std::collections::BTreeSet::new();
+                let mut max_ws_num = 1usize;
+                for mut ws in saved.workspaces {
+                    if let Some(n) = ws
+                        .id
+                        .strip_prefix("ws-")
+                        .and_then(|s| s.parse::<usize>().ok())
+                    {
+                        max_ws_num = max_ws_num.max(n);
+                    }
+                    ws.tab_ids
+                        .retain(|id| self.tabs.contains_key(id) && assigned.insert(id.clone()));
+                    if ws.tab_ids.is_empty() {
+                        continue;
+                    }
+                    if !ws.tab_ids.contains(&ws.active_tab_id) {
+                        ws.active_tab_id = ws.tab_ids[0].clone();
+                    }
+                    if let Some(sec) = &ws.secondary_tab_id {
+                        if !ws.tab_ids.contains(sec) || sec == &ws.active_tab_id {
+                            ws.secondary_tab_id = None;
+                            ws.split_mode = SplitMode::None;
+                        }
+                    } else {
+                        ws.split_mode = SplitMode::None;
+                    }
+                    ws.split_ratio = ws.split_ratio.clamp(0.25, 0.75);
+                    restored_ws.push(ws);
+                }
+
+                if restored_ws.is_empty() {
+                    restored_ws.push(TerminalWorkspaceDef {
+                        id: "ws-1".into(),
+                        name: "Main".into(),
+                        tab_ids: self.tab_order.clone(),
+                        active_tab_id: layout.active_tab_id.clone(),
+                        split_mode: layout.split_mode,
+                        secondary_tab_id: layout.secondary_tab_id.clone(),
+                        split_ratio: layout.split_ratio,
+                        explorer_open: layout.explorer_open,
+                    });
+                } else {
+                    // Attach any orphaned tabs to the first workspace
+                    for tid in &self.tab_order {
+                        if !assigned.contains(tid) {
+                            restored_ws[0].tab_ids.push(tid.clone());
+                        }
+                    }
+                }
+
+                let active_ws_id = saved
+                    .active_workspace_id
+                    .filter(|id| restored_ws.iter().any(|w| &w.id == id))
+                    .unwrap_or_else(|| restored_ws[0].id.clone());
+
+                if let Some(ws) = restored_ws.iter().find(|w| w.id == active_ws_id) {
+                    layout = WorkspaceLayout {
+                        active_tab_id: ws.active_tab_id.clone(),
+                        split_mode: ws.split_mode,
+                        secondary_tab_id: ws.secondary_tab_id.clone(),
+                        split_ratio: ws.split_ratio,
+                        explorer_open: ws.explorer_open,
+                    };
+                }
+
+                self.workspaces = restored_ws;
+                self.active_workspace_id = active_ws_id;
+                self.next_workspace_num = saved.next_workspace_num.max(max_ws_num + 1);
                 self.workspace_layout = layout;
                 return;
             }
         }
 
-        let snap = self.create_tab_internal(distro);
-        self.workspace_layout = WorkspaceLayout {
-            active_tab_id: snap.id,
+        let id = format!("tab-{}", self.next_tab_num);
+        self.next_tab_num += 1;
+        let session = self.make_tab_shell(distro);
+        self.tabs.insert(id.clone(), session);
+        self.tab_order.push(id.clone());
+        self.workspaces.push(TerminalWorkspaceDef {
+            id: "ws-1".into(),
+            name: "Main".into(),
+            tab_ids: vec![id.clone()],
+            active_tab_id: id.clone(),
             split_mode: SplitMode::None,
             secondary_tab_id: None,
+            split_ratio: default_split_ratio(),
+            explorer_open: false,
+        });
+        self.active_workspace_id = "ws-1".into();
+        self.next_workspace_num = 2;
+        self.workspace_layout = WorkspaceLayout {
+            active_tab_id: id,
+            split_mode: SplitMode::None,
+            secondary_tab_id: None,
+            split_ratio: default_split_ratio(),
             explorer_open: false,
         };
+        self.persist_session_layout();
     }
 
     fn persist_shared_env(&self) {
@@ -805,6 +943,9 @@ impl AppState {
             next_tab_num: self.next_tab_num,
             layout: self.workspace_layout.clone(),
             tabs,
+            workspaces: self.workspaces.clone(),
+            active_workspace_id: Some(self.active_workspace_id.clone()),
+            next_workspace_num: self.next_workspace_num,
         };
         save_json(&self.session_path(distro), &persisted);
     }
@@ -892,6 +1033,8 @@ impl AppState {
             progress: self.progress.summary(),
             tabs,
             workspace_layout: self.workspace_layout.clone(),
+            workspaces: self.workspaces.clone(),
+            active_workspace_id: self.active_workspace_id.clone(),
             vfs_revision: self.vfs_revision,
             levels,
             tracks,
@@ -912,20 +1055,92 @@ impl AppState {
         let session = self.make_tab_shell(distro);
         let snap = self.tab_snapshot(&id, &session);
         self.tabs.insert(id.clone(), session);
-        self.tab_order.push(id);
+        self.tab_order.push(id.clone());
+        if let Some(ws) = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == self.active_workspace_id)
+        {
+            ws.tab_ids.push(id);
+        }
         self.persist_session_layout();
         snap
+    }
+
+    pub fn duplicate_tab(&mut self, tab_id: &str) -> Result<TabSnapshot, String> {
+        let (src_distro, src_cwd) = {
+            let src = self
+                .tabs
+                .get(tab_id)
+                .ok_or_else(|| format!("Tab '{}' not found", tab_id))?;
+            (src.profile.id, src.cwd.clone())
+        };
+        let id = format!("tab-{}", self.next_tab_num);
+        self.next_tab_num += 1;
+        let mut session = self.make_tab_shell(src_distro);
+        if self.shared_vfs.is_dir("/", &src_cwd) {
+            session.cwd = src_cwd.clone();
+            session.prev_cwd = src_cwd;
+        }
+        if let Some(src_title) = self.tab_titles.get(tab_id) {
+            let dup_title: String = format!("{} (copy)", src_title)
+                .chars()
+                .take(MAX_TAB_TITLE_LEN)
+                .collect();
+            self.tab_titles.insert(id.clone(), dup_title);
+        }
+        let snap = self.tab_snapshot(&id, &session);
+        self.tabs.insert(id.clone(), session);
+        self.tab_order.push(id.clone());
+        if let Some(ws) = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == self.active_workspace_id)
+        {
+            ws.tab_ids.push(id);
+        }
+        self.persist_session_layout();
+        Ok(snap)
     }
 
     pub fn close_tab(&mut self, tab_id: &str) -> Result<Vec<TabSnapshot>, String> {
         if self.tab_order.len() <= 1 {
             return Err("At least one terminal tab must remain open.".into());
         }
+        if let Some(ws) = self
+            .workspaces
+            .iter()
+            .find(|w| w.tab_ids.iter().any(|t| t == tab_id))
+        {
+            if ws.tab_ids.len() <= 1 {
+                return Err(
+                    "Each workspace must keep at least one open tab. Close the workspace instead."
+                        .into(),
+                );
+            }
+        }
         self.tabs.remove(tab_id);
         self.tab_titles.remove(tab_id);
         self.tab_order.retain(|id| id != tab_id);
+        for ws in &mut self.workspaces {
+            ws.tab_ids.retain(|id| id != tab_id);
+            if ws.active_tab_id == tab_id {
+                if let Some(first) = ws.tab_ids.first() {
+                    ws.active_tab_id = first.clone();
+                }
+            }
+            if ws.secondary_tab_id.as_deref() == Some(tab_id) {
+                ws.secondary_tab_id = None;
+                ws.split_mode = SplitMode::None;
+            }
+        }
         if self.workspace_layout.active_tab_id == tab_id {
-            self.workspace_layout.active_tab_id = self.tab_order[0].clone();
+            self.workspace_layout.active_tab_id = self
+                .workspaces
+                .iter()
+                .find(|w| w.id == self.active_workspace_id)
+                .and_then(|w| w.tab_ids.first().cloned())
+                .unwrap_or_else(|| self.tab_order[0].clone());
         }
         if self.workspace_layout.secondary_tab_id.as_deref() == Some(tab_id) {
             self.workspace_layout.secondary_tab_id = None;
@@ -956,8 +1171,19 @@ impl AppState {
 
     pub fn save_workspace_layout(&mut self, layout: WorkspaceLayout) -> WorkspaceLayout {
         let mut clean = layout;
+        clean.split_ratio = if clean.split_ratio.is_finite() {
+            clean.split_ratio.clamp(0.25, 0.75)
+        } else {
+            default_split_ratio()
+        };
         if !self.tabs.contains_key(&clean.active_tab_id) {
-            if let Some(first) = self.tab_order.first() {
+            if let Some(first) = self
+                .workspaces
+                .iter()
+                .find(|w| w.id == self.active_workspace_id)
+                .and_then(|w| w.tab_ids.first())
+                .or_else(|| self.tab_order.first())
+            {
                 clean.active_tab_id = first.clone();
             }
         }
@@ -969,9 +1195,153 @@ impl AppState {
         } else {
             clean.split_mode = SplitMode::None;
         }
+        if let Some(ws) = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == self.active_workspace_id)
+        {
+            ws.active_tab_id = clean.active_tab_id.clone();
+            ws.split_mode = clean.split_mode;
+            ws.secondary_tab_id = clean.secondary_tab_id.clone();
+            ws.split_ratio = clean.split_ratio;
+            ws.explorer_open = clean.explorer_open;
+        }
         self.workspace_layout = clean.clone();
         self.persist_session_layout();
         clean
+    }
+
+    pub fn create_workspace(&mut self, name: Option<&str>) -> Result<BootstrapState, String> {
+        let distro = self.settings.active_distro;
+        let ws_num = self.next_workspace_num;
+        self.next_workspace_num += 1;
+        let ws_id = format!("ws-{}", ws_num);
+        let ws_name: String = name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Workspace {}", ws_num))
+            .chars()
+            .take(MAX_WORKSPACE_NAME_LEN)
+            .collect();
+
+        // Save current workspace layout snapshot
+        if let Some(cur) = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == self.active_workspace_id)
+        {
+            cur.active_tab_id = self.workspace_layout.active_tab_id.clone();
+            cur.split_mode = self.workspace_layout.split_mode;
+            cur.secondary_tab_id = self.workspace_layout.secondary_tab_id.clone();
+            cur.split_ratio = self.workspace_layout.split_ratio;
+            cur.explorer_open = self.workspace_layout.explorer_open;
+        }
+
+        let tab_id = format!("tab-{}", self.next_tab_num);
+        self.next_tab_num += 1;
+        let session = self.make_tab_shell(distro);
+        self.tabs.insert(tab_id.clone(), session);
+        self.tab_order.push(tab_id.clone());
+
+        self.workspaces.push(TerminalWorkspaceDef {
+            id: ws_id.clone(),
+            name: ws_name,
+            tab_ids: vec![tab_id.clone()],
+            active_tab_id: tab_id.clone(),
+            split_mode: SplitMode::None,
+            secondary_tab_id: None,
+            split_ratio: default_split_ratio(),
+            explorer_open: false,
+        });
+        self.active_workspace_id = ws_id;
+        self.workspace_layout = WorkspaceLayout {
+            active_tab_id: tab_id,
+            split_mode: SplitMode::None,
+            secondary_tab_id: None,
+            split_ratio: default_split_ratio(),
+            explorer_open: false,
+        };
+        self.persist_session_layout();
+        self.get_bootstrap_state()
+    }
+
+    pub fn switch_workspace(&mut self, workspace_id: &str) -> Result<BootstrapState, String> {
+        if !self.workspaces.iter().any(|w| w.id == workspace_id) {
+            return Err(format!("Workspace '{}' not found", workspace_id));
+        }
+        if let Some(cur) = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == self.active_workspace_id)
+        {
+            cur.active_tab_id = self.workspace_layout.active_tab_id.clone();
+            cur.split_mode = self.workspace_layout.split_mode;
+            cur.secondary_tab_id = self.workspace_layout.secondary_tab_id.clone();
+            cur.split_ratio = self.workspace_layout.split_ratio;
+            cur.explorer_open = self.workspace_layout.explorer_open;
+        }
+        let target = self
+            .workspaces
+            .iter()
+            .find(|w| w.id == workspace_id)
+            .expect("workspace exists");
+        self.active_workspace_id = target.id.clone();
+        self.workspace_layout = WorkspaceLayout {
+            active_tab_id: target.active_tab_id.clone(),
+            split_mode: target.split_mode,
+            secondary_tab_id: target.secondary_tab_id.clone(),
+            split_ratio: target.split_ratio.clamp(0.25, 0.75),
+            explorer_open: target.explorer_open,
+        };
+        self.persist_session_layout();
+        self.get_bootstrap_state()
+    }
+
+    pub fn rename_workspace(
+        &mut self,
+        workspace_id: &str,
+        name: &str,
+    ) -> Result<Vec<TerminalWorkspaceDef>, String> {
+        let clean: String = name.trim().chars().take(MAX_WORKSPACE_NAME_LEN).collect();
+        if clean.is_empty() {
+            return Err("Workspace name cannot be empty.".into());
+        }
+        let Some(ws) = self.workspaces.iter_mut().find(|w| w.id == workspace_id) else {
+            return Err(format!("Workspace '{}' not found", workspace_id));
+        };
+        ws.name = clean;
+        self.persist_session_layout();
+        Ok(self.workspaces.clone())
+    }
+
+    pub fn delete_workspace(&mut self, workspace_id: &str) -> Result<BootstrapState, String> {
+        if self.workspaces.len() <= 1 {
+            return Err("At least one workspace must remain open.".into());
+        }
+        let Some(pos) = self.workspaces.iter().position(|w| w.id == workspace_id) else {
+            return Err(format!("Workspace '{}' not found", workspace_id));
+        };
+        let removed = self.workspaces.remove(pos);
+        for tid in removed.tab_ids {
+            self.tabs.remove(&tid);
+            self.tab_titles.remove(&tid);
+            self.tab_order.retain(|id| id != &tid);
+        }
+        if self.active_workspace_id == workspace_id {
+            let next = &self.workspaces[0];
+            self.active_workspace_id = next.id.clone();
+            self.workspace_layout = WorkspaceLayout {
+                active_tab_id: next.active_tab_id.clone(),
+                split_mode: next.split_mode,
+                secondary_tab_id: next.secondary_tab_id.clone(),
+                split_ratio: next.split_ratio.clamp(0.25, 0.75),
+                explorer_open: next.explorer_open,
+            };
+        }
+        self.persist_shared_env();
+        self.persist_session_layout();
+        self.get_bootstrap_state()
     }
 
     pub fn execute_command(
@@ -3404,6 +3774,7 @@ mod tests {
                 active_tab_id: t1.clone(),
                 split_mode: SplitMode::Horizontal,
                 secondary_tab_id: Some(t2.clone()),
+                split_ratio: 0.5,
                 explorer_open: true,
             });
         }
@@ -4000,5 +4371,54 @@ add_ten "$1"
             .unwrap();
         assert!(after_kill.failed_services >= 1);
         assert!(state.shared_services.units["nginx.service"].failed);
+    }
+
+    #[test]
+    fn multi_workspace_switching_duplicate_tab_and_legacy_session_migration() {
+        let dir = tempdir().unwrap();
+        // Write a legacy session_ubuntu.json without workspace fields
+        let legacy = serde_json::json!({
+            "next_tab_num": 3,
+            "layout": {
+                "active_tab_id": "tab-1",
+                "split_mode": "none",
+                "secondary_tab_id": null,
+                "explorer_open": false
+            },
+            "tabs": [
+                { "id": "tab-1", "custom_title": "Alpha", "cwd": "/etc", "history": ["pwd"] },
+                { "id": "tab-2", "custom_title": "Beta", "cwd": "/tmp", "history": ["ls"] }
+            ]
+        });
+        save_json(&dir.path().join("session_ubuntu.json"), &legacy);
+
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        assert_eq!(state.workspaces.len(), 1);
+        assert_eq!(state.workspaces[0].name, "Main");
+        assert_eq!(state.workspaces[0].tab_ids, vec!["tab-1", "tab-2"]);
+
+        // Duplicate tab inherits cwd
+        let dup = state.duplicate_tab("tab-1").unwrap();
+        assert_eq!(dup.cwd, "/etc");
+        assert_eq!(state.workspaces[0].tab_ids.len(), 3);
+
+        // Create second workspace and switch back and forth
+        let boot2 = state.create_workspace(Some("Ops")).unwrap();
+        assert_eq!(boot2.workspaces.len(), 2);
+        let ws2_id = boot2.active_workspace_id.clone();
+        assert_eq!(boot2.workspaces[1].name, "Ops");
+        assert_eq!(boot2.workspaces[1].tab_ids.len(), 1);
+
+        let renamed = state.rename_workspace(&ws2_id, "Incident Ops").unwrap();
+        assert_eq!(renamed[1].name, "Incident Ops");
+
+        let back = state.switch_workspace("ws-1").unwrap();
+        assert_eq!(back.active_workspace_id, "ws-1");
+        assert_eq!(back.workspace_layout.active_tab_id, "tab-1");
+
+        // Cannot delete last remaining workspace after deleting ws-2
+        let after_del = state.delete_workspace(&ws2_id).unwrap();
+        assert_eq!(after_del.workspaces.len(), 1);
+        assert!(state.delete_workspace("ws-1").is_err());
     }
 }

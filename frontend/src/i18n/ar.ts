@@ -508,6 +508,16 @@ export const AR_DICT: Record<I18nKey, string> = {
   'mon.pid1Protected': 'العملية PID 1 (init) محمية',
   'mon.renice': 'أولوية',
   'mon.openInTerm': 'افتح في الطرفية',
+
+  // Multi-Workspace & Advanced Terminal (Phase 7)
+  'term.duplicateTab': 'تكرار التبويب',
+  'term.closeSplit': 'إغلاق اللوحة المقسمة',
+  'term.swapPaneFocus': 'تبديل التركيز بين اللوحتين',
+  'ws.newWorkspace': 'مساحة عمل جديدة',
+  'ws.renameWorkspace': 'إعادة تسمية مساحة العمل',
+  'ws.deleteWorkspace': 'إغلاق مساحة العمل',
+  'ws.resizeHint': 'اسحب لتغيير حجم اللوحتين (نقر مزدوج لإعادة الضبط)',
+  'ws.label': 'مساحات العمل',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

@@ -13,8 +13,8 @@ use tokio::sync::Mutex;
 use crate::state::{
     ActiveLab, AppSettings, AppState, AssessmentSubmission, BootstrapState, ExecuteResponse,
     PlaygroundRunResponse, ProgressReport, ReviewMiniTaskResult, ReviewSubmissionResult,
-    SnapshotMeta, TabSnapshot, UpdateCheckResponse, VfsDirListing, VfsFilePreview,
-    VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
+    SnapshotMeta, TabSnapshot, TerminalWorkspaceDef, UpdateCheckResponse, VfsDirListing,
+    VfsFilePreview, VfsMutationResult, VfsNodeEntry, WorkspaceLayout,
 };
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -29,6 +29,14 @@ pub async fn create_tab(state: State<'_, SharedState>) -> Result<TabSnapshot, St
     let mut s = state.lock().await;
     let distro = s.settings.active_distro;
     Ok(s.create_tab_internal(distro))
+}
+
+#[tauri::command]
+pub async fn duplicate_tab(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<TabSnapshot, String> {
+    state.lock().await.duplicate_tab(&tab_id)
 }
 
 #[tauri::command]
@@ -54,6 +62,39 @@ pub async fn save_workspace_layout(
     layout: WorkspaceLayout,
 ) -> Result<WorkspaceLayout, String> {
     Ok(state.lock().await.save_workspace_layout(layout))
+}
+
+#[tauri::command]
+pub async fn create_workspace(
+    state: State<'_, SharedState>,
+    name: Option<String>,
+) -> Result<BootstrapState, String> {
+    state.lock().await.create_workspace(name.as_deref())
+}
+
+#[tauri::command]
+pub async fn switch_workspace(
+    state: State<'_, SharedState>,
+    workspace_id: String,
+) -> Result<BootstrapState, String> {
+    state.lock().await.switch_workspace(&workspace_id)
+}
+
+#[tauri::command]
+pub async fn rename_workspace(
+    state: State<'_, SharedState>,
+    workspace_id: String,
+    name: String,
+) -> Result<Vec<TerminalWorkspaceDef>, String> {
+    state.lock().await.rename_workspace(&workspace_id, &name)
+}
+
+#[tauri::command]
+pub async fn delete_workspace(
+    state: State<'_, SharedState>,
+    workspace_id: String,
+) -> Result<BootstrapState, String> {
+    state.lock().await.delete_workspace(&workspace_id)
 }
 
 #[tauri::command]

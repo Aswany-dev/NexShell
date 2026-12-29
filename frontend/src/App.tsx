@@ -104,6 +104,9 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState<string>('tab-1');
   const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
   const [splitMode, setSplitMode] = useState<SplitMode>('none');
+  const [splitRatio, setSplitRatio] = useState<number>(0.5);
+  const [workspaces, setWorkspaces] = useState<BootstrapState['workspaces']>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>('ws-1');
   const [secondaryTabId, setSecondaryTabId] = useState<string | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [visualizerOpen, setVisualizerOpen] = useState(false);
@@ -262,8 +265,11 @@ export default function App() {
         setSnapshots(state.snapshots || []);
         setPlugins(state.plugins || []);
         const layout = state.workspace_layout;
+        setWorkspaces(state.workspaces || []);
+        setActiveWorkspaceId(state.active_workspace_id || state.workspaces?.[0]?.id || 'ws-1');
         setActiveTabId(layout?.active_tab_id || state.tabs[0]?.id || 'tab-1');
         setSplitMode(layout?.split_mode || 'none');
+        setSplitRatio(layout?.split_ratio ?? 0.5);
         setSecondaryTabId(layout?.secondary_tab_id || null);
         setExplorerOpen(Boolean(layout?.explorer_open));
         setVfsRevision(state.vfs_revision || 1);
@@ -304,10 +310,11 @@ export default function App() {
         active_tab_id: activeTabId,
         split_mode: splitMode,
         secondary_tab_id: secondaryTabId,
+        split_ratio: splitRatio,
         explorer_open: explorerOpen,
       })
       .catch(() => {});
-  }, [boot, activeTabId, splitMode, secondaryTabId, explorerOpen]);
+  }, [boot, activeTabId, splitMode, secondaryTabId, splitRatio, explorerOpen]);
 
   const handleToggleSidebar = useCallback(() => {
     setSidebarExpanded((prev) => {
@@ -326,9 +333,26 @@ export default function App() {
       ? secondaryTabId
       : activeTabId;
 
+  const applyWorkspaceSnapshot = useCallback((state: BootstrapState) => {
+    setTabs(state.tabs);
+    setWorkspaces(state.workspaces || []);
+    setActiveWorkspaceId(state.active_workspace_id || state.workspaces?.[0]?.id || 'ws-1');
+    setActiveTabId(state.workspace_layout.active_tab_id || state.tabs[0]?.id || 'tab-1');
+    setSplitMode(state.workspace_layout.split_mode || 'none');
+    setSecondaryTabId(state.workspace_layout.secondary_tab_id || null);
+    setSplitRatio(state.workspace_layout.split_ratio ?? 0.5);
+    setExplorerOpen(Boolean(state.workspace_layout.explorer_open));
+    setFocusedPane('primary');
+  }, []);
+
   const handleCreateTab = useCallback(async () => {
     const newTab = await api.createTab();
     setTabs((prev) => [...prev, newTab]);
+    setWorkspaces((prev) =>
+      (prev || []).map((w) =>
+        w.id === activeWorkspaceId ? { ...w, tab_ids: [...w.tab_ids, newTab.id] } : w,
+      ),
+    );
     if (splitMode !== 'none' && !secondaryTabId) {
       setSecondaryTabId(newTab.id);
       setFocusedPane('secondary');
@@ -336,13 +360,81 @@ export default function App() {
       setActiveTabId(newTab.id);
       setFocusedPane('primary');
     }
-  }, [splitMode, secondaryTabId]);
+  }, [splitMode, secondaryTabId, activeWorkspaceId]);
+
+  const handleDuplicateTab = useCallback(
+    async (tabId: string) => {
+      try {
+        const dup = await api.duplicateTab(tabId);
+        setTabs((prev) => [...prev, dup]);
+        setWorkspaces((prev) =>
+          (prev || []).map((w) =>
+            w.id === activeWorkspaceId ? { ...w, tab_ids: [...w.tab_ids, dup.id] } : w,
+          ),
+        );
+        setActiveTabId(dup.id);
+        setFocusedPane('primary');
+      } catch (e) {
+        pushNotification('warning', String(e));
+      }
+    },
+    [activeWorkspaceId, pushNotification],
+  );
+
+  const handleCreateWorkspace = useCallback(async () => {
+    try {
+      const next = await api.createWorkspace(null);
+      applyWorkspaceSnapshot(next);
+    } catch (e) {
+      pushNotification('warning', String(e));
+    }
+  }, [applyWorkspaceSnapshot, pushNotification]);
+
+  const handleSwitchWorkspace = useCallback(
+    async (workspaceId: string) => {
+      if (workspaceId === activeWorkspaceId) return;
+      try {
+        const next = await api.switchWorkspace(workspaceId);
+        applyWorkspaceSnapshot(next);
+      } catch (e) {
+        pushNotification('warning', String(e));
+      }
+    },
+    [activeWorkspaceId, applyWorkspaceSnapshot, pushNotification],
+  );
+
+  const handleRenameWorkspace = useCallback(
+    async (workspaceId: string, name: string) => {
+      try {
+        const updated = await api.renameWorkspace(workspaceId, name);
+        setWorkspaces(updated);
+      } catch (e) {
+        pushNotification('warning', String(e));
+      }
+    },
+    [pushNotification],
+  );
+
+  const handleDeleteWorkspace = useCallback(
+    async (workspaceId: string) => {
+      try {
+        const next = await api.deleteWorkspace(workspaceId);
+        applyWorkspaceSnapshot(next);
+      } catch (e) {
+        pushNotification('warning', String(e));
+      }
+    },
+    [applyWorkspaceSnapshot, pushNotification],
+  );
 
   const handleCloseTab = useCallback(
     async (tabId: string) => {
       try {
         const remaining = await api.closeTab(tabId);
         setTabs(remaining);
+        setWorkspaces((prev) =>
+          (prev || []).map((w) => ({ ...w, tab_ids: w.tab_ids.filter((id) => id !== tabId) })),
+        );
         if (activeTabId === tabId) {
           setActiveTabId(remaining[0]?.id || 'tab-1');
           setFocusedPane('primary');
@@ -624,7 +716,12 @@ export default function App() {
           void handleCreateTab();
         } else if (k === 'w') {
           e.preventDefault();
-          void handleCloseTab(focusedTabId);
+          if (splitMode !== 'none' && focusedPane === 'secondary') {
+            setSplitMode('none');
+            setFocusedPane('primary');
+          } else {
+            void handleCloseTab(focusedTabId);
+          }
         } else if (k === 'd') {
           e.preventDefault();
           void handleToggleSplit('vertical');
@@ -652,6 +749,13 @@ export default function App() {
             setFocusedPane((p) => (p === 'primary' ? 'secondary' : 'primary'));
           }
         }
+      } else if (e.ctrlKey && e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+        const wsList = workspaces || [];
+        const targetWs = wsList[Number(e.key) - 1];
+        if (targetWs) {
+          e.preventDefault();
+          void handleSwitchWorkspace(targetWs.id);
+        }
       } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tabs.length > 1) {
         e.preventDefault();
         const curIdx = tabs.findIndex((t) => t.id === activeTabId);
@@ -672,15 +776,18 @@ export default function App() {
     showOnboarding,
     activeTabId,
     focusedTabId,
+    focusedPane,
     splitMode,
     secondaryTabId,
     tabs,
+    workspaces,
     view,
     renamingTabId,
     boot,
     handleCreateTab,
     handleCloseTab,
     handleToggleSplit,
+    handleSwitchWorkspace,
     handleTerminalModeChange,
     handleToggleImmersive,
     handleExitImmersive,
@@ -1393,6 +1500,9 @@ export default function App() {
                     {view === 'terminal' && (
                       <TerminalWorkspace
                         tabs={tabs}
+                        workspaces={workspaces}
+                        activeWorkspaceId={activeWorkspaceId}
+                        splitRatio={splitRatio}
                         allDistros={boot.all_distros}
                         activeTabId={activeTabId}
                         focusedPane={focusedPane}
@@ -1421,10 +1531,16 @@ export default function App() {
                         onSelectSecondaryTab={setSecondaryTabId}
                         onFocusPane={setFocusedPane}
                         onCreateTab={() => void handleCreateTab()}
+                        onDuplicateTab={(id) => void handleDuplicateTab(id)}
                         onCloseTab={(id) => void handleCloseTab(id)}
                         onStartRenameTab={setRenamingTabId}
                         onCancelRenameTab={() => setRenamingTabId(null)}
                         onRenameTab={(id, title) => void handleRenameTab(id, title)}
+                        onCreateWorkspace={() => void handleCreateWorkspace()}
+                        onSwitchWorkspace={(wid) => void handleSwitchWorkspace(wid)}
+                        onRenameWorkspace={(wid, name) => void handleRenameWorkspace(wid, name)}
+                        onDeleteWorkspace={(wid) => void handleDeleteWorkspace(wid)}
+                        onSplitRatioChange={setSplitRatio}
                         onToggleSplit={(mode) => void handleToggleSplit(mode)}
                         onCloseSplit={() => {
                           setSplitMode('none');

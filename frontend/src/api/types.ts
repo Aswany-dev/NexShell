@@ -21,6 +21,18 @@ export interface WorkspaceLayout {
   active_tab_id: string;
   split_mode: SplitMode;
   secondary_tab_id: string | null;
+  split_ratio?: number;
+  explorer_open: boolean;
+}
+
+export interface TerminalWorkspaceDef {
+  id: string;
+  name: string;
+  tab_ids: string[];
+  active_tab_id: string;
+  split_mode: SplitMode;
+  secondary_tab_id: string | null;
+  split_ratio: number;
   explorer_open: boolean;
 }
 
@@ -406,6 +418,8 @@ export interface BootstrapState {
   progress: ProgressSummary;
   tabs: TabSnapshot[];
   workspace_layout: WorkspaceLayout;
+  workspaces?: TerminalWorkspaceDef[];
+  active_workspace_id?: string;
   vfs_revision: number;
   levels: LevelIndex[];
   tracks: LearningTrackIndex[];

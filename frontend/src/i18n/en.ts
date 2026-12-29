@@ -506,6 +506,16 @@ export const EN_DICT = {
   'mon.pid1Protected': 'PID 1 (init) is protected',
   'mon.renice': 'Nice',
   'mon.openInTerm': 'Inspect in Shell',
+
+  // Multi-Workspace & Advanced Terminal (Phase 7)
+  'term.duplicateTab': 'Duplicate tab',
+  'term.closeSplit': 'Close split pane',
+  'term.swapPaneFocus': 'Switch split pane focus',
+  'ws.newWorkspace': 'New workspace',
+  'ws.renameWorkspace': 'Rename workspace',
+  'ws.deleteWorkspace': 'Close workspace',
+  'ws.resizeHint': 'Drag to resize split panes (double-click to reset)',
+  'ws.label': 'Workspaces',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

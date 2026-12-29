@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Columns2,
+  Copy,
   FolderTree,
   MoreHorizontal,
   Pencil,
@@ -24,6 +25,7 @@ import type {
   SplitMode,
   TabSnapshot,
   TerminalMode,
+  TerminalWorkspaceDef,
   VerificationReport,
 } from '../../api/types';
 import { useI18n } from '../../i18n/context';
@@ -53,6 +55,9 @@ import { HistoryEntry, TerminalPane } from './TerminalPane';
 
 interface Props {
   tabs: TabSnapshot[];
+  workspaces?: TerminalWorkspaceDef[];
+  activeWorkspaceId?: string;
+  splitRatio?: number;
   allDistros: DistroProfile[];
   activeTabId: string;
   focusedPane: 'primary' | 'secondary';
@@ -81,10 +86,16 @@ interface Props {
   onSelectSecondaryTab: (id: string) => void;
   onFocusPane: (pane: 'primary' | 'secondary') => void;
   onCreateTab: () => void;
+  onDuplicateTab?: (id: string) => void;
   onCloseTab: (id: string) => void;
   onStartRenameTab: (id: string) => void;
   onCancelRenameTab: () => void;
   onRenameTab: (id: string, title: string) => void;
+  onCreateWorkspace?: () => void;
+  onSwitchWorkspace?: (workspaceId: string) => void;
+  onRenameWorkspace?: (workspaceId: string, name: string) => void;
+  onDeleteWorkspace?: (workspaceId: string) => void;
+  onSplitRatioChange?: (ratio: number) => void;
   onToggleSplit: (mode: 'vertical' | 'horizontal') => void;
   onCloseSplit: () => void;
   onToggleExplorer: () => void;
@@ -107,6 +118,7 @@ interface Props {
 
 const EMPTY_HISTORY: HistoryEntry[] = [];
 const EMPTY_TRACES: CommandExecutionTrace[] = [];
+const EMPTY_WORKSPACES: TerminalWorkspaceDef[] = [];
 
 function compactCwd(cwd: string, user: string): string {
   const home = `/home/${user}`;
@@ -117,6 +129,9 @@ function compactCwd(cwd: string, user: string): string {
 
 export const TerminalWorkspace: React.FC<Props> = ({
   tabs,
+  workspaces = EMPTY_WORKSPACES,
+  activeWorkspaceId,
+  splitRatio = 0.5,
   allDistros,
   activeTabId,
   focusedPane,
@@ -145,10 +160,16 @@ export const TerminalWorkspace: React.FC<Props> = ({
   onSelectSecondaryTab,
   onFocusPane,
   onCreateTab,
+  onDuplicateTab,
   onCloseTab,
   onStartRenameTab,
   onCancelRenameTab,
   onRenameTab,
+  onCreateWorkspace,
+  onSwitchWorkspace,
+  onRenameWorkspace,
+  onDeleteWorkspace,
+  onSplitRatioChange,
   onToggleSplit,
   onCloseSplit,
   onToggleExplorer,
@@ -172,6 +193,10 @@ export const TerminalWorkspace: React.FC<Props> = ({
   const [renameDraft, setRenameDraft] = useState('');
   const [lastRenameId, setLastRenameId] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
+  const [wsRenameDraft, setWsRenameDraft] = useState('');
+  const [dragRatio, setDragRatio] = useState<number | null>(null);
+  const panesContainerRef = useRef<HTMLDivElement>(null);
   const tabsScrollRef = useRef<HTMLDivElement>(null);
 
   if (renamingTabId !== lastRenameId) {
@@ -187,7 +212,18 @@ export const TerminalWorkspace: React.FC<Props> = ({
     [allDistros],
   );
 
-  const activeTab = tabs.find((x) => x.id === activeTabId) || tabs[0];
+  const activeWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || null,
+    [workspaces, activeWorkspaceId],
+  );
+  const visibleTabs = useMemo(() => {
+    if (!activeWorkspace || activeWorkspace.tab_ids.length === 0) return tabs;
+    const set = new Set(activeWorkspace.tab_ids);
+    const filtered = tabs.filter((tb) => set.has(tb.id));
+    return filtered.length > 0 ? filtered : tabs;
+  }, [tabs, activeWorkspace]);
+
+  const activeTab = visibleTabs.find((x) => x.id === activeTabId) || visibleTabs[0];
   const secondaryTab =
     splitMode !== 'none' && secondaryTabId
       ? tabs.find((x) => x.id === secondaryTabId && x.id !== activeTab?.id) || null
@@ -196,6 +232,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
     focusedPane === 'secondary' && secondaryTab ? secondaryTab : activeTab;
 
   const isSplit = Boolean(secondaryTab);
+  const effectiveRatio = dragRatio ?? splitRatio;
   const homeDir = `/home/${focusedTab?.user || distro.default_user}`;
 
   const activeTabRealId = activeTab?.id;
@@ -225,10 +262,43 @@ export const TerminalWorkspace: React.FC<Props> = ({
     onCancelRenameTab();
   };
 
+  const commitWsRename = (id: string) => {
+    const clean = wsRenameDraft.trim();
+    if (clean && onRenameWorkspace) onRenameWorkspace(id, clean);
+    setRenamingWsId(null);
+  };
+
   const closeOtherTabs = (keepId: string) => {
-    for (const tabItem of tabs) {
+    for (const tabItem of visibleTabs) {
       if (tabItem.id !== keepId) onCloseTab(tabItem.id);
     }
+  };
+
+  const handleResizerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panesContainerRef.current) return;
+    e.preventDefault();
+    const rect = panesContainerRef.current.getBoundingClientRect();
+    const isHoriz = splitMode === 'horizontal';
+    const calc = (clientX: number, clientY: number) => {
+      const raw = isHoriz
+        ? (clientY - rect.top) / Math.max(1, rect.height)
+        : (clientX - rect.left) / Math.max(1, rect.width);
+      return Math.max(0.25, Math.min(0.75, raw));
+    };
+    let latest = calc(e.clientX, e.clientY);
+    setDragRatio(latest);
+    const onMove = (ev: PointerEvent) => {
+      latest = calc(ev.clientX, ev.clientY);
+      setDragRatio(latest);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setDragRatio(null);
+      onSplitRatioChange?.(Number(latest.toFixed(3)));
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   return (
@@ -251,6 +321,68 @@ export const TerminalWorkspace: React.FC<Props> = ({
       <div className="term-column">
         <div className="tab-bar">
           <div className="tabs-cluster">
+            {workspaces.length > 0 && onCreateWorkspace && onSwitchWorkspace && (
+              <div className="ws-switcher" role="group" aria-label={t('ws.label')}>
+                {workspaces.map((ws) => {
+                  const isWsActive = ws.id === activeWorkspace?.id;
+                  const isWsRenaming = renamingWsId === ws.id;
+                  return (
+                    <div
+                      key={ws.id}
+                      className={`ws-pill ${isWsActive ? 'is-active' : ''}`}
+                      onClick={() => onSwitchWorkspace(ws.id)}
+                      onDoubleClick={() => {
+                        setRenamingWsId(ws.id);
+                        setWsRenameDraft(ws.name);
+                      }}
+                      title={`${ws.name} (${ws.tab_ids.length})`}
+                    >
+                      {isWsRenaming ? (
+                        <input
+                          className="ws-rename-input"
+                          autoFocus
+                          value={wsRenameDraft}
+                          onClick={(ev) => ev.stopPropagation()}
+                          onChange={(ev) => setWsRenameDraft(ev.target.value)}
+                          onKeyDown={(ev) => {
+                            if (ev.key === 'Enter') commitWsRename(ws.id);
+                            else if (ev.key === 'Escape') setRenamingWsId(null);
+                          }}
+                          onBlur={() => commitWsRename(ws.id)}
+                          aria-label={t('ws.renameWorkspace')}
+                        />
+                      ) : (
+                        <span className="ws-pill-name">{ws.name}</span>
+                      )}
+                      {workspaces.length > 1 && onDeleteWorkspace && !isWsRenaming && (
+                        <button
+                          type="button"
+                          className="ws-pill-close"
+                          aria-label={`${t('ws.deleteWorkspace')} ${ws.name}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            onDeleteWorkspace(ws.id);
+                          }}
+                        >
+                          <X size={10} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                <Tooltip content={t('ws.newWorkspace')}>
+                  <button
+                    type="button"
+                    className="ws-add-btn"
+                    onClick={onCreateWorkspace}
+                    aria-label={t('ws.newWorkspace')}
+                  >
+                    <Plus size={11} />
+                  </button>
+                </Tooltip>
+              </div>
+            )}
+
             <div
               className="tabs-list"
               ref={tabsScrollRef}
@@ -262,7 +394,7 @@ export const TerminalWorkspace: React.FC<Props> = ({
                 }
               }}
             >
-              {tabs.map((tabItem, idx) => {
+              {visibleTabs.map((tabItem, idx) => {
                 const isActive = tabItem.id === activeTab?.id;
                 const isRenaming = renamingTabId === tabItem.id;
                 const tabDistro = distroMap.get(tabItem.distro) || distro;
@@ -487,6 +619,13 @@ export const TerminalWorkspace: React.FC<Props> = ({
                   <span>{t('term.clearTerminal')}</span>
                   <kbd className="ui-kbd">Ctrl+L</kbd>
                 </DropdownMenuItem>
+                {onDuplicateTab && focusedTab && (
+                  <DropdownMenuItem onSelect={() => onDuplicateTab(focusedTab.id)}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <Copy size={12} /> {t('term.duplicateTab')}
+                    </span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => focusedTab && onStartRenameTab(focusedTab.id)}>
                   <span>{t('term.renameTab')}</span>
                   <kbd className="ui-kbd">F2</kbd>
@@ -502,9 +641,15 @@ export const TerminalWorkspace: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className={`panes-container ${splitMode === 'horizontal' && isSplit ? 'split-horizontal' : ''}`}>
+        <div
+          ref={panesContainerRef}
+          className={`panes-container ${splitMode === 'horizontal' && isSplit ? 'split-horizontal' : ''}`}
+        >
           {activeTab && (
-            <div className={`pane-slot ${isSplit && focusedPane === 'primary' ? 'slot-focused' : ''}`}>
+            <div
+              className={`pane-slot ${isSplit && focusedPane === 'primary' ? 'slot-focused' : ''}`}
+              style={isSplit ? { flex: `0 0 calc(${effectiveRatio * 100}% - 3px)` } : undefined}
+            >
               {isSplit && (
                 <div className="pane-header">
                   <span className="mono">{activeTab.title}</span>
@@ -535,7 +680,20 @@ export const TerminalWorkspace: React.FC<Props> = ({
             </div>
           )}
           {secondaryTab && (
-            <div className={`pane-slot ${focusedPane === 'secondary' ? 'slot-focused' : ''}`}>
+            <div
+              className={`pane-resizer ${dragRatio !== null ? 'is-dragging' : ''}`}
+              role="separator"
+              aria-orientation={splitMode === 'horizontal' ? 'horizontal' : 'vertical'}
+              title={t('ws.resizeHint')}
+              onPointerDown={handleResizerPointerDown}
+              onDoubleClick={() => onSplitRatioChange?.(0.5)}
+            />
+          )}
+          {secondaryTab && (
+            <div
+              className={`pane-slot ${focusedPane === 'secondary' ? 'slot-focused' : ''}`}
+              style={{ flex: '1 1 0%' }}
+            >
               <div className="pane-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {tabs.length > 2 ? (
