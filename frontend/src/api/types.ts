@@ -756,6 +756,66 @@ export interface AdaptiveProfile {
   coaching_banner: string;
 }
 
+export type SkillTier = 'foundations' | 'intermediate' | 'advanced' | 'professional';
+export type SkillStatus = 'locked' | 'available' | 'in_progress' | 'mastered';
+
+export interface SkillActionItem {
+  kind: 'lesson' | 'challenge' | 'troubleshoot' | string;
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface SkillCommandEvidence {
+  command: string;
+  practiced: boolean;
+  executions: number;
+}
+
+export interface SkillNodeView {
+  id: string;
+  title: string;
+  tier: SkillTier;
+  summary: string;
+  status: SkillStatus;
+  progress_pct: number;
+  mastered_items: number;
+  total_items: number;
+  prerequisites: string[];
+  unmet_prerequisites: string[];
+  dependents: string[];
+  actions: SkillActionItem[];
+  command_evidence: SkillCommandEvidence[];
+}
+
+export interface SkillEdge {
+  from: string;
+  to: string;
+  satisfied: boolean;
+}
+
+export interface SkillTierSummary {
+  tier: SkillTier;
+  label: string;
+  total: number;
+  mastered: number;
+  available: number;
+  in_progress: number;
+  locked: number;
+}
+
+export interface SkillTreeSnapshot {
+  total_skills: number;
+  mastered_skills: number;
+  available_skills: number;
+  in_progress_skills: number;
+  locked_skills: number;
+  overall_pct: number;
+  tiers: SkillTierSummary[];
+  nodes: SkillNodeView[];
+  edges: SkillEdge[];
+}
+
 export type ReviewQuestionType =
   | 'multiple_choice'
   | 'command_identification'

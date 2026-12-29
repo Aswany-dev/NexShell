@@ -435,6 +435,13 @@ pub async fn get_adaptive_profile(
 }
 
 #[tauri::command]
+pub async fn get_skill_tree(
+    state: State<'_, SharedState>,
+) -> Result<nexshell_academy::SkillTreeSnapshot, String> {
+    Ok(state.lock().await.get_skill_tree())
+}
+
+#[tauri::command]
 pub async fn get_progress_report(state: State<'_, SharedState>) -> Result<ProgressReport, String> {
     Ok(state.lock().await.progress_report())
 }

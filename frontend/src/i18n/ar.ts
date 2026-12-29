@@ -437,6 +437,32 @@ export const AR_DICT: Record<I18nKey, string> = {
   'adapt.cat.directory_mismatch': 'ملف مقابل مجلد',
   'adapt.cat.service_or_process': 'الخدمات والعمليات',
   'adapt.cat.other': 'عام',
+
+  // Linux Skill Tree (Phase 5)
+  'skill.tab': 'شجرة المهارات',
+  'skill.title': 'شجرة مهارات لينكس',
+  'skill.subtitle': 'خريطة إتقان مبنية على المتطلبات المسبقة من الأساسيات حتى إدارة الخوادم. يمكنك مراجعة المهارات المكتملة في أي وقت.',
+  'skill.allTiers': 'كل المستويات',
+  'skill.tier.foundations': 'الأساسيات',
+  'skill.tier.intermediate': 'المتوسط',
+  'skill.tier.advanced': 'المتقدم',
+  'skill.tier.professional': 'الاحترافي',
+  'skill.status.mastered': 'مُتقَن',
+  'skill.status.in_progress': 'قيد التقدم',
+  'skill.status.available': 'متاح',
+  'skill.status.locked': 'مقفل',
+  'skill.overallMastery': 'الإتقان الكلي',
+  'skill.prereqs': 'المتطلبات المسبقة',
+  'skill.unmetPrereqs': 'أكمل هذه المهارات أولاً لفتحها',
+  'skill.dependents': 'يفتح المهارات التالية',
+  'skill.commands': 'أدلة الأوامر',
+  'skill.activities': 'الدروس والمختبرات العملية',
+  'skill.openLesson': 'درس',
+  'skill.openChallenge': 'تحدي',
+  'skill.openTroubleshoot': 'مختبر إصلاح',
+  'skill.completed': 'مكتمل',
+  'skill.revisit': 'مراجعة',
+  'skill.selectPrompt': 'اختر أي مهارة لعرض متطلباتها وأدلة الأوامر والمختبرات المرتبطة بها.',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

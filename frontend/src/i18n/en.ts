@@ -435,6 +435,32 @@ export const EN_DICT = {
   'adapt.cat.directory_mismatch': 'File vs Dir',
   'adapt.cat.service_or_process': 'Services / PIDs',
   'adapt.cat.other': 'General',
+
+  // Linux Skill Tree (Phase 5)
+  'skill.tab': 'Skill Tree',
+  'skill.title': 'Linux Skill Tree',
+  'skill.subtitle': 'Prerequisite-driven mastery map spanning foundations to server administration. Revisit completed skills anytime.',
+  'skill.allTiers': 'All Tiers',
+  'skill.tier.foundations': 'Foundations',
+  'skill.tier.intermediate': 'Intermediate',
+  'skill.tier.advanced': 'Advanced',
+  'skill.tier.professional': 'Professional',
+  'skill.status.mastered': 'Mastered',
+  'skill.status.in_progress': 'In Progress',
+  'skill.status.available': 'Available',
+  'skill.status.locked': 'Locked',
+  'skill.overallMastery': 'Overall Mastery',
+  'skill.prereqs': 'Prerequisites',
+  'skill.unmetPrereqs': 'Complete these first to unlock',
+  'skill.dependents': 'Unlocks Next',
+  'skill.commands': 'Command Evidence',
+  'skill.activities': 'Lessons & Practical Labs',
+  'skill.openLesson': 'Lesson',
+  'skill.openChallenge': 'Challenge',
+  'skill.openTroubleshoot': 'Fix Lab',
+  'skill.completed': 'Completed',
+  'skill.revisit': 'Revisit',
+  'skill.selectPrompt': 'Select any skill node to inspect prerequisites, command evidence, and linked labs.',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

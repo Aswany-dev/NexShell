@@ -6,6 +6,7 @@ import {
   Download,
   FileUp,
   Flame,
+  GitBranch,
   Pencil,
   Play,
   Plus,
@@ -44,8 +45,9 @@ import { ChallengeCreatorModal } from './ChallengeCreatorModal';
 import { InteractiveLessonWorkspace } from './InteractiveLessonWorkspace';
 import { LearningPathView } from './LearningPathView';
 import { RetentionDashboard } from './RetentionDashboard';
+import { SkillTreeView } from './SkillTreeView';
 
-export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'troubleshoot' | 'review';
+export type AcademyMode = 'path' | 'tracks' | 'challenges' | 'troubleshoot' | 'skills' | 'review';
 
 const EMPTY_HISTORY: HistoryEntry[] = [];
 
@@ -327,6 +329,9 @@ export const AcademyView: React.FC<Props> = ({
             <TabsTrigger value="troubleshoot">
               <Wrench size={13} /> {t('ts.tab')} ({troubleshootingScenarios.length})
             </TabsTrigger>
+            <TabsTrigger value="skills">
+              <GitBranch size={13} /> {t('skill.tab')}
+            </TabsTrigger>
             <TabsTrigger value="review">
               <Brain size={13} /> {t('retention.tab')}
               {dueReviewCount > 0 && <Badge tone="warning">{dueReviewCount}</Badge>}
@@ -593,6 +598,17 @@ export const AcademyView: React.FC<Props> = ({
                   </article>
                 ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="skills">
+            <SkillTreeView
+              onOpenLesson={(lid) => {
+                setMode('path');
+                setActiveLessonId(lid);
+              }}
+              onStartScenario={onStartScenario}
+              onStartTroubleshooting={onStartTroubleshooting}
+            />
           </TabsContent>
 
           <TabsContent value="review">

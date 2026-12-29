@@ -6,14 +6,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::Utc;
 use nexshell_academy::{
     achievement_catalog, all_commands, analyze_with_context, apply_setup, build_adaptive_profile,
-    classify_mistake, diagnose_error, find_command, find_question, validate_custom_challenge,
-    verify_checks, verify_checks_with_history, AchievementDef, ActiveReviewPrompt, AdaptiveProfile,
-    AnalysisContext, AssistantMode, ChallengeAttempt, ChallengeScenario, CommandDoc,
-    CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis, LearningRecommendation,
-    LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier, ProgressSummary,
-    RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel, TerminalMode,
-    TroubleshootingScenarioCard, UnlockedAchievement, UserProgress, VerificationReport,
-    CUSTOM_CHALLENGE_FORMAT_VERSION,
+    classify_mistake, diagnose_error, evaluate_skill_tree, find_command, find_question,
+    validate_custom_challenge, verify_checks, verify_checks_with_history, AchievementDef,
+    ActiveReviewPrompt, AdaptiveProfile, AnalysisContext, AssistantMode, ChallengeAttempt,
+    ChallengeScenario, CommandDoc, CustomChallengeExport, ErrorDiagnosis, ErrorMode, InputAnalysis,
+    LearningRecommendation, LearningTrackIndex, Lesson, LessonCatalog, LevelIndex, MasteryTier,
+    ProgressSummary, RetentionDashboard, ReviewOutcome, ReviewQuestionType, SkillLevel,
+    SkillTreeSnapshot, TerminalMode, TroubleshootingScenarioCard, UnlockedAchievement,
+    UserProgress, VerificationReport, CUSTOM_CHALLENGE_FORMAT_VERSION,
 };
 use nexshell_distro::{
     all_profiles, build_initial_vfs, get_profile, DistroId, DistroProfile, PackageDatabase,
@@ -2183,6 +2183,10 @@ impl AppState {
             &troubleshooting,
             Utc::now(),
         )
+    }
+
+    pub fn get_skill_tree(&mut self) -> SkillTreeSnapshot {
+        evaluate_skill_tree(&self.progress, &mut self.catalog)
     }
 
     pub fn progress_report(&mut self) -> ProgressReport {

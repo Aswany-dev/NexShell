@@ -5,6 +5,7 @@ pub mod loader;
 pub mod progress;
 pub mod retention;
 pub mod schema;
+pub mod skill_tree;
 pub mod verifier;
 
 pub use adaptive::{
@@ -36,6 +37,10 @@ pub use schema::{
     CommonMistake, CustomChallengeExport, Exercise, LearningTrackIndex, Lesson, LessonExample,
     LessonSummary, LevelIndex, LevelPack, TroubleshootingScenario, TroubleshootingScenarioCard,
     VfsSetupAction, CUSTOM_CHALLENGE_FORMAT_VERSION,
+};
+pub use skill_tree::{
+    evaluate_skill_tree, skill_tree_catalog, SkillActionItem, SkillCommandEvidence, SkillEdge,
+    SkillNodeDef, SkillNodeView, SkillStatus, SkillTier, SkillTierSummary, SkillTreeSnapshot,
 };
 pub use verifier::{
     apply_setup, strip_ansi, verify_checks, verify_checks_with_history, CheckResult,
