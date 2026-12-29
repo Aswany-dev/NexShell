@@ -92,6 +92,7 @@ export interface AppSettings {
   retention_reviews_enabled?: boolean;
   immersive_mode?: boolean;
   immersive_remember_on_restart?: boolean;
+  immersive_boot_sequence?: boolean;
   immersive_shortcut?: ImmersiveShortcut;
 }
 

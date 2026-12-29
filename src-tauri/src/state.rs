@@ -140,6 +140,8 @@ pub struct AppSettings {
     pub immersive_mode: bool,
     #[serde(default = "default_true")]
     pub immersive_remember_on_restart: bool,
+    #[serde(default = "default_true")]
+    pub immersive_boot_sequence: bool,
     #[serde(default = "default_immersive_shortcut")]
     pub immersive_shortcut: String,
 }
@@ -173,6 +175,7 @@ impl Default for AppSettings {
             retention_reviews_enabled: true,
             immersive_mode: false,
             immersive_remember_on_restart: true,
+            immersive_boot_sequence: true,
             immersive_shortcut: default_immersive_shortcut(),
         }
     }
@@ -4455,6 +4458,7 @@ add_ten "$1"
             serde_json::from_str(legacy_json).expect("legacy settings.json must deserialize");
         assert!(!parsed.immersive_mode);
         assert!(parsed.immersive_remember_on_restart);
+        assert!(parsed.immersive_boot_sequence);
         assert_eq!(parsed.immersive_shortcut, "F11");
 
         let dir = tempdir().unwrap();
@@ -4467,9 +4471,11 @@ add_ten "$1"
         let mut next = state.settings.clone();
         next.immersive_mode = true;
         next.immersive_remember_on_restart = true;
+        next.immersive_boot_sequence = false;
         next.immersive_shortcut = "InvalidKey".into();
         let saved = state.update_settings(next);
         assert!(saved.immersive_mode);
+        assert!(!saved.immersive_boot_sequence);
         assert_eq!(saved.immersive_shortcut, "F11");
 
         let mut next2 = saved.clone();
@@ -4480,6 +4486,7 @@ add_ten "$1"
         let reloaded = AppState::initialize(dir.path().to_path_buf(), None);
         assert!(reloaded.settings.immersive_mode);
         assert!(reloaded.settings.immersive_remember_on_restart);
+        assert!(!reloaded.settings.immersive_boot_sequence);
         assert_eq!(reloaded.settings.immersive_shortcut, "Ctrl+Shift+F");
         assert_eq!(reloaded.progress.xp, xp_before);
         let profile = get_profile(reloaded.settings.active_distro);

@@ -559,6 +559,21 @@ export const EN_DICT = {
   'sw.reverseDeps': 'Required By (Installed)',
   'sw.noReverseDeps': 'No installed packages depend on this.',
   'sw.selectPrompt': 'Select a package to inspect metadata, dependencies, and install actions.',
+
+  // Immersive Boot Experience (Phase 9)
+  'set.immersiveBoot': 'Show simulated boot sequence',
+  'set.immersiveBootDesc': 'Display a fast, skippable initialization sequence when entering Immersive OS Mode.',
+  'boot.title': 'NexShell Simulated Workstation Initialization',
+  'boot.subtitle': 'Preparing your isolated Linux learning desktop and shared simulation state.',
+  'boot.stageRuntime': 'Starting NexShell runtime engine',
+  'boot.stageDistro': 'Loading distribution profile',
+  'boot.stageVfs': 'Mounting Virtual Filesystem',
+  'boot.stageSessions': 'Restoring terminal sessions',
+  'boot.stageAcademy': 'Syncing Academy & adaptive profile',
+  'boot.stageReady': 'Workstation ready',
+  'boot.launching': 'Entering Immersive Desktop',
+  'boot.disclaimer': 'Educational simulation only — not a real host Linux kernel boot.',
+  'boot.skip': 'Skip (Esc)',
 } as const;
 
 export type I18nKey = keyof typeof EN_DICT;

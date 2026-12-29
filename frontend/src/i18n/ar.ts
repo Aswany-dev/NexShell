@@ -561,6 +561,21 @@ export const AR_DICT: Record<I18nKey, string> = {
   'sw.reverseDeps': 'مطلوبة من قبل (المثبتة)',
   'sw.noReverseDeps': 'لا توجد حزم مثبتة تعتمد على هذه الحزمة.',
   'sw.selectPrompt': 'اختر حزمة لعرض بياناتها واعتمادياتها وخيارات التثبيت.',
+
+  // Immersive Boot Experience (Phase 9)
+  'set.immersiveBoot': 'عرض تسلسل التهيئة المحاكى',
+  'set.immersiveBootDesc': 'إظهار تسلسل بدء سريع وقابل للتخطي عند الدخول إلى الوضع الغامر.',
+  'boot.title': 'تهيئة محطة عمل NexShell المحاكاة',
+  'boot.subtitle': 'جاري تجهيز سطح مكتب لينكس التعليمي المعزول وحالة المحاكاة المشتركة.',
+  'boot.stageRuntime': 'تشغيل محرك NexShell',
+  'boot.stageDistro': 'تحميل ملف التوزيعة',
+  'boot.stageVfs': 'تثبيت نظام الملفات الافتراضي',
+  'boot.stageSessions': 'استعادة جلسات الطرفية',
+  'boot.stageAcademy': 'مزامنة الأكاديمية والملف التكيّفي',
+  'boot.stageReady': 'محطة العمل جاهزة',
+  'boot.launching': 'الدخول إلى سطح المكتب الغامر',
+  'boot.disclaimer': 'محاكاة تعليمية فقط — ليس إقلاع نواة لينكس حقيقية على جهازك.',
+  'boot.skip': 'تخطي (Esc)',
 };
 
 export const TRACK_TITLES_AR: Record<string, { title: string; description: string }> = {

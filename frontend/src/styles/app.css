@@ -6640,5 +6640,179 @@ code.inline-code {
   transition: none;
 }
 
+/* Immersive Boot Experience (Phase 9) */
+.imm-boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-base);
+}
+
+.imm-boot-panel {
+  width: min(640px, 100%);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong, var(--border-subtle));
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.imm-boot-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.imm-boot-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.imm-boot-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.imm-boot-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.imm-boot-distro {
+  font-size: 11.5px;
+  color: var(--text-primary);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+}
+
+.imm-boot-progress-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.imm-boot-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.16s ease-out;
+}
+
+.imm-boot-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.imm-boot-stage {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.imm-boot-stage.is-done {
+  color: var(--text-primary);
+}
+
+.imm-boot-stage.is-done .imm-boot-stage-icon {
+  color: var(--accent);
+}
+
+.imm-boot-stage.is-current {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.imm-boot-stage-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imm-boot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+}
+
+.imm-boot-stage-detail {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@keyframes imm-boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.imm-boot-spin {
+  animation: imm-boot-spin 0.9s linear infinite;
+}
+
+.imm-boot-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.imm-boot-disclaimer {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.imm-boot-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.imm-boot-skip:hover {
+  border-color: var(--accent);
+}
+
+[data-reduced-motion='true'] .imm-boot-progress-fill {
+  transition: none;
+}
+
+[data-reduced-motion='true'] .imm-boot-spin {
+  animation: none;
+}
+
+
 
 

@@ -28,6 +28,7 @@ import { ImmersiveTopBar } from './components/immersive/ImmersiveTopBar';
 import { ImmersiveLauncher } from './components/immersive/ImmersiveLauncher';
 import { ImmersiveSystemMenu } from './components/immersive/ImmersiveSystemMenu';
 import { ImmersiveFooterBar } from './components/immersive/ImmersiveFooterBar';
+import { ImmersiveBootOverlay } from './components/immersive/ImmersiveBootOverlay';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import type { HistoryEntry } from './components/terminal/TerminalPane';
 import { AcademyView, type AcademyMode } from './components/academy/AcademyView';
@@ -142,6 +143,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
   const [immersiveMode, setImmersiveMode] = useState(false);
+  const [showImmersiveBoot, setShowImmersiveBoot] = useState(false);
   const [immersiveMenuOpen, setImmersiveMenuOpen] = useState(false);
 
   const notifSeqRef = useRef(1);
@@ -295,6 +297,9 @@ export default function App() {
           ) {
             setImmersiveMode(true);
             immersiveModeRef.current = true;
+            if (state.settings.immersive_boot_sequence !== false) {
+              setShowImmersiveBoot(true);
+            }
             void enterFullscreen();
           }
         }
@@ -576,9 +581,12 @@ export default function App() {
   const handleEnterImmersive = useCallback(async () => {
     setImmersiveMode(true);
     immersiveModeRef.current = true;
+    const current = bootRef.current;
+    if (current?.settings.immersive_boot_sequence !== false) {
+      setShowImmersiveBoot(true);
+    }
     const report = await enterFullscreen();
     persistImmersivePreference(true);
-    const current = bootRef.current;
     const sc = current?.settings.immersive_shortcut || 'F11';
     if (report.fallback_borderless && report.message) {
       pushNotification('info', 'Immersive OS Mode (Borderless)', report.message);
@@ -595,6 +603,7 @@ export default function App() {
   const handleExitImmersive = useCallback(async () => {
     setImmersiveMenuOpen(false);
     immersiveMenuOpenRef.current = false;
+    setShowImmersiveBoot(false);
     setImmersiveMode(false);
     immersiveModeRef.current = false;
     await exitFullscreen();
@@ -1844,6 +1853,18 @@ export default function App() {
                   onLanguageChange={handleLanguageChange}
                   onToggleReducedMotion={handleToggleReducedMotion}
                   onExitImmersive={() => void handleExitImmersive()}
+                />
+              )}
+
+              {immersiveMode && showImmersiveBoot && (
+                <ImmersiveBootOverlay
+                  activeDistro={boot.active_distro}
+                  openTabsCount={tabs.length}
+                  workspacesCount={Math.max(1, workspaces?.length ?? 0)}
+                  vfsRevision={vfsRevision}
+                  progress={boot.progress}
+                  reducedMotion={Boolean(boot.settings.reduced_motion)}
+                  onComplete={() => setShowImmersiveBoot(false)}
                 />
               )}
 

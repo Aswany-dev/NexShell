@@ -747,6 +747,20 @@ export const SettingsView: React.FC<Props> = ({
 
               <div className="settings-row">
                 <div className="settings-row-text">
+                  <div className="settings-row-title">{t('set.immersiveBoot')}</div>
+                  <div className="settings-row-desc">{t('set.immersiveBootDesc')}</div>
+                </div>
+                <Switch
+                  checked={settings.immersive_boot_sequence !== false}
+                  aria-label={t('set.immersiveBoot')}
+                  onCheckedChange={(checked) =>
+                    patch({ immersive_boot_sequence: checked })
+                  }
+                />
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-text">
                   <div className="settings-row-title">{t('set.immersiveShortcut')}</div>
                   <div className="settings-row-desc">{t('set.immersiveShortcutDesc')}</div>
                 </div>
