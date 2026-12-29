@@ -126,6 +126,11 @@ fn main() {
             commands::monitor_kill_process,
             commands::monitor_renice_process,
             commands::monitor_spawn_workload,
+            commands::get_software_catalog,
+            commands::software_preview_install,
+            commands::software_install,
+            commands::software_remove,
+            commands::software_update,
             window_mode::set_immersive_fullscreen,
             window_mode::get_window_fullscreen_state,
         ])

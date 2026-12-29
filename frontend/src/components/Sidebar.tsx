@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Home,
   Layers,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -26,7 +27,8 @@ export type NavView =
   | 'distros'
   | 'settings'
   | 'playground'
-  | 'monitor';
+  | 'monitor'
+  | 'software';
 
 interface Props {
   active: NavView;
@@ -48,6 +50,7 @@ const PRIMARY_ITEMS: NavItemDef[] = [
   { id: 'academy', labelKey: 'nav.academy', shortcut: 'Ctrl+2', icon: GraduationCap },
   { id: 'playground', labelKey: 'nav.playground', shortcut: 'Ctrl+7', icon: FileCode2 },
   { id: 'monitor', labelKey: 'nav.monitor', shortcut: 'Ctrl+8', icon: Activity },
+  { id: 'software', labelKey: 'nav.software', shortcut: 'Ctrl+9', icon: Package },
 ];
 
 const REFERENCE_ITEMS: NavItemDef[] = [

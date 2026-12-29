@@ -694,3 +694,50 @@ pub async fn monitor_spawn_workload(
 ) -> Result<crate::state::SystemMonitorSnapshot, String> {
     state.lock().await.monitor_spawn_workload(&tab_id, &kind)
 }
+
+#[tauri::command]
+pub async fn get_software_catalog(
+    state: State<'_, SharedState>,
+    tab_id: String,
+) -> Result<crate::state::SoftwareCatalogSnapshot, String> {
+    state.lock().await.get_software_catalog(&tab_id)
+}
+
+#[tauri::command]
+pub async fn software_preview_install(
+    state: State<'_, SharedState>,
+    package: String,
+) -> Result<nexshell_distro::InstallPlan, String> {
+    state.lock().await.software_preview_install(&package)
+}
+
+#[tauri::command]
+pub async fn software_install(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    package: String,
+) -> Result<crate::state::SoftwareCatalogSnapshot, String> {
+    state.lock().await.software_install(&tab_id, &package)
+}
+
+#[tauri::command]
+pub async fn software_remove(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    package: String,
+    force: bool,
+) -> Result<crate::state::SoftwareCatalogSnapshot, String> {
+    state.lock().await.software_remove(&tab_id, &package, force)
+}
+
+#[tauri::command]
+pub async fn software_update(
+    state: State<'_, SharedState>,
+    tab_id: String,
+    package: Option<String>,
+) -> Result<crate::state::SoftwareCatalogSnapshot, String> {
+    state
+        .lock()
+        .await
+        .software_update(&tab_id, package.as_deref())
+}

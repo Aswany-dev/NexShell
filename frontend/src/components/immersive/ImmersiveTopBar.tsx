@@ -58,7 +58,7 @@ const IMM_NAV_TABS: NavTabDef[] = [
     labelKey: 'imm.navSystem',
     shortcut: 'Ctrl+6',
     icon: SlidersHorizontal,
-    matchViews: ['settings', 'distros', 'progress', 'monitor'],
+    matchViews: ['settings', 'distros', 'progress', 'monitor', 'software'],
   },
 ];
 

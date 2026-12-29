@@ -3466,6 +3466,217 @@ impl AppState {
         self.persist_shared_env();
         self.get_system_monitor(tab_id)
     }
+
+    // --- Software Center API (Phase 8 — shared PackageDatabase + transitive resolver) ---
+
+    fn build_software_snapshot(
+        &self,
+        tab_id: &str,
+        last_message: Option<String>,
+    ) -> Result<SoftwareCatalogSnapshot, String> {
+        let profile = self
+            .tabs
+            .get(tab_id)
+            .map(|s| s.profile.clone())
+            .unwrap_or_else(|| get_profile(self.shared_packages.distro));
+
+        let mut packages: Vec<SoftwarePackageEntry> = self
+            .shared_packages
+            .available
+            .values()
+            .map(|spec| {
+                let installed_version = self.shared_packages.installed.get(&spec.name).cloned();
+                let installed = installed_version.is_some();
+                let available_update = if installed {
+                    spec.available_update
+                        .as_ref()
+                        .filter(|cand| installed_version.as_deref() != Some(cand.as_str()))
+                        .cloned()
+                } else {
+                    None
+                };
+                let reverse_dependents = if installed {
+                    self.shared_packages.reverse_dependents(&spec.name)
+                } else {
+                    Vec::new()
+                };
+                SoftwarePackageEntry {
+                    name: spec.name.clone(),
+                    version: spec.version.clone(),
+                    installed_version,
+                    installed,
+                    available_update,
+                    essential: spec.essential,
+                    aur: spec.aur,
+                    size_kb: spec.size_kb,
+                    section: spec.section.clone(),
+                    description: spec.description.clone(),
+                    dependencies: spec.dependencies.clone(),
+                    reverse_dependents,
+                }
+            })
+            .collect();
+        packages.sort_by(|a, b| a.name.cmp(&b.name));
+
+        let total_available = packages.len();
+        let total_installed = packages.iter().filter(|p| p.installed).count();
+        let total_updates = packages
+            .iter()
+            .filter(|p| p.available_update.is_some())
+            .count();
+
+        Ok(SoftwareCatalogSnapshot {
+            distro: self.shared_packages.distro,
+            distro_name: profile.name,
+            package_manager: profile.package_manager,
+            last_updated: self.shared_packages.last_updated.clone(),
+            total_available,
+            total_installed,
+            total_updates,
+            packages,
+            vfs_revision: self.vfs_revision,
+            last_message,
+        })
+    }
+
+    pub fn get_software_catalog(&self, tab_id: &str) -> Result<SoftwareCatalogSnapshot, String> {
+        self.build_software_snapshot(tab_id, None)
+    }
+
+    pub fn software_preview_install(
+        &self,
+        package: &str,
+    ) -> Result<nexshell_distro::InstallPlan, String> {
+        self.shared_packages.resolve_install_plan(package)
+    }
+
+    pub fn software_install(
+        &mut self,
+        tab_id: &str,
+        package: &str,
+    ) -> Result<SoftwareCatalogSnapshot, String> {
+        let pkg_name = package.trim().to_string();
+        let (plan, aur_pkg, hostname) = self.with_live_session(tab_id, |session| {
+            let is_aur = session
+                .packages
+                .available
+                .get(&pkg_name)
+                .is_some_and(|s| s.aur);
+            let plan = session.packages.install_with_deps(&pkg_name)?;
+            for name in &plan.to_install {
+                if let Some(spec) = session.packages.available.get(name).cloned() {
+                    let _ = session.vfs.write_file_as(
+                        &format!("/usr/bin/{}", spec.name),
+                        format!(
+                            "#!/bin/sh\n# Installed by NexShell Software Center: {}\n",
+                            spec.description
+                        )
+                        .as_bytes(),
+                        Mode::new(0o755),
+                        "root",
+                        "root",
+                        0,
+                        0,
+                    );
+                    let _ = session.vfs.write_file_as(
+                        &format!("/usr/share/doc/{}/README", spec.name),
+                        format!(
+                            "Package: {}\nDescription: {}\nSimulated inside NexShell.\n",
+                            spec.name, spec.description
+                        )
+                        .as_bytes(),
+                        Mode::new(0o644),
+                        "root",
+                        "root",
+                        0,
+                        0,
+                    );
+                }
+            }
+            Ok::<_, String>((plan, is_aur, session.profile.hostname.clone()))
+        })??;
+
+        let msg = if plan.to_install.is_empty() {
+            format!("{} is already installed.", pkg_name)
+        } else if aur_pkg {
+            format!(
+                "Installed {} via simulated AUR helper ({} package(s)).",
+                plan.to_install.join(", "),
+                plan.to_install.len()
+            )
+        } else {
+            format!(
+                "Installed {} ({} package(s), {} KB).",
+                plan.to_install.join(", "),
+                plan.to_install.len(),
+                plan.total_download_kb
+            )
+        };
+        if !plan.to_install.is_empty() {
+            self.vfs_revision += 1;
+            self.shared_services
+                .log(&hostname, "systemd-journald.service", "info", &msg);
+            self.persist_shared_env();
+        }
+        self.build_software_snapshot(tab_id, Some(msg))
+    }
+
+    pub fn software_remove(
+        &mut self,
+        tab_id: &str,
+        package: &str,
+        force: bool,
+    ) -> Result<SoftwareCatalogSnapshot, String> {
+        let pkg_name = package.trim().to_string();
+        let (ver, hostname) = self.with_live_session(tab_id, |session| {
+            let ver = session.packages.remove_safe(&pkg_name, force)?;
+            let root = UserContext::root();
+            let _ = session
+                .vfs
+                .remove_file("/", &format!("/usr/bin/{}", pkg_name), &root);
+            Ok::<_, String>((ver, session.profile.hostname.clone()))
+        })??;
+
+        let msg = format!("Removed {} ({}).", pkg_name, ver);
+        self.vfs_revision += 1;
+        self.shared_services
+            .log(&hostname, "systemd-journald.service", "info", &msg);
+        self.persist_shared_env();
+        self.build_software_snapshot(tab_id, Some(msg))
+    }
+
+    pub fn software_update(
+        &mut self,
+        tab_id: &str,
+        package: Option<&str>,
+    ) -> Result<SoftwareCatalogSnapshot, String> {
+        let target_owned = package.map(|s| s.trim().to_string());
+        let (upgraded, hostname) = self.with_live_session(tab_id, |session| {
+            let upgraded = session.packages.upgrade_packages(target_owned.as_deref());
+            if !upgraded.is_empty() {
+                session.packages.last_updated = Some(Utc::now().to_rfc3339());
+            }
+            (upgraded, session.profile.hostname.clone())
+        })?;
+
+        let msg = if upgraded.is_empty() {
+            "All selected packages are already up to date.".to_string()
+        } else {
+            let summary = upgraded
+                .iter()
+                .map(|u| format!("{} {}→{}", u.name, u.installed_version, u.candidate_version))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Updated {} package(s): {}.", upgraded.len(), summary)
+        };
+        if !upgraded.is_empty() {
+            self.vfs_revision += 1;
+            self.shared_services
+                .log(&hostname, "systemd-journald.service", "info", &msg);
+            self.persist_shared_env();
+        }
+        self.build_software_snapshot(tab_id, Some(msg))
+    }
 }
 
 fn is_valid_snapshot_id(id: &str) -> bool {
@@ -3569,8 +3780,9 @@ fn load_shared_env(
     let profile = get_profile(distro);
     let vfs = Vfs::load_from_file(&AppState::vfs_path_for(data_dir, distro))
         .unwrap_or_else(|_| build_initial_vfs(&profile));
-    let packages = load_json::<PackageDatabase>(&AppState::pkg_path_for(data_dir, distro))
+    let mut packages = load_json::<PackageDatabase>(&AppState::pkg_path_for(data_dir, distro))
         .unwrap_or_else(|| PackageDatabase::for_distro(distro));
+    packages.sync_catalog_metadata();
     let services = ServiceManager::default_for(&profile.hostname);
     let processes = ProcessTable::default_for(&profile.default_user, &profile.shell_name);
     (vfs, packages, services, processes)
@@ -3604,6 +3816,36 @@ pub struct SystemMonitorSnapshot {
     pub net_stats: nexshell_shell::runtime::NetStats,
     pub processes: Vec<nexshell_shell::runtime::SimProcess>,
     pub vfs_revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SoftwarePackageEntry {
+    pub name: String,
+    pub version: String,
+    pub installed_version: Option<String>,
+    pub installed: bool,
+    pub available_update: Option<String>,
+    pub essential: bool,
+    pub aur: bool,
+    pub size_kb: u32,
+    pub section: String,
+    pub description: String,
+    pub dependencies: Vec<String>,
+    pub reverse_dependents: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SoftwareCatalogSnapshot {
+    pub distro: DistroId,
+    pub distro_name: String,
+    pub package_manager: String,
+    pub last_updated: Option<String>,
+    pub total_available: usize,
+    pub total_installed: usize,
+    pub total_updates: usize,
+    pub packages: Vec<SoftwarePackageEntry>,
+    pub vfs_revision: u64,
+    pub last_message: Option<String>,
 }
 
 fn load_json<T: for<'de> Deserialize<'de>>(path: &PathBuf) -> Option<T> {
@@ -4420,5 +4662,67 @@ add_ten "$1"
         let after_del = state.delete_workspace(&ws2_id).unwrap();
         assert_eq!(after_del.workspaces.len(), 1);
         assert!(state.delete_workspace("ws-1").is_err());
+    }
+
+    #[test]
+    fn software_center_syncs_bidirectionally_with_terminal_pkg_manager() {
+        let dir = tempdir().unwrap();
+        let mut state = AppState::initialize(dir.path().to_path_buf(), None);
+        let tab = state.tab_order[0].clone();
+
+        // Preview & install tmux via Software Center -> pulls libevent & ncurses
+        let preview = state.software_preview_install("tmux").unwrap();
+        assert_eq!(preview.to_install, vec!["libevent", "ncurses", "tmux"]);
+        let after_inst = state.software_install(&tab, "tmux").unwrap();
+        assert!(state.shared_packages.is_installed("tmux"));
+        assert!(state.shared_packages.is_installed("libevent"));
+        assert!(state.shared_packages.is_installed("ncurses"));
+        assert!(state.shared_vfs.exists("/", "/usr/bin/tmux"));
+        assert!(after_inst.vfs_revision > 0);
+        assert_eq!(
+            state
+                .execute_command(&tab, "dpkg -s tmux", false)
+                .unwrap()
+                .exec
+                .exit_code,
+            0
+        );
+        // Removing ncurses while tmux is installed must be blocked
+        assert!(state.software_remove(&tab, "ncurses", false).is_err());
+
+        // Install jq via terminal -> reflected in Software Center
+        assert_eq!(
+            state
+                .execute_command(&tab, "sudo apt install -y jq", false)
+                .unwrap()
+                .exec
+                .exit_code,
+            0
+        );
+        let cat = state.get_software_catalog(&tab).unwrap();
+        assert!(cat.packages.iter().any(|p| p.name == "jq" && p.installed));
+
+        // Remove jq via Software Center -> dpkg -s fails
+        state.software_remove(&tab, "jq", false).unwrap();
+        assert_eq!(
+            state
+                .execute_command(&tab, "dpkg -s jq", false)
+                .unwrap()
+                .exec
+                .exit_code,
+            1
+        );
+
+        // Update curl -> candidate version installed and total_updates decreases by 1
+        let updates_before = cat.total_updates;
+        assert!(updates_before >= 1);
+        let after_upd = state.software_update(&tab, Some("curl")).unwrap();
+        assert_eq!(after_upd.total_updates, updates_before - 1);
+        let curl = after_upd
+            .packages
+            .iter()
+            .find(|p| p.name == "curl")
+            .unwrap();
+        assert!(curl.available_update.is_none());
     }
 }

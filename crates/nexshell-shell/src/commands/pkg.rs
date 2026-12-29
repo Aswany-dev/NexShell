@@ -75,23 +75,85 @@ pub fn cmd_apt(session: &mut ShellSession, tool: &str, args: &[String]) -> Comma
                 session.packages.available.len()
             ))
         }
-        "upgrade" => CommandOutput::ok("Reading package lists... Done\nCalculating upgrade... Done\n0 upgraded, 0 newly installed, 0 to remove (simulated).\n"),
+        "upgrade" => {
+            let upgraded = session.packages.upgrade_packages(None);
+            if upgraded.is_empty() {
+                return CommandOutput::ok(
+                    "Reading package lists... Done\nCalculating upgrade... Done\n0 upgraded, 0 newly installed, 0 to remove (simulated).\n",
+                );
+            }
+            session.packages.last_updated = Some(Utc::now().to_rfc3339());
+            let mut out = String::from("Reading package lists... Done\nCalculating upgrade... Done\nThe following packages will be upgraded:\n  ");
+            out.push_str(
+                &upgraded
+                    .iter()
+                    .map(|u| u.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            out.push('\n');
+            for u in &upgraded {
+                out.push_str(&format!(
+                    "Unpacking {} ({}) over ({}) ...\nSetting up {} ({}) ... [simulated]\n",
+                    u.name, u.candidate_version, u.installed_version, u.name, u.candidate_version
+                ));
+            }
+            out.push_str(&format!(
+                "{} upgraded, 0 newly installed, 0 to remove (simulated).\n",
+                upgraded.len()
+            ));
+            CommandOutput::ok(out)
+        }
         "install" => {
             let pkgs = &clean[1..];
             if pkgs.is_empty() {
                 return CommandOutput::err(format!("{}: missing package name\n", tool), 100);
             }
-            let mut out = String::from("Reading package lists... Done\nBuilding dependency tree... Done\n");
+            let mut out =
+                String::from("Reading package lists... Done\nBuilding dependency tree... Done\n");
             let mut err = String::new();
             let mut code = 0;
             for p in pkgs {
-                match session.packages.install(p) {
-                    Ok(spec) => {
-                        record_pkg_binary(session, &spec.name, &spec.description);
-                        out.push_str(&format!(
-                            "Selecting previously unselected package {}.\nUnpacking {} ({}) ...\nSetting up {} ({}) ... [simulated]\n",
-                            spec.name, spec.name, spec.version, spec.name, spec.version
-                        ));
+                match session.packages.install_with_deps(p) {
+                    Ok(plan) => {
+                        if plan.to_install.is_empty() {
+                            let ver = session
+                                .packages
+                                .installed
+                                .get(*p)
+                                .cloned()
+                                .unwrap_or_default();
+                            out.push_str(&format!(
+                                "{} is already the newest version ({}).\n",
+                                p, ver
+                            ));
+                            continue;
+                        }
+                        if plan.to_install.len() > 1 {
+                            let extra: Vec<&str> = plan
+                                .to_install
+                                .iter()
+                                .filter(|name| name.as_str() != *p)
+                                .map(String::as_str)
+                                .collect();
+                            if !extra.is_empty() {
+                                out.push_str(&format!(
+                                    "The following additional packages will be installed:\n  {}\n",
+                                    extra.join(" ")
+                                ));
+                            }
+                        }
+                        for installed_name in &plan.to_install {
+                            if let Some(spec) =
+                                session.packages.available.get(installed_name).cloned()
+                            {
+                                record_pkg_binary(session, &spec.name, &spec.description);
+                                out.push_str(&format!(
+                                    "Selecting previously unselected package {}.\nUnpacking {} ({}) ...\nSetting up {} ({}) ... [simulated]\n",
+                                    spec.name, spec.name, spec.version, spec.name, spec.version
+                                ));
+                            }
+                        }
                     }
                     Err(e) => {
                         err.push_str(&format!("E: Unable to locate package {} ({})\n", p, e));
@@ -110,14 +172,16 @@ pub fn cmd_apt(session: &mut ShellSession, tool: &str, args: &[String]) -> Comma
             let mut err = String::new();
             let mut code = 0;
             for p in pkgs {
-                match session.packages.remove(p) {
+                match session.packages.remove_safe(p, false) {
                     Ok(ver) => {
                         let root = UserContext::root();
-                        let _ = session.vfs.remove_file("/", &format!("/usr/bin/{}", p), &root);
+                        let _ = session
+                            .vfs
+                            .remove_file("/", &format!("/usr/bin/{}", p), &root);
                         out.push_str(&format!("Removing {} ({}) ... [simulated]\n", p, ver));
                     }
-                    Err(_) => {
-                        err.push_str(&format!("E: Package '{}' is not installed, so not removed\n", p));
+                    Err(msg) => {
+                        err.push_str(&format!("E: {}\n", msg));
                         code = 100;
                     }
                 }
@@ -129,8 +193,15 @@ pub fn cmd_apt(session: &mut ShellSession, tool: &str, args: &[String]) -> Comma
             let hits = session.packages.search(q);
             let mut out = String::new();
             for p in hits {
-                let tag = if session.packages.is_installed(&p.name) { " [installed]" } else { "" };
-                out.push_str(&format!("{}/stable {}{}\n  {}\n", p.name, p.version, tag, p.description));
+                let tag = if session.packages.is_installed(&p.name) {
+                    " [installed]"
+                } else {
+                    ""
+                };
+                out.push_str(&format!(
+                    "{}/stable {}{}\n  {}\n",
+                    p.name, p.version, tag, p.description
+                ));
             }
             CommandOutput::ok(out)
         }
@@ -206,12 +277,31 @@ pub fn cmd_pacman(session: &mut ShellSession, tool: &str, args: &[String]) -> Co
     };
 
     match flag {
-        "-Sy" | "-Syu" => {
+        "-Sy" => {
             session.packages.last_updated = Some(Utc::now().to_rfc3339());
             CommandOutput::ok(format!(
-                ":: Synchronizing package databases (simulated {}):\n core is up to date\n extra is up to date\n there is nothing to do\n",
+                ":: Synchronizing package databases (simulated {}):\n core is up to date\n extra is up to date\n",
                 tool
             ))
+        }
+        "-Syu" => {
+            session.packages.last_updated = Some(Utc::now().to_rfc3339());
+            let upgraded = session.packages.upgrade_packages(None);
+            let mut out = format!(
+                ":: Synchronizing package databases (simulated {}):\n core is up to date\n extra is up to date\n:: Starting full system upgrade...\n",
+                tool
+            );
+            if upgraded.is_empty() {
+                out.push_str(" there is nothing to do\n");
+            } else {
+                for u in &upgraded {
+                    out.push_str(&format!(
+                        "upgrading {} ({} -> {}) ... [simulated]\n",
+                        u.name, u.installed_version, u.candidate_version
+                    ));
+                }
+            }
+            CommandOutput::ok(out)
         }
         "-S" => {
             let pkgs: Vec<&String> = args[1..].iter().filter(|a| !a.starts_with('-')).collect();
@@ -235,16 +325,29 @@ pub fn cmd_pacman(session: &mut ShellSession, tool: &str, args: &[String]) -> Co
                     code = 1;
                     continue;
                 }
-                match session.packages.install(p) {
-                    Ok(spec) => {
-                        record_pkg_binary(session, &spec.name, &spec.description);
-                        out.push_str(&format!(
-                            "resolving dependencies...\ninstalling {} ({}) ... [simulated]\n",
-                            spec.name, spec.version
-                        ));
+                match session.packages.install_with_deps(p) {
+                    Ok(plan) => {
+                        out.push_str("resolving dependencies...\n");
+                        for installed_name in &plan.to_install {
+                            if let Some(spec) =
+                                session.packages.available.get(installed_name).cloned()
+                            {
+                                record_pkg_binary(session, &spec.name, &spec.description);
+                                out.push_str(&format!(
+                                    "installing {} ({}) ... [simulated]\n",
+                                    spec.name, spec.version
+                                ));
+                            }
+                        }
+                        if plan.to_install.is_empty() {
+                            out.push_str(&format!(
+                                "warning: {} is up to date -- reinstalling\n",
+                                p
+                            ));
+                        }
                     }
-                    Err(_) => {
-                        err.push_str(&format!("error: target not found: {}\n", p));
+                    Err(msg) => {
+                        err.push_str(&format!("error: {}\n", msg));
                         code = 1;
                     }
                 }
@@ -255,11 +358,15 @@ pub fn cmd_pacman(session: &mut ShellSession, tool: &str, args: &[String]) -> Co
             let Some(pkg) = args.get(1) else {
                 return CommandOutput::err("error: no targets specified\n", 1);
             };
-            match session.packages.remove(pkg) {
+            match session.packages.remove_safe(pkg, false) {
                 Ok(ver) => {
+                    let root = UserContext::root();
+                    let _ = session
+                        .vfs
+                        .remove_file("/", &format!("/usr/bin/{}", pkg), &root);
                     CommandOutput::ok(format!("removing {} ({}) ... [simulated]\n", pkg, ver))
                 }
-                Err(_) => CommandOutput::err(format!("error: target not found: {}\n", pkg), 1),
+                Err(msg) => CommandOutput::err(format!("error: {}\n", msg), 1),
             }
         }
         "-Q" => {
@@ -305,26 +412,67 @@ pub fn cmd_dnf(session: &mut ShellSession, args: &[String]) -> CommandOutput {
         .filter(|a| *a != "-y")
         .collect();
     let Some(sub) = clean.first().copied() else {
-        return CommandOutput::ok("dnf (NexShell simulated Fedora package manager)\nUsage: dnf check-update | install <pkg> | remove <pkg> | search <term> | list installed\n");
+        return CommandOutput::ok("dnf (NexShell simulated Fedora package manager)\nUsage: dnf check-update | upgrade | install <pkg> | remove <pkg> | search <term> | list installed\n");
     };
     match sub {
         "check-update" | "makecache" => {
             session.packages.last_updated = Some(Utc::now().to_rfc3339());
-            CommandOutput::ok(
+            let upgradable = session.packages.list_upgradable();
+            let mut out = String::from(
                 "Fedora 42 - x86_64 (simulated)\nLast metadata expiration check: just now.\n",
-            )
+            );
+            for u in upgradable {
+                out.push_str(&format!(
+                    "{:<24} {:<16} updates\n",
+                    u.name, u.candidate_version
+                ));
+            }
+            CommandOutput::ok(out)
+        }
+        "upgrade" | "update" => {
+            let upgraded = session.packages.upgrade_packages(None);
+            if upgraded.is_empty() {
+                return CommandOutput::ok("Nothing to do.\nComplete!\n");
+            }
+            session.packages.last_updated = Some(Utc::now().to_rfc3339());
+            let mut out = String::from("Upgrading:\n");
+            for u in &upgraded {
+                out.push_str(&format!(
+                    "  {} x86_64 {} ({} -> {}) updates [simulated]\n",
+                    u.name, u.candidate_version, u.installed_version, u.candidate_version
+                ));
+            }
+            out.push_str("Complete!\n");
+            CommandOutput::ok(out)
         }
         "install" => {
             let Some(p) = clean.get(1) else {
                 return CommandOutput::err("dnf install: missing package name\n", 1);
             };
-            match session.packages.install(p) {
-                Ok(spec) => {
-                    record_pkg_binary(session, &spec.name, &spec.description);
-                    CommandOutput::ok(format!(
-                        "Installing:\n  {} x86_64 {} fedora  {}k\nInstalled:\n  {}-{}.x86_64 [simulated]\nComplete!\n",
-                        spec.name, spec.version, spec.size_kb, spec.name, spec.version
-                    ))
+            match session.packages.install_with_deps(p) {
+                Ok(plan) => {
+                    let mut out = String::from("Installing:\n");
+                    for installed_name in &plan.to_install {
+                        if let Some(spec) = session.packages.available.get(installed_name).cloned()
+                        {
+                            record_pkg_binary(session, &spec.name, &spec.description);
+                            out.push_str(&format!(
+                                "  {} x86_64 {} fedora  {}k\n",
+                                spec.name, spec.version, spec.size_kb
+                            ));
+                        }
+                    }
+                    out.push_str("Installed:\n");
+                    for installed_name in &plan.to_install {
+                        if let Some(spec) = session.packages.available.get(installed_name) {
+                            out.push_str(&format!(
+                                "  {}-{}.x86_64 [simulated]\n",
+                                spec.name, spec.version
+                            ));
+                        }
+                    }
+                    out.push_str("Complete!\n");
+                    CommandOutput::ok(out)
                 }
                 Err(_) => CommandOutput::err(format!("No match for argument: {}\n", p), 1),
             }
@@ -333,12 +481,18 @@ pub fn cmd_dnf(session: &mut ShellSession, args: &[String]) -> CommandOutput {
             let Some(p) = clean.get(1) else {
                 return CommandOutput::err("dnf remove: missing package name\n", 1);
             };
-            match session.packages.remove(p) {
-                Ok(ver) => CommandOutput::ok(format!(
-                    "Removed:\n  {}-{}.x86_64 [simulated]\nComplete!\n",
-                    p, ver
-                )),
-                Err(_) => CommandOutput::err(format!("No match for argument: {}\n", p), 1),
+            match session.packages.remove_safe(p, false) {
+                Ok(ver) => {
+                    let root = UserContext::root();
+                    let _ = session
+                        .vfs
+                        .remove_file("/", &format!("/usr/bin/{}", p), &root);
+                    CommandOutput::ok(format!(
+                        "Removed:\n  {}-{}.x86_64 [simulated]\nComplete!\n",
+                        p, ver
+                    ))
+                }
+                Err(msg) => CommandOutput::err(format!("Error: {}\n", msg), 1),
             }
         }
         "search" => {

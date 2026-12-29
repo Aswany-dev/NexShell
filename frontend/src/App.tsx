@@ -75,6 +75,11 @@ const SystemMonitorView = lazy(() =>
     default: m.SystemMonitorView,
   })),
 );
+const SoftwareCenterView = lazy(() =>
+  import('./components/software/SoftwareCenterView').then((m) => ({
+    default: m.SoftwareCenterView,
+  })),
+);
 const UpdateModal = lazy(() =>
   import('./components/updater/UpdateModal').then((m) => ({ default: m.UpdateModal })),
 );
@@ -675,6 +680,7 @@ export default function App() {
           '6': 'settings',
           '7': 'playground',
           '8': 'monitor',
+          '9': 'software',
         };
         if (map[e.key]) {
           e.preventDefault();
@@ -1729,6 +1735,22 @@ export default function App() {
                           vfsRevision={vfsRevision}
                           onVfsMutated={(rev) => setVfsRevision(rev)}
                           onTryCommand={(cmd) => {
+                            setPrefillCommand(cmd);
+                            setView('terminal');
+                          }}
+                          notify={notify}
+                        />
+                      </Suspense>
+                    )}
+
+                    {view === 'software' && focusedTab && (
+                      <Suspense fallback={suspenseFallback}>
+                        <SoftwareCenterView
+                          tabId={focusedTab.id}
+                          distroId={boot.active_distro.id}
+                          vfsRevision={vfsRevision}
+                          onVfsMutated={(rev) => setVfsRevision(rev)}
+                          onRunInTerminal={(cmd) => {
                             setPrefillCommand(cmd);
                             setView('terminal');
                           }}

@@ -595,6 +595,35 @@ async fn main() {
                 app.monitor_spawn_workload(tid, kind)
                     .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
             }
+            "get_software_catalog" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                app.get_software_catalog(tid)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "software_preview_install" => {
+                let pkg = args.get("package").and_then(Value::as_str).unwrap_or("");
+                app.software_preview_install(pkg)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "software_install" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let pkg = args.get("package").and_then(Value::as_str).unwrap_or("");
+                app.software_install(tid, pkg)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "software_remove" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let pkg = args.get("package").and_then(Value::as_str).unwrap_or("");
+                let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
+                app.software_remove(tid, pkg, force)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
+            "software_update" => {
+                let tid = args.get("tabId").and_then(Value::as_str).unwrap_or("tab-1");
+                let pkg = args.get("package").and_then(Value::as_str);
+                app.software_update(tid, pkg)
+                    .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+            }
             other => Err(format!("Unknown preview command: {}", other)),
         };
 

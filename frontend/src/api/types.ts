@@ -892,6 +892,42 @@ export interface SystemMonitorSnapshot {
   vfs_revision: number;
 }
 
+export interface InstallPlan {
+  target: string;
+  to_install: string[];
+  already_installed: string[];
+  missing_deps: string[];
+  total_download_kb: number;
+}
+
+export interface SoftwarePackageEntry {
+  name: string;
+  version: string;
+  installed_version: string | null;
+  installed: boolean;
+  available_update: string | null;
+  essential: boolean;
+  aur: boolean;
+  size_kb: number;
+  section: string;
+  description: string;
+  dependencies: string[];
+  reverse_dependents: string[];
+}
+
+export interface SoftwareCatalogSnapshot {
+  distro: DistroId;
+  distro_name: string;
+  package_manager: string;
+  last_updated: string | null;
+  total_available: number;
+  total_installed: number;
+  total_updates: number;
+  packages: SoftwarePackageEntry[];
+  vfs_revision: number;
+  last_message: string | null;
+}
+
 export type ReviewQuestionType =
   | 'multiple_choice'
   | 'command_identification'

@@ -199,4 +199,18 @@ export const api = {
     call<SystemMonitorSnapshot>('monitor_renice_process', { tabId, pid, nice }),
   monitorSpawnWorkload: (tabId: string, kind: string) =>
     call<SystemMonitorSnapshot>('monitor_spawn_workload', { tabId, kind }),
+  getSoftwareCatalog: (tabId: string) =>
+    call<import('./types').SoftwareCatalogSnapshot>('get_software_catalog', { tabId }),
+  softwarePreviewInstall: (pkg: string) =>
+    call<import('./types').InstallPlan>('software_preview_install', { package: pkg }),
+  softwareInstall: (tabId: string, pkg: string) =>
+    call<import('./types').SoftwareCatalogSnapshot>('software_install', { tabId, package: pkg }),
+  softwareRemove: (tabId: string, pkg: string, force = false) =>
+    call<import('./types').SoftwareCatalogSnapshot>('software_remove', {
+      tabId,
+      package: pkg,
+      force,
+    }),
+  softwareUpdate: (tabId: string, pkg: string | null = null) =>
+    call<import('./types').SoftwareCatalogSnapshot>('software_update', { tabId, package: pkg }),
 };

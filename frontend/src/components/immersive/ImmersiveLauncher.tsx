@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Layers,
   Menu,
+  Package,
   SlidersHorizontal,
   Terminal,
   Trophy,
@@ -44,8 +45,8 @@ interface Props {
 
 interface LauncherTile {
   id: string;
-  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileMonitor' | 'imm.tileSettings';
-  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileMonitorDesc' | 'imm.tileSettingsDesc';
+  titleKey: 'imm.tileTerminal' | 'imm.tileAcademy' | 'imm.tileChallenges' | 'imm.tileScripts' | 'imm.tileManual' | 'imm.tileProgress' | 'imm.tileDistros' | 'imm.tileMonitor' | 'imm.tileSoftware' | 'imm.tileSettings';
+  descKey: 'imm.tileTerminalDesc' | 'imm.tileAcademyDesc' | 'imm.tileChallengesDesc' | 'imm.tileScriptsDesc' | 'imm.tileManualDesc' | 'imm.tileProgressDesc' | 'imm.tileDistrosDesc' | 'imm.tileMonitorDesc' | 'imm.tileSoftwareDesc' | 'imm.tileSettingsDesc';
   shortcut: string;
   icon: React.FC<{ size?: number; strokeWidth?: number }>;
   tone: 'accent' | 'cyan' | 'amber' | 'neutral';
@@ -162,6 +163,16 @@ export const ImmersiveLauncher: React.FC<Props> = ({
       tone: 'accent',
       meta: 'Live Sim',
       action: () => onOpenView('monitor'),
+    },
+    {
+      id: 'software',
+      titleKey: 'imm.tileSoftware',
+      descKey: 'imm.tileSoftwareDesc',
+      shortcut: 'Ctrl+9',
+      icon: Package,
+      tone: 'cyan',
+      meta: activeDistro.package_manager,
+      action: () => onOpenView('software'),
     },
     {
       id: 'settings',
