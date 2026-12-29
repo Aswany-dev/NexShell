@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Fix This System & Production Incident Labs**: Added 12 interactive troubleshooting labs and 7 SEV-1/SEV-2 production incident scenarios with hidden solutions, state-based checks, and 4-part postmortem debriefs.
+- **Interactive Hands-On Labs Hub**: Added simulated Network Lab, Docker Playground (images, containers, Dockerfile build & Compose), SSH & Remote Lab, Git Integration Lab, and Kernel & System Architecture Explorer.
+- **Command Visualizer, VFS Explorer v2 & System Monitor**: Added real execution-trace pipeline visualization, move/copy/chmod/chown/symlink explorer tools, deterministic live System Monitor, and Software Center.
+- **Adaptive Learning, Skill Tree & Daily Missions**: Added adaptive difficulty tracking, prerequisite-gated 4-tier Linux Skill Tree, rotating Daily Linux Missions, and 28 achievements with selectable User Titles.
+- **Multi-Workspace Terminal & Scripting Studio v2**: Added multi-workspace split panes, syntax-highlighted Bash Scripting Studio with linting and debug labs, and a fast skippable Immersive Mode boot sequence.
+
+### Improved
+- **Unified Simulation Architecture**: Connected terminal, VFS Explorer, System Monitor, Software Center, and all 5 Labs to one shared per-distro state with atomic snapshot capture and restore.
+- **Cross-Distro Parity & Shell Coverage**: Expanded the verified command registry to 107 canonical commands and 9 aliases (116 invocable) across Ubuntu, Kali, Arch, Debian, and Fedora.
+- **Full English & Arabic RTL Localization**: Localized every new lab, mission, skill tree node, incident debrief, and system view with consistent reduced-motion support.
+
+### Fixed
+- **Achievement Bonus XP & Daily Goal Accounting**: Recorded achievement bonus XP in daily XP logs so daily goals and streaks update accurately.
+- **VFS Permissions, Symlinks & Safe Rollbacks**: Hardened directory execute checks, dangling symlink status, and cycle-safe directory moves with backward-compatible persistence migrations.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
