@@ -7,14 +7,11 @@
     <a href="https://github.com/Aswany-dev/NexShell/actions/workflows/ci.yml"><img src="https://github.com/Aswany-dev/NexShell/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
     <a href="https://github.com/Aswany-dev/NexShell/releases/latest"><img src="https://img.shields.io/github/v/release/Aswany-dev/NexShell?color=10b981&label=Release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-06b6d4.svg" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/Rust-2021%20Edition-orange?logo=rust" alt="Rust" />
-    <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri" alt="Tauri v2" />
-    <img src="https://img.shields.io/badge/React-19%20%2B%20TypeScript-3178C6?logo=react" alt="React 19 + TypeScript" />
     <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux-1e293b" alt="Platforms" />
-    <img src="https://img.shields.io/badge/i18n-English%20%7C%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9%20RTL-10b981" alt="Localization" />
   </p>
 
   <p>
+    <a href="#download">Download</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#features">Features</a> ·
     <a href="#comparison">NexShell vs. Traditional Terminal</a> ·
@@ -35,12 +32,26 @@ Whether you are looking for a Linux command line simulator for Windows, a safe L
   <img src="docs/screenshots/nexshell-demo.gif" alt="NexShell interactive Linux terminal simulator walkthrough" width="900" />
 </div>
 
+<a id="download"></a>
+## Download
+
+Download **one** file for your system from the [latest release](https://github.com/Aswany-dev/NexShell/releases/latest):
+
+| Your system | File to download | Then |
+| ----------- | ---------------- | ---- |
+| **Windows 10 / 11** | `NexShell-vX.Y.Z-windows-x64-setup.exe` | Run the installer (recommended for most users) |
+| **Windows 10 / 11 (no install)** | `NexShell-vX.Y.Z-windows-x64-portable.zip` | Extract anywhere and run `nexshell.exe` |
+| **Linux (x64)** | `NexShell-vX.Y.Z-linux-x64.tar.gz` | Extract and run `./nexshell` |
+
+That is all you need — the lessons, challenges, and offline documentation are already inside the app. The other files on the release page (`inc__*`, `update-manifest*.json`, `*.sig`, `SHA256SUMS*.txt`) are **not** separate downloads: they are the signed payload NexShell's built-in updater uses to update itself in place, so you can ignore them.
+
+> **بالعربية:** حمّل ملفًا واحدًا فقط حسب نظامك — `setup.exe` لويندوز، أو ملف Linux المضغوط — فالدروس والتحديات موجودة أصلًا داخل البرنامج. بقية الملفات في صفحة الـ Release خاصة بالتحديث التلقائي من داخل البرنامج، ولا تحتاج إلى تحميلها يدويًا.
+
 ### At a Glance
 
 - **What it does:** Simulates a multi-distro Linux terminal, persistent POSIX virtual filesystem, Bash scripting runtime, and interactive Learning Academy in a fast native desktop app.
 - **Who it is for:** Beginners learning Linux from scratch, Windows users practicing Linux shell commands safely, students preparing for coursework or sysadmin fundamentals, and self-learners who want structured practice.
 - **What you can learn:** Filesystem navigation (`pwd`, `ls`, `cd`), permissions (`chmod`, `chown`), text pipelines (`grep`, `sed`, `awk`, `sort`), process & service administration (`ps`, `kill`, `systemctl`, `journalctl`), package management (`apt`, `pacman`, `dnf`), archives (`tar`, `gzip`), simulated networking (`ip`, `ss`, `curl`, `dig`), and Bash scripting.
-- **How to try it:** Download a Windows installer, Windows portable zip, or Linux archive from [GitHub Releases](https://github.com/Aswany-dev/NexShell/releases/latest)—no virtual machine or Linux installation required.
 
 > **Safe Simulated Environment (Transparency Note):** NexShell uses a **pure-Rust simulated virtual filesystem and shell interpreter**, rather than executing arbitrary commands on your host operating system. It is **not** a Linux kernel, virtual machine, or WSL instance. User-entered commands never run on your computer (`std::process::Command` is never imported or called anywhere in the simulation crates, verified statically by `isolation_tests.rs`), and you can reset or snapshot the virtual filesystem at any time.
 
@@ -79,15 +90,6 @@ Whether you are looking for a Linux command line simulator for Windows, a safe L
 - **Snapshots, Automatic Safety Backups & Offline Docs**: Create manual snapshots anytime, rely on automatic pre-command snapshots before recursive operations (`rm -r`, `chmod -R`, `chown -R`), browse all command docs offline, extend commands via sandboxed Plugin API v1.0, and author/share custom challenges.
 - **English & Arabic RTL Interface**: Full RTL layout mirroring for Arabic learners while keeping Linux commands, paths, prompts, and `stderr` strictly left-to-right (LTR).
 - **Signed Incremental Updates**: Verifies Ed25519 signatures and SHA-256 checksums before applying file-level delta updates while preserving all local progress, settings, snapshots, and custom challenges.
-
----
-
-## Why NexShell Is Different
-
-1. **You learn by doing—not just reading multiple-choice quizzes.** Every exercise verifies actual virtual filesystem state, file permissions, archived contents, service status, and command pipelines.
-2. **You remember what you learned weeks later.** NexShell's Smart Learning Retention system tracks individual Linux concepts and brings back previously learned commands through brief, adaptive reviews inside later lessons.
-3. **Mistakes teach instead of breaking your computer.** Dangerous commands are isolated inside a virtual sandbox with automatic safety snapshots, and Learn Mode explains *why* a command failed and how to fix it.
-4. **Zero environment friction on Windows and Linux.** Install once and start running Linux commands immediately—even completely offline.
 
 ---
 
@@ -136,33 +138,34 @@ Track XP, daily goals, streaks, command mastery, 14-day activity, and spaced-rep
 #### Ed25519-Verified Incremental Update Modal
 ![NexShell Verified Incremental Update Modal](docs/screenshots/update-notification.png)
 
+#### Welcome, Onboarding & Returning-User Home
+![NexShell Welcome and Onboarding](docs/screenshots/welcome-onboarding.png)
+![NexShell Returning-User Home](docs/screenshots/welcome-home.png)
+
+#### Interactive Lesson Studio
+![NexShell Interactive Lesson Studio](docs/screenshots/academy-studio.png)
+
 </details>
-
----
-
-## Supported Platforms
-
-| Platform | Package Format | Notes |
-| -------- | -------------- | ----- |
-| **Windows 10 / 11 (x64)** | `NexShell-vX.Y.Z-windows-x64-setup.exe` | Per-user NSIS desktop installer |
-| **Windows 10 / 11 (x64) Portable** | `NexShell-vX.Y.Z-windows-x64-portable.zip` | Extract anywhere and run `nexshell.exe` |
-| **Linux (x64)** | `NexShell-vX.Y.Z-linux-x64.tar.gz` | Extract and run `./nexshell` |
 
 ---
 
 <a id="installation"></a>
 ## Installation
 
-1. Visit the [Latest GitHub Release](https://github.com/Aswany-dev/NexShell/releases/latest) page.
-2. Download the package matching your operating system (Windows installer, Windows portable zip, or Linux x64 archive).
-3. *(Recommended)* Verify the SHA-256 checksum against the release's `SHA256SUMS.txt` or `SHA256SUMS-linux.txt`:
+See [Download](#download) above — one file per system, no virtual machine, WSL, or Docker required.
+
+**Optional checksum verification:** `SHA256SUMS.txt` (Windows portable) and `SHA256SUMS-linux.txt` (Linux) list the SHA-256 of the files *inside* the portable packages, the same list the in-app updater verifies. After extracting the Linux archive:
 
 ```bash
-# Linux
-sha256sum -c SHA256SUMS-linux.txt
+mkdir nexshell && tar -xzf NexShell-vX.Y.Z-linux-x64.tar.gz -C nexshell
+cd nexshell
+sha256sum -c ../SHA256SUMS-linux.txt
+```
 
-# Windows (PowerShell)
-Get-FileHash .\NexShell-vX.Y.Z-windows-x64-setup.exe -Algorithm SHA256
+On Windows, compare the extracted `nexshell.exe` hash with its line in `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\nexshell.exe -Algorithm SHA256
 ```
 
 ### Building from Source
